@@ -61,6 +61,10 @@ class RoleService {
         template_key: role.key,
       }))
     );
+    // Departments set up before anyone opened Roles: the Chef, Baker... are limited to theirs now.
+    const departmentService = require('./departmentService');
+    const departments = await mongoose.model('Department').find({ vendor_id: vendorId, deleted_at: null }).sort({ created_at: 1 }).lean();
+    for (const department of departments) await departmentService.linkRoles(vendorId, department);
   }
 
   async list(kitchen) {

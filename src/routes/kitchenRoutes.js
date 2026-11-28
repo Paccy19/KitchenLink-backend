@@ -177,6 +177,7 @@ router.post('/orders/:order_id/items', ...act, can('orders.add_items', 'orders.e
 router.patch('/orders/:order_id/items/:item_id', ...act, can('orders.quantities', 'orders.edit'), json((req) => orderOps.setQuantity(k(req), req.params.order_id, req.params.item_id, req.body)));
 router.delete('/orders/:order_id/items/:item_id', ...act, can('orders.remove_items', 'orders.edit'), json((req) => orderOps.removeItem(k(req), req.params.order_id, req.params.item_id)));
 router.patch('/orders/:order_id/items/:item_id/department', ...act, can('orders.assign_departments'), json((req) => orderOps.moveItem(k(req), req.params.order_id, req.params.item_id, req.body)));
+router.post('/orders/:order_id/changes/:change_id/answer', ...act, can('kitchen.start_preparation', 'kitchen.update_progress', 'kitchen.cancel_tasks', 'orders.remove_items', 'orders.edit'), json((req) => require('../services/kitchen/orderChangeService').answer(k(req), req.params.order_id, req.params.change_id, req.body)));
 router.post('/orders/:order_id/reopen', ...act, can('orders.reopen', 'kitchen.completed'), json((req) => orderOps.reopen(k(req), req.params.order_id, req.body)));
 router.get('/orders/:order_id/history', ...auth, can('audit.order_history', 'orders.details', 'orders.view'), json((req) => orderOps.history(k(req), req.params.order_id)));
 router.put('/orders/:order_id/table', ...act, can('tables.assign_orders', 'tables.transfer_orders'), json((req) => orderOps.setTable(k(req), req.params.order_id, req.body)));

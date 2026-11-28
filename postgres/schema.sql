@@ -372,6 +372,7 @@ CREATE TABLE orders (
   eta_minutes               NUMERIC,
   prep_minutes              NUMERIC,
   customer_issues           JSONB,
+  change_requests           JSONB,
   escalated_at              TIMESTAMPTZ,
   estimated_delivery_at     TIMESTAMPTZ,
   picked_up_at              TIMESTAMPTZ,

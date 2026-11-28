@@ -39,6 +39,12 @@ router.post(
   requireAuth,
   asyncHandler(async (req, res) => res.json(await orderService.respondToIssue(req.customer._id, req.params.order_id, req.params.issue_id, req.body)))
 );
+// Take a dish off or have fewer: { item_id, quantity } (0 removes it).
+router.post(
+  '/:order_id/changes',
+  requireAuth,
+  asyncHandler(async (req, res) => res.json(await orderService.changeItem(req.customer._id, req.params.order_id, req.body)))
+);
 // The customer's delivery code, sent again to their verified email (never returned here).
 router.post(
   '/:order_id/delivery-code/resend',

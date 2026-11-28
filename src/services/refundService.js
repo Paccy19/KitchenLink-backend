@@ -41,7 +41,7 @@ const serializeRefund = (refund, { admin = false } = {}) => {
     order_id: String(refund.order_id?._id || refund.order_id),
     order_number: refund.order_number || '',
     kind: refund.kind || 'order_cancelled',
-    kind_label: refund.kind === 'delivery_fee_adjustment' ? 'Delivery fee reduced' : refund.kind === 'item_unavailable' ? 'Dish not available' : 'Order cancelled',
+    kind_label: refund.kind === 'delivery_fee_adjustment' ? 'Delivery fee reduced' : refund.kind === 'item_unavailable' ? 'Dish not available' : refund.kind === 'order_change' ? 'Order changed' : 'Order cancelled',
     special_delivery_request_id: refund.special_delivery_request_id ? String(refund.special_delivery_request_id) : null,
     amount_rwf: refund.amount_rwf,
     status: refund.status,
@@ -152,11 +152,12 @@ class RefundService {
    * stay balanced. A second missing dish on the same order is added to the
    * refund while it hasn't been sent yet; returns null when it already was.
    */
-  async openItemRefund(order, { amountRwf, reason = '' } = {}) {
+  async openItemRefund(order, { amountRwf, reason = '', kind = 'item_unavailable' } = {}) {
     const amount = Math.round(Number(amountRwf) || 0);
     if (amount <= 0) return null;
     const { Refund } = require('../models');
-    const existing = await Refund.findOne({ order_id: order._id, kind: 'item_unavailable' }).lean();
+    const what = kind === 'order_change' ? '(order changed)' : '(dish unavailable)';
+    const existing = await Refund.findOne({ order_id: order._id, kind }).lean();
     if (existing) {
       if (existing.status !== 'pending') return null;
       const grown = await Refund.findOneAndUpdate(
@@ -164,11 +165,11 @@ class RefundService {
         { $inc: { amount_rwf: amount }, $set: { reason: String(reason || existing.reason || '').slice(0, 200) } },
         { returnDocument: 'after' }
       ).lean();
-      return grown ? this.#dispatch(grown, `(dish unavailable) on ${grown.order_number}`) : null;
+      return grown ? this.#dispatch(grown, `${what} on ${grown.order_number}`) : null;
     }
     const refund = await refundRepository.createOnce({
       order_id: order._id,
-      kind: 'item_unavailable',
+      kind,
       order_number: order.order_number || '',
       customer_id: order.customer_id,
       vendor_id: order.vendor_id || null,
@@ -179,7 +180,7 @@ class RefundService {
       reason: String(reason || '').slice(0, 200),
       provider: config.admin.owner.payoutProvider || 'manual',
     });
-    return this.#dispatch(refund, `(dish unavailable) on ${refund?.order_number}`);
+    return this.#dispatch(refund, `${what} on ${refund?.order_number}`);
   }
 
   /** Sends a new refund automatically when possible, otherwise asks an admin. */

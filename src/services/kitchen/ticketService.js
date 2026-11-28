@@ -130,6 +130,8 @@ function serializeTicket(ticket, order, department) {
       takeaway: Boolean(item.takeaway),
       unavailable: Boolean(item.unavailable),
     })),
+    // The customer asked to take something off after this ticket started: answer before it's ready.
+    change_requests: require('./orderChangeService').serialize(order, { ticketId: ticket._id }).filter((r) => r.status === 'pending'),
     order: {
       id: String(order._id),
       order_number: order.order_number,
@@ -274,6 +276,9 @@ class TicketService {
           : "The customer hasn't paid for this order yet. Wait for payment before preparing it.",
         'PAYMENT_PENDING'
       );
+    }
+    if (next === 'ready' && (order.change_requests || []).some((r) => r.status === 'pending' && String(r.ticket_id) === String(tid))) {
+      throw ApiError.conflict('The customer asked to change this ticket. Answer them first (stop it, or too late).', 'CHANGE_REQUEST_OPEN');
     }
     const department = ticket.department_id ? await mongoose.model('Department').findById(ticket.department_id).lean() : null;
     const stages = departmentService.workflowStages(department).map((s) => s.id);
@@ -542,6 +547,8 @@ class TicketService {
       { $set: set, $push: { 'tickets.$[t].history': { status: stage, at: now, by: actor, note: 'Order updated' } } },
       { arrayFilters }
     );
+    // The whole order was marked ready (e.g. from the app): a change nobody answered came too late.
+    if (stage === 'ready') await require('./orderChangeService').closeAsMade(order._id, actor);
   }
 }
 

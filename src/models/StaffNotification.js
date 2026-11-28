@@ -24,6 +24,8 @@ const staffNotificationSchema = new mongoose.Schema(
       role_ids: [{ type: String }],
       department_ids: [{ type: String }],
       permission: { type: String, default: null },
+      // With a permission: only people who hold it for this department.
+      permission_department: { type: String, default: null },
       // The kitchen account and administrators.
       admins: { type: Boolean, default: false },
     },

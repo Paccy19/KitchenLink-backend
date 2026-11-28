@@ -91,44 +91,53 @@ class DeliveryService {
       order.delivery_distance_km ?? this.#routeDistance(vendorDoc, order.delivery_location);
     const { fee, earnings } = this.#computeFees(distanceKm, order.delivery_fee_rwf);
 
-    const delivery = await deliveryRepository.create({
-      order_id: order._id,
-      order_number: order.order_number,
-      vendor_id: order.vendor_id,
-      customer_id: order.customer_id,
-      pickup_location: pickup,
-      delivery_location: {
-        address: order.delivery_location.address,
-        neighborhood: order.delivery_location.neighborhood || '',
-        note: order.delivery_location.note || '',
-        latitude: order.delivery_location.latitude,
-        longitude: order.delivery_location.longitude,
-      },
-      route_distance_km: distanceKm,
-      // The road distance the customer was charged for (route monitoring compares against it).
-      approved_distance_m: order.delivery_pricing?.distance_m ?? null,
-      delivery_fee_rwf: fee,
-      promised_earnings_rwf: earnings,
-      payment_method: order.payment_method,
-      status: ready ? 'ready_for_pickup' : 'pending',
-      ready_at: ready ? new Date() : null,
-      // The customer's delivery code is issued when the food is ready (deliveryCodeService).
-      status_history: [
-        ready
-          ? {
-              status: 'ready_for_pickup',
-              at: new Date(),
-              note: 'Food ready at vendor — awaiting a delivery worker',
-              by: 'vendor',
-            }
-          : {
-              status: 'pending',
-              at: new Date(),
-              note: 'Order placed — offered to nearby delivery workers while the kitchen prepares it',
-              by: 'system',
-            },
-      ],
-    });
+    let delivery;
+    try {
+      delivery = await deliveryRepository.create({
+        order_id: order._id,
+        order_number: order.order_number,
+        vendor_id: order.vendor_id,
+        customer_id: order.customer_id,
+        pickup_location: pickup,
+        delivery_location: {
+          address: order.delivery_location.address,
+          neighborhood: order.delivery_location.neighborhood || '',
+          note: order.delivery_location.note || '',
+          latitude: order.delivery_location.latitude,
+          longitude: order.delivery_location.longitude,
+        },
+        route_distance_km: distanceKm,
+        // The road distance the customer was charged for (route monitoring compares against it).
+        approved_distance_m: order.delivery_pricing?.distance_m ?? null,
+        delivery_fee_rwf: fee,
+        promised_earnings_rwf: earnings,
+        payment_method: order.payment_method,
+        status: ready ? 'ready_for_pickup' : 'pending',
+        ready_at: ready ? new Date() : null,
+        // The customer's delivery code is issued when the food is ready (deliveryCodeService).
+        status_history: [
+          ready
+            ? {
+                status: 'ready_for_pickup',
+                at: new Date(),
+                note: 'Food ready at vendor — awaiting a delivery worker',
+                by: 'vendor',
+              }
+            : {
+                status: 'pending',
+                at: new Date(),
+                note: 'Order placed — offered to nearby delivery workers while the kitchen prepares it',
+                by: 'system',
+              },
+        ],
+      });
+    } catch (error) {
+      // Two callers at once (the kitchen and the whole-order button): the other one made it.
+      if (error?.code !== 11000) throw error;
+      const made = await deliveryRepository.findByOrderId(order._id);
+      if (made) return made;
+      throw error;
+    }
 
     await orderRepository.update(order._id, {
       delivery_id: delivery._id,

@@ -16,8 +16,12 @@ async function alertsOn(vendorId, type) {
   return vendor?.operations?.alerts?.[type] !== false;
 }
 
-/** An automatic alert for whoever holds `permission` (and the administrators, unless `admins: false`). */
-function emit(vendorId, type, { title, body = '', link = '', permission = null, admins = true }) {
+/**
+ * An automatic alert for whoever holds `permission` (and the administrators,
+ * unless `admins: false`). With `departmentId`, only people who hold it for
+ * that department: the baker doesn't hear about the kitchen's pilau.
+ */
+function emit(vendorId, type, { title, body = '', link = '', permission = null, admins = true, departmentId = null }) {
   return quietly(
     (async () => {
       if (!(await alertsOn(vendorId, type))) return;
@@ -28,7 +32,7 @@ function emit(vendorId, type, { title, body = '', link = '', permission = null, 
         title,
         body,
         link,
-        recipients: { permission, admins },
+        recipients: { permission, admins, permission_department: permission && departmentId ? String(departmentId) : null },
       });
     })()
   );
@@ -54,8 +58,22 @@ function audienceFilter(kitchen) {
     if (roles.length) or.push({ 'recipients.role_ids': { $in: roles } });
     if (departments.length) or.push({ 'recipients.department_ids': { $in: departments } });
   }
-  const held = kitchen.isAdmin ? null : access.PERMISSION_KEYS.filter((key) => kitchen.can(key));
-  or.push(held === null ? { 'recipients.permission': { $ne: null } } : { 'recipients.permission': { $in: held } });
+  if (kitchen.isAdmin) {
+    or.push({ 'recipients.permission': { $ne: null } });
+  } else {
+    // Permissions held everywhere match any alert; department-limited ones only their departments' alerts.
+    const everywhere = [];
+    const limited = [];
+    for (const key of access.PERMISSION_KEYS) {
+      const scope = kitchen.scope(key);
+      if (scope === null) everywhere.push(key); // null: the whole kitchen
+      else if (scope.length) limited.push({ key, scope: scope.map(String) });
+    }
+    if (everywhere.length) or.push({ 'recipients.permission': { $in: everywhere } });
+    for (const { key, scope } of limited) {
+      or.push({ 'recipients.permission': key, 'recipients.permission_department': { $in: [null, ...scope] } });
+    }
+  }
   return { vendor_id: kitchen.vendorId, $or: or };
 }
 

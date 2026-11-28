@@ -167,6 +167,20 @@ class OrderOpsService {
     }
     const added = items[items.length - 1];
     if (added.takeaway) await require('./packingService').forNewTakeawayItems({ ...order, items: [added] }, kitchen.actor);
+    // The department sees a new dish on its ticket; the customer sees it on their bill.
+    alerts.emit(order.vendor_id, 'order_alerts', {
+      title: `${order.table?.label || order.order_number}: ${quantity}× ${dish.name} added`,
+      body: `On ${ticket.code}, by ${kitchen.actor.name}.`,
+      link: '/vendor-dashboard/kitchen',
+      permission: 'kitchen.view_queue',
+      departmentId: ticket.department_id || null,
+      admins: false,
+    });
+    if (order.customer_id) {
+      require('../notificationService')
+        .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title: `${order.order_number} was changed`, body: `${quantity}× ${dish.name} added by ${kitchen.actor.name}.` })
+        .catch(() => null);
+    }
     return this.view(kitchen, order._id);
   }
 
@@ -180,29 +194,21 @@ class OrderOpsService {
   async setQuantity(kitchen, orderId, itemId, body = {}) {
     anyOf(kitchen, ['orders.quantities', 'orders.edit']);
     const order = await this.#load(kitchen, orderId);
-    this.#assertEditable(order);
+    this.#assertOpen(order); // the money rules are in orderChangeService
     const item = await this.#itemOf(order, itemId);
     const quantity = Number(body.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw ApiError.badRequest('Quantities are 1 to 50.', { quantity: 'expected 1-50' });
-    if (item.service_status !== 'pending') throw ApiError.conflict('This item is already prepared; add a new one instead.', 'ITEM_PREPARED');
-    const items = order.items.map((i) => (String(i._id) === String(item._id) ? { ...i, quantity, subtotal_rwf: i.price_rwf * quantity } : i));
-    await this.#saveItems(order, items, order.tickets, `${item.name}: ${item.quantity} → ${quantity}`, kitchen);
+    if (quantity === item.quantity) return this.view(kitchen, order._id);
+    await require('./orderChangeService').fromStaff(kitchen, order, item, quantity);
     return this.view(kitchen, order._id);
   }
 
   async removeItem(kitchen, orderId, itemId) {
     anyOf(kitchen, ['orders.remove_items', 'orders.edit']);
     const order = await this.#load(kitchen, orderId);
-    this.#assertEditable(order);
+    this.#assertOpen(order); // the money rules are in orderChangeService
     const item = await this.#itemOf(order, itemId);
-    const live = order.items.filter((i) => i.service_status !== 'cancelled');
-    if (live.length <= 1) throw ApiError.conflict('This is the last item: cancel the order instead.', 'LAST_ITEM');
-    const items = order.items.map((i) => (String(i._id) === String(item._id) ? { ...i, service_status: 'cancelled' } : i));
-    // A ticket with nothing left is cancelled.
-    const tickets = order.tickets.map((t) =>
-      items.some((i) => String(i.ticket_id) === String(t._id) && i.service_status !== 'cancelled') ? t : { ...t, status: 'cancelled', cancelled_at: new Date(), cancel_reason: 'Items removed' }
-    );
-    await this.#saveItems(order, items, tickets, `Removed ${item.quantity}× ${item.name}`, kitchen);
+    await require('./orderChangeService').fromStaff(kitchen, order, item, 0);
     return this.view(kitchen, order._id);
   }
 

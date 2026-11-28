@@ -191,6 +191,22 @@ kitchen pages don't show a kitchen-wide time any more.
   dispatches the KitchenLink delivery, and a kitchen courier can only collect
   a packed order.
 
+## Changing an order after it was placed
+
+Anyone can have fewer of a dish or take it off; what happens depends on where the dish is (`orderChangeService`):
+
+| The dish | A customer or table guest | Staff with "update quantities" / "remove items" |
+| --- | --- | --- |
+| Not accepted yet by its department | Changes now. The department hears. | Changes now. |
+| Accepted or being made | Asks. The department sees "Customer asks…" on the ticket and answers **Stop it** or **Too late**, and can't mark the ticket ready until it does. Whoever moves that department's tickets can answer. | Changes now, and the department is told to stop. |
+| Ready, collected or served | Can't. | Can't: give a discount on the bill instead. |
+
+The money follows. A bill paid at the restaurant, not yet paid, goes down; one already paid can't change here (the cashier refunds). An order paid in the app gets the difference refunded (`Refund.kind` `order_change`) while the kitchen's money is still held; staff need a refund permission for that, and such an order can't grow. Two-part (deposit) orders and payments in progress can't change. Taking off a table order's only dish cancels it; for an app order, the customer cancels instead.
+
+More of something is a new order: at a table it joins the same bill, and staff can add a dish straight onto an order (the department gets it on its ticket, or a new one). The customer is told about every change staff make, and the table's server hears about the guest's.
+
+Alerts about one department's dishes reach only people who work in that department (`alerts.emit({ departmentId })`).
+
 ## Problems on a ticket
 
 A department flags its ticket (`kitchen.flag_issues`): running late, an item

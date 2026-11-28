@@ -232,6 +232,8 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   payment_details: serializePaymentDetails(order),
   // What the kitchen told the customer (a delay, a dish it can't make) and the choices.
   issues: require('./kitchen/customerIssueService').serialize(order),
+  // Changes the customer asked for after the kitchen started, and the answers.
+  changes: require('./kitchen/orderChangeService').serialize(order),
   created_at: order.created_at,
   updated_at: order.updated_at,
   vendor: vendor
@@ -247,7 +249,10 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
       }
     : null,
   items: order.items.map((item) => ({
+    id: String(item._id),
     menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
+    // Whether the customer can take it off or have fewer now, by asking, or not.
+    change: require('./kitchen/orderChangeService').itemChange(order, item),
     name: item.name,
     price_rwf: item.price_rwf,
     quantity: item.quantity,
@@ -1144,6 +1149,19 @@ class OrderService {
     const order = await this.#loadOrder(customerId, orderId);
     await require('./kitchen/customerIssueService').respond(order, issueId, body?.choice, { customerId });
     return this.getDetail(customerId, orderId);
+  }
+
+  /**
+   * The customer takes a dish off or has fewer: now if its department hasn't
+   * started it, otherwise the department answers (orderChangeService).
+   */
+  async changeItem(customerId, orderId, body = {}) {
+    const order = await require('./kitchen/ticketService').ensureTickets(await this.#loadOrder(customerId, orderId));
+    const customer = await require('../models').Customer.findById(customerId).select('name').lean();
+    const actor = { type: 'customer', id: String(customerId), name: customer?.name || 'Customer' };
+    const { result, refund_rwf: refund } = await require('./kitchen/orderChangeService').fromCustomer(order, body, actor);
+    // The usual order detail, plus what happened: changed now, or asked the kitchen.
+    return { ...(await this.getDetail(customerId, orderId)), change_result: { result, refund_rwf: refund } };
   }
 
   /** The customer's own pickup code, shown from placement until the food is collected. */

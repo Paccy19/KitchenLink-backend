@@ -6,8 +6,11 @@ const ApiError = require('../utils/ApiError');
  * fair-use third-party services. Suitable for a single instance; swap for a
  * shared store if the API scales out. Behind a proxy, set TRUST_PROXY so the
  * IP is the visitor's.
+ *
+ * `keyBy(req)` narrows the bucket further: table ordering counts per table on
+ * each network, since every guest on a restaurant's Wi-Fi shares one address.
  */
-function rateLimit({ windowMs, max, code = 'RATE_LIMITED', message = 'Too many requests. Please slow down.' }) {
+function rateLimit({ windowMs, max, code = 'RATE_LIMITED', message = 'Too many requests. Please slow down.', keyBy = null }) {
   const buckets = new Map();
 
   return (req, res, next) => {
@@ -18,7 +21,7 @@ function rateLimit({ windowMs, max, code = 'RATE_LIMITED', message = 'Too many r
       }
     }
 
-    const key = req.ip || 'anonymous';
+    const key = `${req.ip || 'anonymous'}${keyBy ? `|${String(keyBy(req) || '').slice(0, 80)}` : ''}`;
     let bucket = buckets.get(key);
     if (!bucket || now - bucket.start >= windowMs) {
       bucket = { start: now, count: 0 };

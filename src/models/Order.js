@@ -145,6 +145,25 @@ const orderSchema = new mongoose.Schema(
         created_at: { type: Date, default: Date.now },
       },
     ],
+    // The customer asked to take a dish off (or have fewer) after its
+    // department started it: the department answers (orderChangeService).
+    change_requests: [
+      {
+        item_id: { type: ObjectId, required: true },
+        ticket_id: { type: ObjectId, default: null },
+        department_name: { type: String, default: '' },
+        item_name: { type: String, default: '' },
+        quantity_from: { type: Number, required: true },
+        quantity_to: { type: Number, required: true },
+        status: { type: String, enum: ['pending', 'approved', 'declined'], default: 'pending' },
+        requested_by: { type: actorSchema, default: () => ({}) },
+        answered_by: { type: actorSchema, default: null },
+        answer_note: { type: String, default: '' },
+        refund_rwf: { type: Number, default: 0 },
+        created_at: { type: Date, default: Date.now },
+        answered_at: { type: Date, default: null },
+      },
+    ],
     // When the kitchen was warned that this order was still waiting (newOrderWatch).
     escalated_at: { type: Date, default: null },
     // Dine-in orders: the table the QR code belongs to (snapshot of its label).

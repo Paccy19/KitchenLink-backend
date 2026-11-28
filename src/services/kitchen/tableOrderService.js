@@ -58,6 +58,8 @@ function guestView(order, departments, bill) {
     placed_at: order.created_at,
     payment_status: order.payment_status,
     items: (order.items || []).map((item) => ({
+      id: String(item._id),
+      change: require('./orderChangeService').itemChange(order, item),
       name: item.name,
       quantity: item.quantity,
       subtotal_rwf: item.subtotal_rwf,
@@ -70,6 +72,7 @@ function guestView(order, departments, bill) {
     departments: ticketService.ticketProgress(order, departments),
     // What the kitchen told the guest (a delay, a dish it can't make) and the choices.
     issues: require('./customerIssueService').serialize(order),
+    changes: require('./orderChangeService').serialize(order),
     subtotal_rwf: order.subtotal_rwf,
     total_rwf: order.total_rwf,
     bill,
@@ -311,6 +314,15 @@ class TableOrderService {
     const order = await Order.findById(orderId).lean();
     await require('./customerIssueService').respond(order, issueId, body.choice, { guest: true, customerId: customer?._id || null });
     return this.#view(order._id);
+  }
+
+  /** A guest takes a dish off or has fewer (the key proves the order is theirs). */
+  async changeItem(token, orderId, key, body = {}, customer = null) {
+    await this.getOrder(token, orderId, key, customer);
+    const order = await ticketService.ensureTickets(await Order.findById(orderId).lean());
+    const actor = { type: 'customer', id: customer ? String(customer._id) : null, name: order.guest?.name || customer?.name || 'Guest' };
+    const { result, refund_rwf: refund } = await require('./orderChangeService').fromCustomer(order, body, actor);
+    return { ...(await this.#view(order._id)), change_result: { result, refund_rwf: refund } };
   }
 
   /** GET /tables/:token/orders/:id?key= — a guest following their order (the key proves it's theirs). */

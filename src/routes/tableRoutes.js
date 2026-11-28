@@ -38,21 +38,27 @@ const orderLimit = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
   code: 'TABLE_ORDER_RATE_LIMITED',
-  message: 'Too many orders from this network in a minute. Please wait a moment.',
+  message: 'Too many orders from this table in a minute. Please wait a moment.',
+  // Per table: the guests on one restaurant Wi-Fi share an address.
+  keyBy: (req) => req.params.token,
 });
+// Taking a dish off or having fewer (separate, so fixing a mistake never blocks ordering).
+const changeLimit = rateLimit({ windowMs: 60 * 1000, max: 20, code: 'TABLE_CHANGE_RATE_LIMITED', message: 'Too many changes in a minute. Please wait a moment.', keyBy: (req) => req.params.token });
 const sessionLimit = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
+  keyBy: (req) => req.params.token,
   code: 'DINING_SESSION_RATE_LIMITED',
   message: 'Too many seat sessions were started from this network. Please wait a moment.',
 });
 const paymentLimit = rateLimit({
   windowMs: 60 * 1000,
   max: 20,
+  keyBy: (req) => req.params.token,
   code: 'TABLE_PAYMENT_RATE_LIMITED',
   message: 'Too many payment attempts. Please wait a moment before trying again.',
 });
-const readLimit = rateLimit({ windowMs: 60 * 1000, max: 120, code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' });
+const readLimit = rateLimit({ windowMs: 60 * 1000, max: 120, code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.', keyBy: (req) => req.params.token });
 
 router.get('/:token', readLimit, asyncHandler(async (req, res) => res.json(await tableOrderService.menu(req.params.token))));
 router.post(
@@ -165,6 +171,17 @@ router.get(
     res.json(await tableOrderService.getOrder(req.params.token, req.params.order_id, key, req.customer || null));
   })
 );
+// A guest takes a dish off or has fewer: { item_id, quantity } (0 removes it).
+router.post(
+  '/:token/orders/:order_id/changes',
+  changeLimit,
+  optionalCustomer,
+  asyncHandler(async (req, res) => {
+    const key = req.headers['x-guest-key'];
+    res.json(await tableOrderService.changeItem(req.params.token, req.params.order_id, key, req.body, req.customer || null));
+  })
+);
+
 // A guest answers the kitchen about a dish it can't make (remove it, or choose something else).
 router.post(
   '/:token/orders/:order_id/issues/:issue_id/respond',
