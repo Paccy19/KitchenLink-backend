@@ -7,7 +7,9 @@ const getCart = asyncHandler(async (req, res) => {
 });
 
 const add = asyncHandler(async (req, res) => {
-  res.json(
+  // A store product (with its option), or a dish as before.
+  if (req.body?.product_id) return res.json(await cartService.addProduct(req.customer._id, req.body));
+  return res.json(
     await cartService.add(
       req.customer._id,
       req.body?.menu_item_id,

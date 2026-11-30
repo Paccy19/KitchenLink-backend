@@ -73,6 +73,9 @@ router.use('/vendor/delivery-coverage', requireVendorAuth, can('delivery.setting
 // Departments, staff, roles, tables, preparation, service, invoices, stock, reports.
 router.use('/vendor', kitchenRoutes);
 router.use('/vendor', vendorDashboardRoutes);
+// Optional kitchen modules (KITCHEN_MODULES.md): module settings, store, programmes, report previews.
+const kitchenModuleRoutes = require('./kitchenModuleRoutes');
+router.use('/vendor', kitchenModuleRoutes);
 // What each kitchen route accepts, for GET /vendor/permissions (the website follows it).
 {
   const routeAccess = require('../config/routeAccess');
@@ -86,8 +89,10 @@ router.use('/vendor', vendorDashboardRoutes);
   routeAccess.collect('/vendor/delivery-coverage', vendorCoverageRoutes, [['delivery.settings']]);
   routeAccess.collect('/vendor', kitchenRoutes);
   routeAccess.collect('/vendor', vendorDashboardRoutes);
+  routeAccess.collect('/vendor', kitchenModuleRoutes);
 }
 // Table QR codes (public): the menu and ordering at the table.
+router.use('/', require('./moduleRoutes'));
 router.use('/tables', tableRoutes);
 // Typing your table and seat, or asking a waiter for one (the QR code's alternatives).
 router.use('/dine-in', require('./dineInRoutes'));
@@ -104,6 +109,7 @@ router.use('/driver/support', driverSupportRoutes);
 router.use('/driver', driverRoutes);
 router.use('/internal/deliveries', internalDeliveryRoutes);
 router.use('/admin/auth', adminAuthRoutes);
+router.use('/admin/modules', require('./adminModuleRoutes'));
 router.use('/admin', adminRoutes);
 
 // Discovery routes remain public; customer routes apply authentication locally.

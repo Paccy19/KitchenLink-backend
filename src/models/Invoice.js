@@ -23,8 +23,13 @@ const invoiceSchema = new mongoose.Schema(
     table_id: { type: ObjectId, ref: 'DiningTable', default: null },
     table_label: { type: String, default: '' },
     customer_name: { type: String, default: '' },
-    // 'table' (dine-in, in person) or 'order' (one marketplace order, paid online).
-    kind: { type: String, enum: ['table', 'order'], required: true },
+    // 'table' (dine-in, in person), 'order' (one marketplace order, paid
+    // online) or 'programme' (a programme or application fee, paid in person:
+    // Programmes module).
+    kind: { type: String, enum: ['table', 'order', 'programme'], required: true },
+    // Programme fees: whose fee this bill is (kept in step by programmeService).
+    programme_participant_id: { type: ObjectId, ref: 'Participant', default: null },
+    programme_application_id: { type: ObjectId, ref: 'ProgrammeApplication', default: null },
     // Takes new orders from the table until paid in full or closed.
     is_open: { type: Boolean, default: true },
     lines: [

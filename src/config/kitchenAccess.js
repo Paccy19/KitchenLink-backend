@@ -37,6 +37,9 @@ const GROUPS = [
   { id: 'notifications', label: 'Notifications & Communication' },
   { id: 'reports', label: 'Reports & Analytics' },
   { id: 'audit', label: 'Audit Logs & Security' },
+  // Optional modules (config/kitchenModules.js): the permissions only work while the module is on.
+  { id: 'store', label: 'Product Store (module)' },
+  { id: 'programmes', label: 'Programmes & Cohorts (module)' },
 ];
 
 /*
@@ -337,6 +340,7 @@ const LIST = {
     ['reports.payments', 'View payment reports'],
     ['reports.export', 'Export reports'],
     ['reports.historical', 'View historical analytics'],
+    ['reports.saved', 'Save report snapshots'],
   ],
   audit: [
     ['audit.kitchen_logs', 'View kitchen activity logs'],
@@ -348,6 +352,19 @@ const LIST = {
     ['audit.manage_access', 'Manage employee access', 'A'],
     ['audit.revoke_sessions', 'Revoke employee sessions'],
     ['audit.security_events', 'View security events'],
+  ],
+  store: [
+    ['store.view', 'View store products and orders'],
+    ['store.products', 'Create and edit store products, categories, variants and stock'],
+    ['store.orders', 'Handle store orders (confirm, pack, hand over, cancel)'],
+  ],
+  programmes: [
+    ['programmes.view', 'View programmes, cohorts and participants'],
+    ['programmes.manage', 'Create and edit programmes'],
+    ['programmes.cohorts', 'Create and edit cohorts'],
+    ['programmes.applications', 'Review applications (approve, reject, waitlist)'],
+    ['programmes.participants', 'Manage participants (progress, completion, certificates, payments)'],
+    ['programmes.attendance', 'Record participant attendance'],
   ],
 };
 

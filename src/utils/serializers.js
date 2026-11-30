@@ -409,6 +409,8 @@ function serializeVendorOrder(order, { customer } = {}) {
       : null,
     items: (order.items || []).map((item) => ({
       menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
+      item_type: item.item_type || 'menu',
+      product_id: item.product_id ? String(item.product_id) : null,
       name: item.name,
       price_rwf: item.price_rwf,
       quantity: item.quantity,
@@ -710,6 +712,8 @@ function serializeDelivery(delivery, options = {}) {
     updated_at: delivery.updated_at,
     items: (order?.items || []).map((item) => ({
       menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
+      item_type: item.item_type || 'menu',
+      product_id: item.product_id ? String(item.product_id) : null,
       name: item.name,
       price_rwf: item.price_rwf,
       quantity: item.quantity,
@@ -957,6 +961,8 @@ function serializeAdminOrder(order) {
       : null,
     items: (order.items || []).map((item) => ({
       menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
+      item_type: item.item_type || 'menu',
+      product_id: item.product_id ? String(item.product_id) : null,
       name: item.name,
       price_rwf: item.price_rwf,
       quantity: item.quantity,

@@ -193,6 +193,13 @@ const start = async () => {
       console.error('Special delivery migration failed:', error.message);
     }
     try {
+      // One cart for dishes and store products.
+      const cart = await require('./scripts/migrateCartItems')();
+      if (cart.droppedOldIndex) console.log('Cart: replaced the one-line-per-dish index (store products share the cart)');
+    } catch (error) {
+      console.error('Cart migration failed:', error.message);
+    }
+    try {
       const identity = await require('./scripts/migrateCustomerIdentity')();
       if (identity.droppedOldPhoneIndex) console.log('Customers: phone numbers are now unique only among customers who have one (email sign-up)');
       if (identity.normalized > 0) console.log(`Customers: wrote ${identity.normalized} phone number(s) in the standard +2507… form`);
@@ -214,6 +221,8 @@ const start = async () => {
     // Daily, weekly, monthly and yearly kitchen reports, saved when each period ends.
     require('./services/kitchen/reportService').start();
     require('./services/kitchen/reservationService').start();
+    // Programmes module: reminds participants before their cohort starts.
+    require('./services/kitchen/programmeService').startReminders();
 
     app.listen(config.port, () => {
       console.log(`API listening on http://localhost:${config.port}/api/v1`);

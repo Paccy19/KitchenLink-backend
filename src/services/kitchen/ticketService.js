@@ -10,6 +10,8 @@ const activity = require('./activityService');
 
 const { ObjectId } = mongoose.Types;
 const MAIN = { name: 'Kitchen', prefix: 'K' };
+// Store products in an order (Product store module): packed and handed over, never cooked.
+const STORE = { name: 'Store', prefix: 'S' };
 const OPEN_TICKET = ['pending', 'accepted', 'preparing'];
 const STAGE_RANK = { pending: 0, accepted: 1, preparing: 2, ready: 3 };
 // The kitchen-facing order status a set of tickets amounts to.
@@ -41,6 +43,22 @@ async function buildTickets(vendorId, items, orderNumber) {
   const tickets = new Map();
   const now = new Date();
   const lines = items.map((item) => {
+    // Store products are packed, not cooked: they share one store ticket.
+    if (item.item_type === 'product') {
+      if (!tickets.has('store')) {
+        tickets.set('store', {
+          _id: new ObjectId(),
+          kind: 'store',
+          department_id: null,
+          department_name: STORE.name,
+          code: `${STORE.prefix}${shortRef(orderNumber)}`,
+          status: 'pending',
+          history: [{ status: 'pending', at: now, by: { type: 'system', name: 'System' }, note: 'Received' }],
+        });
+      }
+      const ticket = tickets.get('store');
+      return { ...item, department_id: null, department_name: STORE.name, ticket_id: ticket._id, service_status: 'pending' };
+    }
     let departmentId = item.menu_item_id ? dishDepartment.get(String(item.menu_item_id)) : null;
     if (departmentId && !departments.has(departmentId)) departmentId = null;
     const key = departmentId || 'main';
@@ -95,14 +113,20 @@ function statusFromTickets(tickets = []) {
   return 'new';
 }
 
+/** Store products are confirmed, packed and made ready (not cooked). */
+const STORE_LABELS = { pending: 'New', accepted: 'Confirmed', preparing: 'Packing', ready: 'Ready', cancelled: 'Cancelled' };
+const labelsFor = (ticket, department) =>
+  ticket.kind === 'store' ? { ...access.PREP_STAGE_LABELS, ...STORE_LABELS } : { ...access.PREP_STAGE_LABELS, ...(department?.workflow?.labels || {}) };
+
 function serializeTicket(ticket, order, department) {
   const stages = departmentService.workflowStages(department);
-  const labels = { ...access.PREP_STAGE_LABELS, ...(department?.workflow?.labels || {}) };
+  const labels = labelsFor(ticket, department);
   const currentIndex = stages.findIndex((s) => s.id === ticket.status);
   const next = ticket.status === 'cancelled' || ticket.status === 'ready' ? [] : stages.slice(currentIndex + 1).map((s) => s.id);
   const items = (order.items || []).filter((item) => String(item.ticket_id) === String(ticket._id));
   return {
     id: String(ticket._id),
+    kind: ticket.kind || 'preparation',
     code: ticket.code,
     department_id: ticket.department_id ? String(ticket.department_id) : null,
     department_name: ticket.department_name,
@@ -122,7 +146,9 @@ function serializeTicket(ticket, order, department) {
     history: (ticket.history || []).map((h) => ({ status: h.status, at: h.at, by: h.by?.name || '', note: h.note || '' })),
     items: items.map((item) => ({
       id: String(item._id),
+      item_type: item.item_type || 'menu',
       name: item.name,
+      sku: item.sku || '',
       quantity: item.quantity,
       note: item.note || '',
       options: (item.options || []).map((o) => `${o.group_name}: ${o.name}`),
@@ -153,10 +179,11 @@ function serializeTicket(ticket, order, department) {
 function ticketProgress(order, departments = new Map()) {
   return (order.tickets || []).map((ticket) => {
     const department = ticket.department_id ? departments.get(String(ticket.department_id)) : null;
-    const labels = { ...access.PREP_STAGE_LABELS, ...(department?.workflow?.labels || {}) };
+    const labels = labelsFor(ticket, department);
     const items = (order.items || []).filter((item) => String(item.ticket_id) === String(ticket._id));
     return {
       id: String(ticket._id),
+      kind: ticket.kind || 'preparation',
       code: ticket.code,
       department_id: ticket.department_id ? String(ticket.department_id) : null,
       department_name: ticket.department_name,
@@ -203,7 +230,8 @@ class TicketService {
       if (scope !== null && (id === null || !scope.includes(id))) return false;
       return true;
     };
-    const elem = { status: { $in: statuses } };
+    // Store tickets (products to pack) are on the Store page, not the preparation queue.
+    const elem = { status: { $in: statuses }, kind: { $ne: 'store' } };
     if (wanted === 'main') elem.department_id = null;
     else if (wanted) elem.department_id = new ObjectId(wanted);
     else if (scope !== null) elem.department_id = { $in: scope.map((id) => new ObjectId(id)) };
@@ -221,7 +249,7 @@ class TicketService {
     const tickets = [];
     for (const order of orders) {
       for (const ticket of order.tickets) {
-        if (!statuses.includes(ticket.status) || !visible(ticket.department_id)) continue;
+        if (ticket.kind === 'store' || !statuses.includes(ticket.status) || !visible(ticket.department_id)) continue;
         const serialized = serializeTicket(ticket, order, ticket.department_id ? departments.get(String(ticket.department_id)) : null);
         // A ready ticket leaves the live board once nothing of it waits at the counter.
         if (!history && ticket.status === 'ready' && !serialized.items.some((i) => i.service_status === 'waiting_collection')) continue;
@@ -262,7 +290,9 @@ class TicketService {
       throw ApiError.badRequest('status must be accepted, preparing or ready.', { status: 'expected accepted, preparing or ready' });
     }
     const ticketDepartment = ticket.department_id ? String(ticket.department_id) : null;
-    if (!STAGE_PERMISSION[next].some((permission) => kitchen.can(permission, ticketDepartment))) kitchen.assert(STAGE_PERMISSION[next][0], ticketDepartment);
+    // Store products are confirmed, packed and made ready by whoever handles store orders.
+    const needed = ticket.kind === 'store' ? ['store.orders'] : STAGE_PERMISSION[next];
+    if (!needed.some((permission) => kitchen.can(permission, ticketDepartment))) kitchen.assert(needed[0], ticketDepartment);
     if (['cancelled', 'delivered'].includes(order.status)) {
       throw ApiError.conflict(`This order is already ${order.status === 'cancelled' ? 'cancelled' : 'completed'}.`, 'ORDER_CLOSED');
     }

@@ -390,6 +390,17 @@ const SPECS = [
   { table: 'tablesessions', collection: 'tablesessions', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'waitlistentries', collection: 'waitlistentries', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'packingtasks', collection: 'packingtasks', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  // Optional kitchen modules (KITCHEN_MODULES.md).
+  { table: 'kitchenmodulestates', collection: 'kitchenmodulestates', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'platformmodulesettings', collection: 'platformmodulesettings', fields: { doc: ['json', '$root'] } },
+  { table: 'programmes', collection: 'programmes', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'cohorts', collection: 'cohorts', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'programmeapplications', collection: 'programmeapplications', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'participants', collection: 'participants', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'participantattendances', collection: 'participantattendances', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'productcategories', collection: 'productcategories', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'products', collection: 'products', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'savedreports', collection: 'savedreports', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
 ];
 
 /**

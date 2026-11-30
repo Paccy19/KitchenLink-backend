@@ -39,7 +39,9 @@ DROP TABLE IF EXISTS
   invoices, inventoryitems, stockmovements, suppliers, kitchenactivities,
   kitchenreports, staffnotifications, servicerequests, cashiersessions, expenses,
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
-  staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks
+  staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks,
+  kitchenmodulestates, platformmodulesettings, programmes, cohorts, programmeapplications, participants,
+  participantattendances, productcategories, products, savedreports
 CASCADE;
 
 -- ============================================================================
@@ -1159,6 +1161,87 @@ CREATE TABLE packingtasks (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX packingtasks_vendor_idx ON packingtasks (vendor_id, created_at DESC);
+
+-- Optional kitchen modules (KITCHEN_MODULES.md): module state, programmes
+-- and cohorts, the product store and saved reports (kept whole as JSON).
+CREATE TABLE kitchenmodulestates (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX kitchenmodulestates_vendor_idx ON kitchenmodulestates (vendor_id, created_at DESC);
+CREATE TABLE platformmodulesettings (
+  _id         CHAR(24) PRIMARY KEY,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE programmes (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX programmes_vendor_idx ON programmes (vendor_id, created_at DESC);
+CREATE TABLE cohorts (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX cohorts_vendor_idx ON cohorts (vendor_id, created_at DESC);
+CREATE TABLE programmeapplications (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX programmeapplications_vendor_idx ON programmeapplications (vendor_id, created_at DESC);
+CREATE TABLE participants (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX participants_vendor_idx ON participants (vendor_id, created_at DESC);
+CREATE TABLE participantattendances (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX participantattendances_vendor_idx ON participantattendances (vendor_id, created_at DESC);
+CREATE TABLE productcategories (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX productcategories_vendor_idx ON productcategories (vendor_id, created_at DESC);
+CREATE TABLE products (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX products_vendor_idx ON products (vendor_id, created_at DESC);
+CREATE TABLE savedreports (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX savedreports_vendor_idx ON savedreports (vendor_id, created_at DESC);
 
 -- ============================================================================
 -- FOREIGN KEYS (all deferred -> any insert order works)

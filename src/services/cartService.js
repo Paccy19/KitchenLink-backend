@@ -15,11 +15,45 @@ async function assertVendorListed(menuItem) {
   }
 }
 
+/** A store product's line: its variant, price, and whether it can still be bought in that quantity. */
+const serializeProductEntry = (entry) => {
+  const product = entry.product_id;
+  const vendor = entry.vendor_id;
+  const variant = entry.variant_key && entry.variant_key !== 'none'
+    ? (product.variants || []).find((v) => String(v._id) === entry.variant_key && v.is_active !== false) || null
+    : null;
+  const missingVariant = entry.variant_key && entry.variant_key !== 'none' && !variant;
+  const listed = product.status === 'published' && !product.deleted_at && !missingVariant;
+  const price = variant ? variant.price_rwf : product.price_rwf;
+  const left = !product.track_stock ? null : variant ? variant.stock || 0 : product.stock || 0;
+  return {
+    id: String(entry._id),
+    item_type: 'product',
+    // Store products have no dish: change or remove them by this line's `id`.
+    menu_item_id: null,
+    product_id: String(product._id),
+    variant_id: variant ? String(variant._id) : null,
+    variant_name: variant?.name || '',
+    name: product.name,
+    description: product.description || '',
+    price_rwf: price,
+    quantity: entry.quantity,
+    subtotal_rwf: price * entry.quantity,
+    image_url: product.image_url || null,
+    is_available: listed && (left === null || left >= entry.quantity),
+    stock_left: left,
+    vendor_id: String(product.vendor_id),
+    vendor_name: vendor?.name ?? null,
+  };
+};
+
 const serializeCartEntry = (entry) => {
+  if (entry.item_type === 'product') return serializeProductEntry(entry);
   const item = entry.menu_item_id;
   const vendor = entry.vendor_id;
   return {
     id: String(entry._id),
+    item_type: 'menu',
     menu_item_id: String(item._id),
     name: item.name,
     description: item.description || '',
@@ -40,7 +74,7 @@ class CartService {
    */
   async getCart(customerId, coords = null) {
     const entries = (await cartRepository.list(customerId)).filter(
-      (entry) => entry.menu_item_id
+      (entry) => (entry.item_type === 'product' ? entry.product_id : entry.menu_item_id)
     );
 
     const items = entries.map(serializeCartEntry);
@@ -128,11 +162,11 @@ class CartService {
     return this.getCart(customerId);
   }
 
-  async updateQuantity(customerId, rawMenuItemId, rawQuantity) {
-    const menuItemId = String(rawMenuItemId);
+  /** `key`: a dish's menu_item_id, or a cart line id (store products). */
+  async updateQuantity(customerId, key, rawQuantity) {
     const quantity = parseQuantity(rawQuantity, { required: true });
 
-    const existing = await cartRepository.findByCustomerAndItem(customerId, menuItemId);
+    const existing = await cartRepository.findLine(customerId, String(key));
     if (!existing) {
       throw ApiError.notFound('Item not in cart.', 'CART_ITEM_NOT_FOUND');
     }
@@ -144,15 +178,53 @@ class CartService {
       );
     }
 
-    await cartRepository.setQuantity(customerId, menuItemId, quantity);
+    await cartRepository.setLineQuantity(customerId, existing._id, quantity);
     return this.getCart(customerId);
   }
 
-  async removeItem(customerId, menuItemId) {
-    const removed = await cartRepository.removeItem(customerId, String(menuItemId));
+  async removeItem(customerId, key) {
+    const existing = await cartRepository.findLine(customerId, String(key));
+    const removed = existing ? await cartRepository.removeLine(customerId, existing._id) : false;
     if (!removed) {
       throw ApiError.notFound('Item not in cart.', 'CART_ITEM_NOT_FOUND');
     }
+    return this.getCart(customerId);
+  }
+
+  /**
+   * A product from the kitchen's store, into the same cart as its dishes
+   * (Product store module). Stock is only checked here; it is taken at checkout.
+   */
+  async addProduct(customerId, body = {}) {
+    const { Product } = require('../models');
+    const moduleService = require('./kitchen/moduleService');
+    const productId = String(body.product_id || '');
+    const product = /^[a-f0-9]{24}$/i.test(productId)
+      ? await Product.findOne({ _id: productId, status: 'published', deleted_at: null }).lean()
+      : null;
+    if (!product) throw ApiError.notFound('Product not found.', 'PRODUCT_NOT_FOUND');
+    await moduleService.assertActive(product.vendor_id, 'store', { audience: 'public' });
+    const quantity = parseQuantity(body.quantity, { required: false });
+    let variantKey = 'none';
+    let variant = null;
+    if ((product.variants || []).length) {
+      variant = product.variants.find((v) => String(v._id) === String(body.variant_id || '') && v.is_active !== false);
+      if (!variant) throw ApiError.badRequest('Pick an option (size, colour …).', { variant_id: 'required for this product' });
+      variantKey = String(variant._id);
+    }
+    await assertVendorListed({ name: product.name, vendor_id: product.vendor_id });
+    await this.assertVendorCompatible(customerId, product.vendor_id);
+    const { CartItem } = require('../models');
+    const existing = await CartItem.findOne({ customer_id: customerId, product_id: product._id, variant_key: variantKey }).lean();
+    const total = (existing?.quantity ?? 0) + quantity;
+    if (total > config.limits.cartMaxQuantity) {
+      throw ApiError.badRequest(`quantity must not exceed ${config.limits.cartMaxQuantity}.`, { quantity: `maximum is ${config.limits.cartMaxQuantity}` });
+    }
+    const left = !product.track_stock ? null : variant ? variant.stock || 0 : product.stock || 0;
+    if (left !== null && total > left) {
+      throw ApiError.conflict(left > 0 ? `Only ${left} of ${product.name}${variant ? ` (${variant.name})` : ''} left.` : `${product.name} is sold out.`, 'OUT_OF_STOCK');
+    }
+    await cartRepository.upsertProduct(customerId, product._id, variantKey, product.vendor_id, quantity);
     return this.getCart(customerId);
   }
 

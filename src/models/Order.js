@@ -31,6 +31,9 @@ const actorSchema = new mongoose.Schema(
  * kitchenAccess.PREP_STAGES; what happens after (collected, served) is per item.
  */
 const ticketSchema = new mongoose.Schema({
+  // 'preparation' (a department cooks it) or 'store' (store products to pack
+  // and hand over: Product store module). Both move through the same stages.
+  kind: { type: String, enum: ['preparation', 'store'], default: 'preparation' },
   department_id: { type: ObjectId, ref: 'Department', default: null },
   department_name: { type: String, default: '' },
   code: { type: String, required: true },
@@ -87,6 +90,15 @@ const orderSchema = new mongoose.Schema(
     },
     items: [
       {
+        // 'menu' (a dish) or 'product' (from the kitchen's store). One order,
+        // one payment and one bill hold both; products get the store ticket.
+        item_type: { type: String, enum: ['menu', 'product'], default: 'menu' },
+        product_id: { type: ObjectId, ref: 'Product', default: null },
+        variant_id: { type: ObjectId, default: null },
+        variant_name: { type: String, default: '' },
+        sku: { type: String, default: '' },
+        // Stock was taken for this line at checkout (given back once if the order is cancelled).
+        stock_reserved: { type: Boolean, default: false },
         // Null on big-event orders: their one line is the kitchen's event plate.
         menu_item_id: {
           type: mongoose.Schema.Types.ObjectId,
@@ -125,6 +137,8 @@ const orderSchema = new mongoose.Schema(
     ],
     // One preparation ticket per department (see ticketSchema).
     tickets: { type: [ticketSchema], default: [] },
+    // Store products' stock went back to the shelf (set once, on cancellation).
+    product_stock_released_at: { type: Date, default: null },
     // What the kitchen told the customer about this order: a dish running
     // late, or one it can't make and the customer's answer (customerIssueService).
     customer_issues: [
@@ -521,6 +535,12 @@ orderSchema.post('findOneAndUpdate', function cancelTicketsAndBill(doc) {
     require('../services/kitchen/ticketService')
       .cascadeFromOrder(doc._id, 'cancelled')
       .catch((error) => console.error('[tickets] could not cancel the tickets of', doc.order_number, error.message));
+  }
+  // Store products in it go back on the shelf (once, whoever cancelled).
+  if ((doc.items || []).some((item) => item.stock_reserved) && !doc.product_stock_released_at) {
+    require('../services/kitchen/storeStock')
+      .releaseForOrder(doc._id)
+      .catch((error) => console.error('[store] could not return the stock of', doc.order_number, error.message));
   }
   if (doc.invoice_id) {
     require('../services/kitchen/invoiceService')

@@ -1,0 +1,101 @@
+const { Router } = require('express');
+const asyncHandler = require('../utils/asyncHandler');
+const requireVendorAuth = require('../middleware/requireVendorAuth');
+const requireApprovedVendor = require('../middleware/requireApprovedVendor');
+const can = require('../middleware/requireKitchenPermission');
+const mod = require('../middleware/requireKitchenModule');
+const upload = require('../middleware/upload');
+const access = require('../config/kitchenAccess');
+const moduleService = require('../services/kitchen/moduleService');
+const storeService = require('../services/kitchen/storeService');
+const programmeService = require('../services/kitchen/programmeService');
+const reportPreview = require('../services/kitchen/reportPreviewService');
+const reportExport = require('../services/kitchen/reportExport');
+
+/**
+ * Kitchen side of the optional modules (mounted at /vendor, next to
+ * kitchenRoutes): module settings, the product store, programmes & cohorts,
+ * and the preview-first reports. Every module route is refused with
+ * 403 MODULE_DISABLED while its module is off; permissions are checked as
+ * everywhere else (requireKitchenPermission, then the service).
+ */
+const router = Router();
+const k = (req) => req.kitchenAccess;
+const json = (fn, status = 200) => asyncHandler(async (req, res) => res.status(status).json(await fn(req)));
+const auth = [requireVendorAuth];
+const act = [requireVendorAuth, requireApprovedVendor];
+
+// Modules: anyone signed in may read them (the dashboard builds its menu from them); administrators change them.
+router.get('/modules', ...auth, json((req) => moduleService.listForKitchen(k(req))));
+router.put('/modules/:key', ...act, can.admin, json((req) => moduleService.updateForKitchen(k(req), req.params.key, req.body)));
+
+/* ------------------------------------------------------------ product store */
+const store = mod('store');
+router.get('/store/categories', ...auth, store, can('store.view', 'store.products'), json((req) => storeService.listCategories(k(req))));
+router.post('/store/categories', ...act, store, can('store.products'), json((req) => storeService.createCategory(k(req), req.body), 201));
+router.patch('/store/categories/:category_id', ...act, store, can('store.products'), json((req) => storeService.updateCategory(k(req), req.params.category_id, req.body)));
+router.delete('/store/categories/:category_id', ...act, store, can('store.products'), json((req) => storeService.removeCategory(k(req), req.params.category_id)));
+router.get('/store/products', ...auth, store, can('store.view', 'store.products', 'store.orders'), json((req) => storeService.listProducts(k(req), req.query)));
+router.post('/store/products', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.createProduct(k(req), req.body, req.file), 201));
+router.get('/store/products/:product_id', ...auth, store, can('store.view', 'store.products'), json((req) => storeService.getProduct(k(req), req.params.product_id)));
+router.patch('/store/products/:product_id', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.updateProduct(k(req), req.params.product_id, req.body, req.file)));
+router.delete('/store/products/:product_id', ...act, store, can('store.products'), json((req) => storeService.removeProduct(k(req), req.params.product_id)));
+router.post('/store/products/:product_id/images', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
+router.delete('/store/products/:product_id/images', ...act, store, can('store.products'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
+router.post('/store/products/:product_id/stock', ...act, store, can('store.products'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+router.get('/store/orders', ...auth, store, can('store.view', 'store.orders'), json((req) => storeService.listOrders(k(req), req.query)));
+// Store orders are the kitchen's normal orders that have products: here their store ticket is confirmed, packed and made ready.
+// (Payment, the bill, pickup codes and delivery are the order's, as for any order.)
+router.patch('/store/orders/:order_id/status', ...act, store, can('store.orders'), json((req) => storeService.advance(k(req), req.params.order_id, req.body)));
+
+/* ------------------------------------------------------------ programmes & cohorts */
+const prog = mod('programmes');
+const PROG_VIEW = access.inGroup('programmes');
+router.get('/programmes', ...auth, prog, can(...PROG_VIEW), json((req) => programmeService.listProgrammes(k(req), req.query)));
+router.post('/programmes', ...act, prog, can('programmes.manage'), upload.single('image'), json((req) => programmeService.createProgramme(k(req), req.body, req.file), 201));
+router.get('/programmes/:programme_id', ...auth, prog, can(...PROG_VIEW), json((req) => programmeService.getProgramme(k(req), req.params.programme_id)));
+router.patch('/programmes/:programme_id', ...act, prog, can('programmes.manage'), upload.single('image'), json((req) => programmeService.updateProgramme(k(req), req.params.programme_id, req.body, req.file)));
+router.delete('/programmes/:programme_id', ...act, prog, can('programmes.manage'), json((req) => programmeService.removeProgramme(k(req), req.params.programme_id)));
+router.get('/cohorts', ...auth, prog, can(...PROG_VIEW), json((req) => programmeService.listCohorts(k(req), req.query)));
+router.post('/cohorts', ...act, prog, can('programmes.cohorts'), json((req) => programmeService.createCohort(k(req), req.body), 201));
+router.get('/cohorts/:cohort_id', ...auth, prog, can(...PROG_VIEW), json((req) => programmeService.getCohort(k(req), req.params.cohort_id)));
+router.patch('/cohorts/:cohort_id', ...act, prog, can('programmes.cohorts'), json((req) => programmeService.updateCohort(k(req), req.params.cohort_id, req.body)));
+router.delete('/cohorts/:cohort_id', ...act, prog, can('programmes.cohorts'), json((req) => programmeService.removeCohort(k(req), req.params.cohort_id)));
+router.get('/cohorts/:cohort_id/attendance', ...auth, prog, can('programmes.attendance', 'programmes.view', 'programmes.participants'), json((req) => programmeService.cohortAttendance(k(req), req.params.cohort_id, req.query)));
+router.post('/cohorts/:cohort_id/attendance', ...act, prog, can('programmes.attendance'), json((req) => programmeService.recordAttendance(k(req), req.params.cohort_id, req.body)));
+router.get('/programme-applications', ...auth, prog, can('programmes.applications', 'programmes.view'), json((req) => programmeService.listApplications(k(req), req.query)));
+router.get('/programme-applications/:application_id', ...auth, prog, can('programmes.applications', 'programmes.view'), json((req) => programmeService.getApplication(k(req), req.params.application_id)));
+router.post('/programme-applications/:application_id/decision', ...act, prog, can('programmes.applications'), json((req) => programmeService.decide(k(req), req.params.application_id, req.body)));
+router.get('/participants', ...auth, prog, can('programmes.participants', 'programmes.view', 'programmes.attendance'), json((req) => programmeService.listParticipants(k(req), req.query)));
+router.get('/participants/:participant_id', ...auth, prog, can('programmes.participants', 'programmes.view'), json((req) => programmeService.getParticipant(k(req), req.params.participant_id)));
+router.patch('/participants/:participant_id', ...act, prog, can('programmes.participants'), json((req) => programmeService.updateParticipant(k(req), req.params.participant_id, req.body)));
+
+/* ------------------------------------------------------------ reports: preview first */
+const REPORT_VIEW = [...new Set(reportPreview.CATEGORIES.flatMap((c) => c.permissions))];
+const EXPORT = ['reports.export', 'finance.export'];
+const advanced = mod('advanced_reports');
+
+const sendPdf = (res, report) => {
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="${reportExport.fileStem(report)}.pdf"`);
+  reportExport.buildPdf(report).pipe(res);
+};
+const sendExcel = async (res, report) => {
+  const buffer = await reportExport.buildExcel(report);
+  res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.set('Content-Disposition', `attachment; filename="${reportExport.fileStem(report)}.xlsx"`);
+  res.send(Buffer.from(buffer));
+};
+
+router.get('/reports/catalogue', ...auth, can(...REPORT_VIEW), json((req) => reportPreview.available(k(req))));
+router.get('/reports/preview', ...auth, can(...REPORT_VIEW), json((req) => reportPreview.preview(k(req), req.query)));
+router.get('/reports/export/pdf', ...auth, can(...EXPORT), asyncHandler(async (req, res) => sendPdf(res, await reportPreview.build(k(req), req.query))));
+router.get('/reports/export/excel', ...auth, advanced, can(...EXPORT), asyncHandler(async (req, res) => sendExcel(res, await reportPreview.build(k(req), req.query))));
+router.get('/reports/saved', ...auth, advanced, can('reports.saved', 'reports.historical'), json((req) => reportPreview.listSaved(k(req), req.query)));
+router.post('/reports/saved', ...act, advanced, can('reports.saved'), json((req) => reportPreview.save(k(req), req.body), 201));
+router.get('/reports/saved/:report_id', ...auth, advanced, can('reports.saved', 'reports.historical'), json((req) => reportPreview.getSaved(k(req), req.params.report_id)));
+router.delete('/reports/saved/:report_id', ...act, advanced, can('reports.saved'), json((req) => reportPreview.removeSaved(k(req), req.params.report_id)));
+router.get('/reports/saved/:report_id/pdf', ...auth, advanced, can(...EXPORT), asyncHandler(async (req, res) => sendPdf(res, (await reportPreview.getSaved(k(req), req.params.report_id)).report)));
+router.get('/reports/saved/:report_id/excel', ...auth, advanced, can(...EXPORT), asyncHandler(async (req, res) => sendExcel(res, (await reportPreview.getSaved(k(req), req.params.report_id)).report)));
+
+module.exports = router;

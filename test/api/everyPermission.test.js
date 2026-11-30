@@ -60,6 +60,8 @@ before(async () => {
   ids.expense_id = ok(await api('POST', '/vendor/finance/expenses', { token: owner, body: { date: new Date().toISOString().slice(0, 10), category: 'Other', description: 'Gas', amount_rwf: 5000 } }), 201).id;
   ids.customer_id = ok(await api('POST', '/vendor/customers', { token: owner, body: { name: 'Regular Rita', phone: '0788999111' } }), 201).id;
   ids.shift_id = ok(await api('POST', '/vendor/shifts', { token: owner, body: { staff_id: ids.staff_id, starts_at: new Date(Date.now() + 86400000).toISOString(), ends_at: new Date(Date.now() + 86400000 + 8 * 3600000).toISOString() } }), 201).id;
+  // The optional modules are on here, so their routes are checked like every other.
+  for (const key of ['store', 'programmes']) ok(await api('PUT', `/vendor/modules/${key}`, { token: owner, body: { enabled: true } }));
   ids.po_id = ok(await api('POST', '/vendor/purchase-orders', { token: owner, body: { supplier_id: ids.supplier_id, lines: [{ item_id: ids.stock, quantity: 5, unit_cost_rwf: 4000 }] } }), 201).id;
 });
 after(stop);
@@ -90,6 +92,12 @@ const RECORD_RULES = new Set([
   'PUT /vendor/table-sessions/:session_id/server [service.transfer_servers]',
   // The fixture item is an ingredient: "Raw materials" covers raw materials only.
   'PATCH /vendor/inventory/:item_id [inventory.raw_materials]',
+  // Exporting or saving a report needs a report the person may see: on its own it gives nothing to export.
+  'GET /vendor/reports/export/pdf [reports.export]',
+  'GET /vendor/reports/export/pdf [finance.export]',
+  'GET /vendor/reports/export/excel [reports.export]',
+  'GET /vendor/reports/export/excel [finance.export]',
+  'POST /vendor/reports/saved [reports.saved]',
 ]);
 
 test('default roles do their everyday jobs', async () => {

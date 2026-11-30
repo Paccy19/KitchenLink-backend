@@ -17,6 +17,8 @@ const methodLabel = (id) =>
   config.orders.paymentMethods.find((m) => m.code === id)?.label ||
   id;
 
+// Bills paid in person at the till (dine-in tables and programme fees).
+const TILL_KINDS = ['table', 'programme'];
 const nextNumber = async (vendorId) => `INV-${String(await Counter.next(`invoice:${vendorId}`)).padStart(5, '0')}`;
 
 const linesFrom = (order) =>
@@ -168,7 +170,10 @@ function serialize(invoice, { vendor = null, detail = false } = {}) {
     balance_due_rwf: Math.max(0, invoice.total_rwf - invoice.amount_paid_rwf),
     // Only money the kitchen took itself can be refunded here (online payments go through KitchenLink).
     refundable_rwf: Math.max(0, inPersonPaid - (invoice.refunded_rwf || 0)),
-    accepts_payments: invoice.kind === 'table' && OPEN.includes(invoice.status),
+    accepts_payments: TILL_KINDS.includes(invoice.kind) && OPEN.includes(invoice.status),
+    programme: invoice.kind === 'programme'
+      ? { participant_id: invoice.programme_participant_id ? String(invoice.programme_participant_id) : null, application_id: invoice.programme_application_id ? String(invoice.programme_application_id) : null }
+      : null,
     created_at: invoice.created_at,
     paid_at: invoice.paid_at ?? null,
     closed_at: invoice.closed_at ?? null,
@@ -380,7 +385,7 @@ class InvoiceService {
     const filter = { vendor_id: kitchen.vendorId };
     if (query.status === 'open') filter.status = { $in: OPEN };
     else if (['unpaid', 'partially_paid', 'paid', 'refunded', 'void'].includes(query.status)) filter.status = query.status;
-    if (query.kind === 'table' || query.kind === 'order') filter.kind = query.kind;
+    if (['table', 'order', 'programme'].includes(query.kind)) filter.kind = query.kind;
     if (query.table_id && mongoose.isValidObjectId(query.table_id)) filter.table_id = query.table_id;
     if (typeof query.q === 'string' && query.q.trim()) {
       const q = query.q.trim().replace(/[^A-Za-z0-9-]/g, '').slice(0, 30);
@@ -483,7 +488,7 @@ ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoi
 
   async recordPayment(kitchen, invoiceId, body = {}) {
     const invoice = await this.#load(kitchen, invoiceId);
-    if (invoice.kind !== 'table') {
+    if (!TILL_KINDS.includes(invoice.kind)) {
       throw ApiError.conflict('This order was paid online; there is nothing to collect.', 'INVOICE_PAID_ONLINE');
     }
     const amount = parseAmount(body.amount_rwf);
@@ -554,6 +559,7 @@ ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoi
     }
     const saved = await recalc(invoice._id);
     await markOrdersPaid(saved);
+    if (saved.kind === 'programme') await require('./programmeService').syncFromInvoice(saved);
     await activity.record(kitchen, {
       action: 'invoice.payment',
       target_type: 'invoice',
@@ -631,7 +637,8 @@ ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoi
       { returnDocument: 'after' }
     ).lean();
     if (!updated) throw ApiError.conflict('Another refund was just recorded. Refresh and try again.', 'INVOICE_CHANGED');
-    await recalc(invoice._id);
+    const refunded = await recalc(invoice._id);
+    if (refunded.kind === 'programme') await require('./programmeService').syncFromInvoice(refunded);
     await activity.record(kitchen, {
       action: 'invoice.refund',
       target_type: 'invoice',
@@ -746,10 +753,46 @@ ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoi
    * "Cancel invoices": a table bill nothing was paid on. Its orders still in
    * progress are cancelled; served ones stay served (the bill is written off).
    */
+  /**
+   * A programme or application fee as a bill at the till (Programmes module).
+   * One line; paid, refunded and reported like any bill.
+   */
+  async createProgrammeInvoice({ vendorId, customerName, description, amountRwf, participantId = null, applicationId = null, actor = null }) {
+    const invoice = await Invoice.create({
+      vendor_id: vendorId,
+      invoice_number: await nextNumber(vendorId),
+      kind: 'programme',
+      is_open: true,
+      customer_name: customerName || '',
+      programme_participant_id: participantId,
+      programme_application_id: applicationId,
+      lines: [{ name: description, department_name: 'Programmes', quantity: 1, unit_price_rwf: amountRwf, subtotal_rwf: amountRwf }],
+      created_by: actor || { type: 'system', name: 'System' },
+    });
+    return recalc(invoice._id);
+  }
+
+  /** A programme fee changed: the bill's line follows (never below what was already paid). */
+  async setProgrammeFee(invoiceId, amountRwf) {
+    const invoice = await Invoice.findOne({ _id: invoiceId, kind: 'programme' }).lean();
+    if (!invoice || invoice.status === 'void') return null;
+    if (amountRwf < invoice.amount_paid_rwf) throw ApiError.badRequest('The fee cannot be less than what was already paid.', { fee_rwf: `at least ${invoice.amount_paid_rwf}` });
+    await Invoice.updateOne({ _id: invoice._id }, { $set: { 'lines.0.unit_price_rwf': amountRwf, 'lines.0.subtotal_rwf': amountRwf, is_open: true } });
+    return recalc(invoice._id);
+  }
+
+  /** A programme fee no longer due (nothing paid on it): the bill is voided. */
+  async voidProgrammeInvoice(invoiceId, reason) {
+    await Invoice.updateOne(
+      { _id: invoiceId, kind: 'programme', amount_paid_rwf: 0, status: { $ne: 'void' } },
+      { $set: { status: 'void', is_open: false, cancel_reason: reason, closed_at: new Date() } }
+    );
+  }
+
   async cancel(kitchen, invoiceId, body = {}) {
     kitchen.assert('invoices.cancel');
     const invoice = await this.#load(kitchen, invoiceId);
-    if (invoice.kind !== 'table') throw ApiError.conflict('App orders were paid online: cancel the order to refund it.', 'INVOICE_PAID_ONLINE');
+    if (!TILL_KINDS.includes(invoice.kind)) throw ApiError.conflict('App orders were paid online: cancel the order to refund it.', 'INVOICE_PAID_ONLINE');
     if (invoice.amount_paid_rwf > 0) throw ApiError.conflict('Something was already paid on this bill. Refund it first.', 'INVOICE_HAS_PAYMENTS');
     if (invoice.status === 'void') return this.get(kitchen, invoice._id);
     const reason = parseOptionalText(body.reason, { field: 'reason', max: 200 }) || '';

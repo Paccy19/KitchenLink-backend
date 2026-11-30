@@ -62,8 +62,29 @@ const StaffShift = require('./StaffShift');
 const StaffAttendance = require('./StaffAttendance');
 const WaitlistEntry = require('./WaitlistEntry');
 const PackingTask = require('./PackingTask');
+// Optional kitchen modules (KITCHEN_MODULES.md).
+const KitchenModuleState = require('./KitchenModuleState');
+const PlatformModuleSettings = require('./PlatformModuleSettings');
+const Programme = require('./Programme');
+const Cohort = require('./Cohort');
+const ProgrammeApplication = require('./ProgrammeApplication');
+const Participant = require('./Participant');
+const ParticipantAttendance = require('./ParticipantAttendance');
+const ProductCategory = require('./ProductCategory');
+const Product = require('./Product');
+const SavedReport = require('./SavedReport');
 
 module.exports = {
+  KitchenModuleState,
+  PlatformModuleSettings,
+  Programme,
+  Cohort,
+  ProgrammeApplication,
+  Participant,
+  ParticipantAttendance,
+  ProductCategory,
+  Product,
+  SavedReport,
   Department,
   KitchenRole,
   KitchenStaff,

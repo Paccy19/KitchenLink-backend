@@ -293,6 +293,7 @@ class InventoryService {
    * ticket (stock_deducted_at), and only for dishes that have a recipe.
    */
   async deductForTicket(vendor, order, ticket) {
+    if (ticket.kind === 'store') return; // store products keep their own stock (taken at checkout)
     if (!vendor?.operations?.inventory_auto_deduct) return;
     const claimed = await Order.findOneAndUpdate(
       { _id: order._id, tickets: { $elemMatch: { _id: ticket._id, stock_deducted_at: null } } },

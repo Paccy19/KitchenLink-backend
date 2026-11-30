@@ -250,7 +250,11 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
     : null,
   items: order.items.map((item) => ({
     id: String(item._id),
+    // 'menu' (a dish) or 'product' (from the kitchen's store): one order holds both.
+    item_type: item.item_type || 'menu',
     menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
+    product_id: item.product_id ? String(item.product_id) : null,
+    variant_name: item.variant_name || '',
     // Whether the customer can take it off or have fewer now, by asking, or not.
     change: require('./kitchen/orderChangeService').itemChange(order, item),
     name: item.name,
@@ -515,10 +519,11 @@ class OrderService {
       });
     }
 
-    const entries = (await cartRepository.list(customerId)).filter(
-      (entry) => entry.menu_item_id
-    );
-    if (entries.length === 0) {
+    // One cart, one order: the kitchen's dishes and its store products together.
+    const cartLines = await cartRepository.list(customerId);
+    const entries = cartLines.filter((entry) => entry.item_type !== 'product' && entry.menu_item_id);
+    const productEntries = cartLines.filter((entry) => entry.item_type === 'product' && entry.product_id);
+    if (entries.length === 0 && productEntries.length === 0) {
       throw new ApiError(400, 'CART_EMPTY', 'Your cart is empty.');
     }
 
@@ -532,7 +537,10 @@ class OrderService {
       );
     }
 
-    const vendorIds = [...new Set(entries.map((entry) => String(entry.menu_item_id.vendor_id)))];
+    const vendorIds = [...new Set([
+      ...entries.map((entry) => String(entry.menu_item_id.vendor_id)),
+      ...productEntries.map((entry) => String(entry.product_id.vendor_id)),
+    ])];
     if (vendorIds.length > 1) {
       throw ApiError.conflict(
         'Checkout supports one kitchen at a time. Your cart has items from multiple kitchens.',
@@ -578,6 +586,7 @@ class OrderService {
     }
 
     const items = entries.map((entry) => ({
+      item_type: 'menu',
       menu_item_id: entry.menu_item_id._id,
       name: entry.menu_item_id.name,
       price_rwf: entry.menu_item_id.price_rwf,
@@ -585,8 +594,20 @@ class OrderService {
       subtotal_rwf: entry.menu_item_id.price_rwf * entry.quantity,
       image_url: entry.menu_item_id.image_url || '',
     }));
+    // Store products: priced now for the kitchen's rules; their stock is taken
+    // just before the order is created (storeStock.reserve).
+    if (productEntries.length) await require('./kitchen/moduleService').assertActive(vendor._id, 'store', { audience: 'public' });
+    const wantedProducts = productEntries.map((entry) => ({
+      product_id: entry.product_id._id,
+      variant_id: entry.variant_key && entry.variant_key !== 'none' ? entry.variant_key : null,
+      quantity: entry.quantity,
+    }));
+    const productPreview = productEntries.map((entry) => {
+      const variant = entry.variant_key && entry.variant_key !== 'none' ? (entry.product_id.variants || []).find((v) => String(v._id) === entry.variant_key) : null;
+      return (variant ? variant.price_rwf : entry.product_id.price_rwf) * entry.quantity;
+    });
 
-    const subtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0);
+    const subtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productPreview.reduce((sum, n) => sum + n, 0);
     // Preparation time of this order: its slowest dish (each dish has its own time).
     const prepMinutes = orderPrepMinutes(entries.map((entry) => entry.menu_item_id), vendor);
     // Type rules: advance-only kitchens, notice, minimum order, basket size
@@ -595,7 +616,7 @@ class OrderService {
       orderType,
       scheduledFor,
       subtotal,
-      itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+      itemCount: items.reduce((sum, item) => sum + item.quantity, 0) + wantedProducts.reduce((sum, item) => sum + item.quantity, 0),
     });
     // Delivery is priced by road distance from the kitchen to the drop-off and
     // charged on top of the food; the rider receives it in full. Pickup is free.
@@ -629,10 +650,20 @@ class OrderService {
     const etaMinutes = prepMinutes + (isPickup ? 0 : quote.duration_minutes ?? 15);
     const now = new Date();
 
-    // Each dish goes to the department that prepares it (one ticket each).
+    // Store products: take their stock now (never oversold), then one order holds everything.
+    const storeStock = require('./kitchen/storeStock');
+    const productLines = wantedProducts.length ? await storeStock.reserve(vendor._id, wantedProducts) : [];
+    const orderedSubtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productLines.reduce((sum, line) => sum + line.subtotal_rwf, 0);
+    if (orderedSubtotal !== subtotal) {
+      await storeStock.release(productLines);
+      throw ApiError.conflict('A price in your cart just changed. Check your cart and try again.', 'CART_PRICE_CHANGED');
+    }
+    // Each dish goes to the department that prepares it (one ticket each); store products to the store ticket.
     const orderNumber = generateOrderNumber();
-    const split = await ticketService.buildTickets(vendor._id, items, orderNumber);
-    const order = await orderRepository.create({
+    const split = await ticketService.buildTickets(vendor._id, [...items, ...productLines], orderNumber);
+    let order;
+    try {
+      order = await orderRepository.create({
       order_number: orderNumber,
       customer_id: customerId,
       vendor_id: vendor._id,
@@ -672,7 +703,12 @@ class OrderService {
         orderType === 'immediate'
           ? new Date(now.getTime() + etaMinutes * 60 * 1000)
           : scheduledFor,
-    });
+      });
+    } catch (error) {
+      // No order: the products taken for it go back.
+      await storeStock.release(productLines);
+      throw error;
+    }
 
     const { updatedOrder, payment } = await this.#payAndAnnounce(order, { vendor, paymentMethod, simulate });
 
