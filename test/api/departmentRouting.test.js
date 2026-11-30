@@ -123,7 +123,11 @@ test('"Call the waiter" and "Bring the bill" go to the table\'s own server; the 
   const bosco = ok(await api('POST', '/vendor/staff', { token: owner, body: { name: 'Bosco', phone: '0788600012', role_ids: [serverRole] } }), 201);
   const aminaToken = staffToken(K.vendor, amina.id);
   const boscoToken = staffToken(K.vendor, bosco.id);
-  const titles = async (t) => ok(await api('GET', '/vendor/inbox', { token: t })).items.map((n) => n.title);
+  // Alerts are saved in the background (they never hold up the guest's request): give them a moment.
+  const titles = async (t) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return ok(await api('GET', '/vendor/inbox', { token: t })).items.map((n) => n.title);
+  };
 
   // Table 1 is Amina's: only she (and the cashier) hear about its bill.
   ok(await api('PATCH', `/vendor/tables/${table.id}`, { token: owner, body: { assigned_staff_id: amina.id } }));

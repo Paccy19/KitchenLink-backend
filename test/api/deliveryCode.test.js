@@ -60,7 +60,7 @@ async function deliveryOnTheWay({ rider, verifiedEmail = true } = {}) {
   assert.ok(delivery, 'a delivery exists');
   await models.Delivery.updateOne({ _id: delivery._id }, { $set: { driver_id: rider.driver._id, status: 'out_for_delivery', picked_up_at: new Date() } });
   const mail = outbox.slice(before).find((message) => message.to === email);
-  const code = mail ? mail.text.match(/\b(\d{6})\b/)[1] : null;
+  const code = mail ? mail.text.match(/ is (\d{6})\b/)[1] : null;
   return { customer, email, orderId, deliveryId: String(delivery._id), code };
 }
 
@@ -173,7 +173,7 @@ test('no verified email: nothing is skipped, the customer is told, and can get t
   assert.equal(resent.status, 200, JSON.stringify(resent.body));
   assert.equal(resent.body.channel, 'email');
   const mail = outbox.slice(sentBefore).find((message) => message.to === email);
-  const newCode = mail.text.match(/\b(\d{6})\b/)[1];
+  const newCode = mail.text.match(/ is (\d{6})\b/)[1];
   assert.ok(!JSON.stringify(resent.body).includes(newCode), 'the code is not in the response');
 
   // Asking again straight away is refused.
@@ -187,7 +187,7 @@ test('a new code replaces the old one', async () => {
   await models.Delivery.updateOne({ _id: deliveryId }, { $set: { otp_issued_at: new Date(Date.now() - 2 * 60 * 1000) } });
   const sentBefore = outbox.length;
   assert.equal((await h.api('POST', `/orders/${orderId}/delivery-code/resend`, { token: customer.token })).status, 200);
-  const newCode = outbox.slice(sentBefore).find((message) => message.to === email).text.match(/\b(\d{6})\b/)[1];
+  const newCode = outbox.slice(sentBefore).find((message) => message.to === email).text.match(/ is (\d{6})\b/)[1];
   if (newCode !== code) assert.equal((await confirm(rider, deliveryId, code)).status, 400, 'the old code stopped working');
   assert.equal((await confirm(rider, deliveryId, newCode)).status, 200);
 });

@@ -220,11 +220,15 @@ class DeliveryService {
   async handleOrderReady(order) {
     // Pickup and kitchen-delivered orders never get a delivery worker.
     if (usesHandoverCode(order)) return { delivery: null, notified: [] };
-    const existing = await deliveryRepository.findByOrderId(order._id);
+    let existing = await deliveryRepository.findByOrderId(order._id);
     if (!existing) {
       const delivery = await this.ensureDeliveryForOrder(order, { ready: true });
-      const result = await this.dispatch({ deliveryId: delivery._id });
-      return { delivery: result.delivery, notified: result.notified };
+      if (delivery.status !== 'pending') {
+        const result = await this.dispatch({ deliveryId: delivery._id });
+        return { delivery: result.delivery, notified: result.notified };
+      }
+      // Checkout made it a moment ago, still "cooking": carry on as the food being ready.
+      existing = delivery;
     }
     if (['cancelled', 'rejected'].includes(existing.status) || isKitchenReady(existing)) {
       return { delivery: await this.#serialize(existing._id), notified: [] };
