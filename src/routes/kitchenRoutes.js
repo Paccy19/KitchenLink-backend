@@ -232,7 +232,7 @@ router.post('/invoices/:invoice_id/redeem-points', ...act, can('customers.loyalt
 
 // Guests asking from their table.
 router.get('/service/requests', ...auth, can('service.customer_requests'), json((req) => serviceRequests.list(k(req), req.query)));
-router.patch('/service/requests/:request_id', ...act, can('service.customer_requests'), json((req) => serviceRequests.update(k(req), req.params.request_id, req.body)));
+router.patch('/service/requests/:request_id', ...act, can('service.customer_requests', 'invoices.process_payment'), json((req) => serviceRequests.update(k(req), req.params.request_id, req.body)));
 
 // Cashier tills and cashier reports.
 router.get('/cashier/sessions', ...auth, can('invoices.cashier_sessions', 'invoices.cashier_reports', 'invoices.process_payment', 'invoices.cash'), json((req) => financeService.sessions(k(req), req.query)));

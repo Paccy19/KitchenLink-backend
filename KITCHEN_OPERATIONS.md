@@ -175,6 +175,12 @@ kitchen pages don't show a kitchen-wide time any more.
   anyway with a reason, kept in `close_exceptions` and the activity log; an
   unpaid bill then stays outstanding, never marked paid.
 
+### Servers look after their own tables
+
+A server (works from "View assigned orders", and doesn't seat guests, give tables out, or accept and cancel orders) sees the whole floor but acts only at their own tables: ordering for guests, changing an order, collecting and serving its food, answering its requests (`tableOwnership.js`, `403 NOT_YOUR_TABLE` naming who has it). A table nobody looks after becomes theirs when they take it on. Hosts, supervisors, the Kitchen Manager and administrators aren't limited, and the cashier still closes bill requests. "Ready" alerts for a table go to its server only; tables with no server alert everyone who serves.
+
+Starting roles that gain a permission later: `npm run roles:add-permission -- <role key> <permission>` (preview; add `--apply`).
+
 ## Packing, takeaway and leftovers
 
 `PackingTask` (`packingService`) keeps three things apart:

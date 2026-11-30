@@ -394,7 +394,7 @@ const DEFAULT_ROLES = [
       'overview.dashboard', 'overview.orders', 'overview.pending_orders', 'overview.active_tables', 'overview.active_employees',
       'orders.view', 'orders.receive', 'orders.accept', 'orders.reject', 'orders.cancel', 'orders.details', 'orders.history', 'orders.handover',
       ...PREP, 'kitchen.manage_stations', 'kitchen.item_handover', 'kitchen.completed',
-      'service.view_ready', 'service.collect', 'service.serve', 'service.takeaway', 'service.dine_in', 'service.table_info',
+      'service.view_ready', 'service.view_assigned', 'service.collect', 'service.serve', 'service.takeaway', 'service.dine_in', 'service.table_info',
       'delivery.view_orders', 'delivery.view_locations', 'delivery.track',
       'menu.edit', 'menu.descriptions', 'menu.activate', 'inventory.update', 'inventory.adjust', 'inventory.view_alerts', 'inventory.reports',
       'tables.view', 'tables.sessions_view', 'reports.orders', 'reports.departments', 'reports.products', 'staff.view',

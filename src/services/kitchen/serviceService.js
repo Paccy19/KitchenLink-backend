@@ -159,6 +159,7 @@ class ServiceService {
   /** A server takes ready items from the counter. */
   async collect(kitchen, orderId, body = {}) {
     const order = await this.#load(kitchen, orderId);
+    await require('./tableOwnership').assertOwn(kitchen, { order }, { claim: true });
     if (ticketService.paymentBlocks(order, null, 'collection')) {
       throw ApiError.conflict('This bill must be paid before the food leaves the counter (your payment rule). Ask the cashier.', 'PAYMENT_PENDING');
     }
@@ -182,6 +183,7 @@ class ServiceService {
    */
   async serve(kitchen, orderId, body = {}) {
     const order = await this.#load(kitchen, orderId);
+    await require('./tableOwnership').assertOwn(kitchen, { order }, { claim: true });
     if (order.fulfillment !== 'dine_in') {
       throw ApiError.conflict(
         order.fulfillment === 'pickup' ? 'Takeaway orders are completed with the customer\'s pickup code.' : 'Delivery orders are completed by the delivery worker.',

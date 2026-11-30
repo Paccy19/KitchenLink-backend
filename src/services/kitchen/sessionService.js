@@ -380,7 +380,7 @@ class SessionService {
     const set = {};
     if (body.guest_count !== undefined || body.customer_name !== undefined || body.notes !== undefined || body.customer_phone !== undefined) {
       anyOf(kitchen, ['tables.seat', 'tables.sessions_view', 'service.view_assigned']);
-      this.#assertMine(kitchen, s);
+      await require('./tableOwnership').assertOwn(kitchen, { sessionId: s._id }, { claim: true });
       if (body.guest_count !== undefined) set.guest_count = guestCount(body.guest_count, { required: true });
       if (body.customer_name !== undefined) set.customer_name = parseOptionalText(body.customer_name, { field: 'customer_name', max: 80 }) || '';
       if (body.customer_phone !== undefined) set.customer_phone = parseOptionalText(body.customer_phone, { field: 'customer_phone', max: 20 }) || '';
@@ -441,8 +441,10 @@ class SessionService {
   /** A server takes the guests' order (priced on the server, like a QR order). */
   async order(kitchen, sessionId, body = {}) {
     kitchen.assert('service.order_for_guests');
-    const s = await this.#live(kitchen, sessionId);
-    this.#assertMine(kitchen, s);
+    let s = await this.#live(kitchen, sessionId);
+    // A server orders only for their own tables; a table nobody looks after becomes theirs.
+    await require('./tableOwnership').assertOwn(kitchen, { sessionId: s._id }, { claim: true });
+    s = await this.#live(kitchen, sessionId);
     if (s.status === 'closing') throw ApiError.conflict('This table is being closed. Reopen it to order more.', 'SESSION_CLOSING');
     const tableOrders = require('./tableOrderService');
     const lines = tableOrders.parseLines(body);
@@ -465,7 +467,7 @@ class SessionService {
   async menu(kitchen, sessionId) {
     kitchen.assert('service.order_for_guests');
     const s = await this.#live(kitchen, sessionId);
-    this.#assertMine(kitchen, s);
+    await require('./tableOwnership').assertOwn(kitchen, { sessionId: s._id });
     const table = await DiningTable.findById(s.table_id).select('token').lean();
     const menu = await require('./tableOrderService').menu(table.token);
     return { kitchen: { name: menu.kitchen?.name || '' }, menu: menu.kitchen?.menu || [], departments: menu.departments };

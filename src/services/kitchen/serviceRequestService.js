@@ -79,10 +79,16 @@ class ServiceRequestService {
   }
 
   async update(kitchen, requestId, body = {}) {
-    kitchen.assert('service.customer_requests');
     const id = parseObjectId(requestId, 'request_id');
     const status = String(body.status || '');
     if (!['acknowledged', 'done'].includes(status)) throw ApiError.badRequest('status is acknowledged or done.', { status: 'expected acknowledged or done' });
+    const request = await ServiceRequest.findOne({ _id: id, vendor_id: kitchen.vendorId }).lean();
+    if (!request) throw ApiError.notFound('Request not found.', 'REQUEST_NOT_FOUND');
+    // The cashier handles bill requests (they get them too); the rest are the table server's.
+    if (!(request.kind === 'request_bill' && kitchen.can('invoices.process_payment'))) {
+      kitchen.assert('service.customer_requests');
+      await require('./tableOwnership').assertOwn(kitchen, { tableId: request.table_id }, { claim: true });
+    }
     const set = { status, handled_by: kitchen.actor, [`${status === 'done' ? 'done' : 'acknowledged'}_at`]: new Date() };
     const saved = await ServiceRequest.findOneAndUpdate({ _id: id, vendor_id: kitchen.vendorId }, { $set: set }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.notFound('Request not found.', 'REQUEST_NOT_FOUND');

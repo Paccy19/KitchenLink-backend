@@ -127,6 +127,7 @@ class OrderOpsService {
   async addItem(kitchen, orderId, body = {}) {
     anyOf(kitchen, ['orders.add_items', 'orders.edit']);
     const order = await this.#load(kitchen, orderId);
+    await require('./tableOwnership').assertOwn(kitchen, { order }, { claim: true });
     this.#assertEditable(order);
     const dish = await MenuItem.findOne({ _id: parseObjectId(body.menu_item_id, 'menu_item_id'), vendor_id: order.vendor_id, deleted_at: null }).lean();
     if (!dish || !dish.is_available) throw ApiError.conflict('That dish is not available.', 'MENU_ITEM_UNAVAILABLE');
@@ -194,6 +195,7 @@ class OrderOpsService {
   async setQuantity(kitchen, orderId, itemId, body = {}) {
     anyOf(kitchen, ['orders.quantities', 'orders.edit']);
     const order = await this.#load(kitchen, orderId);
+    await require('./tableOwnership').assertOwn(kitchen, { order }, { claim: true });
     this.#assertOpen(order); // the money rules are in orderChangeService
     const item = await this.#itemOf(order, itemId);
     const quantity = Number(body.quantity);
@@ -206,6 +208,7 @@ class OrderOpsService {
   async removeItem(kitchen, orderId, itemId) {
     anyOf(kitchen, ['orders.remove_items', 'orders.edit']);
     const order = await this.#load(kitchen, orderId);
+    await require('./tableOwnership').assertOwn(kitchen, { order }, { claim: true });
     this.#assertOpen(order); // the money rules are in orderChangeService
     const item = await this.#itemOf(order, itemId);
     await require('./orderChangeService').fromStaff(kitchen, order, item, 0);

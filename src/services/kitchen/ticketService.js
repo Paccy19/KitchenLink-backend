@@ -320,12 +320,11 @@ class TicketService {
       department_id: ticket.department_id,
     });
     if (next === 'ready') {
-      require('./alertService').emit(vendor._id, 'order_alerts', {
+      // A table's food: its server hears; otherwise everyone who serves.
+      require('./tableOwnership').tellReady(vendor._id, updated, {
         title: `${ticket.department_name} ready: ${updated.table?.label || updated.order_number}`,
         body: `${ticket.code} is waiting at the counter`,
-        link: '/vendor-dashboard/service',
-        permission: 'service.view_ready',
-      });
+      }).catch(() => null);
       require('./inventoryService').deductForTicket(vendor, updated, ticket).catch((error) =>
         console.error('[inventory] could not deduct stock for', ticket.code, error.message)
       );
