@@ -886,6 +886,7 @@ CREATE TABLE kitchenstaffs (
   is_current           BOOLEAN     NOT NULL DEFAULT TRUE,
   last_login_at        TIMESTAMPTZ,
   sessions_valid_after TIMESTAMPTZ,
+  work_hours           JSONB,
   deleted_at           TIMESTAMPTZ,
   created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()

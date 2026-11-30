@@ -27,6 +27,17 @@ const kitchenStaffSchema = new mongoose.Schema(
     // Alert kinds this person muted (kitchenAccess.ALERT_TYPES).
     notification_prefs: { muted: [{ type: String }] },
     is_active: { type: Boolean, default: true },
+    // Regular working hours (Rwanda time): day 0 = Sunday … 6 = Saturday,
+    // "HH:MM". An end before the start ends the next day. A dated shift
+    // (StaffShift) takes priority on its day.
+    work_hours: [
+      {
+        _id: false,
+        day: { type: Number, min: 0, max: 6, required: true },
+        start: { type: String, required: true },
+        end: { type: String, required: true },
+      },
+    ],
     last_login_at: { type: Date, default: null },
     sessions_valid_after: { type: Date, default: null },
     sessions_kept_jti: { type: String, default: null },

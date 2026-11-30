@@ -212,8 +212,11 @@ const config = {
   // once its keys are set. Without them every method is simulated (orders
   // are marked paid without collecting money), which only runs on an explicit
   // development server: a live server then refuses checkout (orderService).
+  // PAYMENTS_SIMULATED=true simulates every payment on any server, even with
+  // Paypack keys set (a live trial before real money is taken).
   payments: {
-    simulated: !(process.env.PAYPACK_CLIENT_ID && process.env.PAYPACK_CLIENT_SECRET),
+    forcedSimulation: process.env.PAYMENTS_SIMULATED === 'true',
+    simulated: process.env.PAYMENTS_SIMULATED === 'true' || !(process.env.PAYPACK_CLIENT_ID && process.env.PAYPACK_CLIENT_SECRET),
     // Only these can be chosen for now: MTN MoMo and Airtel Money through
     // Paypack. Card, eKash and wallet come back once they have a provider.
     enabledMethods: ['mobile_money'],

@@ -169,6 +169,19 @@ router.get(
   })
 );
 
+// The report as a printable PDF.
+router.get(
+  '/reports/pdf',
+  ...auth,
+  can('reports.export', 'finance.export'),
+  asyncHandler(async (req, res) => {
+    const { filename, doc } = await reportService.exportPdf(k(req), req.query);
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `attachment; filename="${filename}"`);
+    doc.pipe(res);
+  })
+);
+
 // Orders: priority, assignment, editing items, departments, reopening, history, tables, couriers.
 // (Each service call checks the exact permission, e.g. orders.add_items or tables.transfer_orders.)
 router.patch('/orders/:order_id/priority', ...act, can('orders.priorities'), json((req) => orderOps.priority(k(req), req.params.order_id, req.body)));
@@ -301,7 +314,16 @@ router.post('/shifts', ...act, can('staff.schedules'), json((req) => teamService
 router.patch('/shifts/:shift_id', ...act, can('staff.schedules'), json((req) => teamService.updateShift(k(req), req.params.shift_id, req.body)));
 router.delete('/shifts/:shift_id', ...act, can('staff.schedules'), json((req) => teamService.deleteShift(k(req), req.params.shift_id)));
 router.get('/attendance', ...auth, can('staff.attendance'), json((req) => teamService.attendance(k(req), req.query)));
+// The day's board (who was expected, who is in), a manager clocking someone in or out, and corrections.
+router.get('/attendance/board', ...auth, can('staff.attendance'), json((req) => teamService.board(k(req), req.query)));
+router.post('/attendance', ...act, can('staff.attendance'), json((req) => teamService.createAttendance(k(req), req.body), 201));
+router.post('/attendance/staff/:staff_id/clock-in', ...act, can('staff.attendance'), json((req) => teamService.clockInFor(k(req), req.params.staff_id, req.body), 201));
+router.post('/attendance/staff/:staff_id/clock-out', ...act, can('staff.attendance'), json((req) => teamService.clockOutFor(k(req), req.params.staff_id)));
 router.patch('/attendance/:entry_id', ...act, can('staff.attendance'), json((req) => teamService.editAttendance(k(req), req.params.entry_id, req.body)));
+router.delete('/attendance/:entry_id', ...act, can('staff.attendance'), json((req) => teamService.deleteAttendance(k(req), req.params.entry_id)));
+// Regular working hours (07:00-15:00 Monday to Saturday...), the basis for on time / late.
+router.get('/work-hours', ...auth, can('staff.schedules'), json((req) => teamService.workHours(k(req))));
+router.put('/staff/:staff_id/work-hours', ...act, can('staff.schedules'), json((req) => teamService.setWorkHours(k(req), req.params.staff_id, req.body)));
 router.get('/attendance/me', ...auth, json((req) => teamService.myStatus(k(req))));
 router.post('/attendance/clock-in', ...auth, json((req) => teamService.clockIn(k(req), req.body), 201));
 router.post('/attendance/clock-out', ...auth, json((req) => teamService.clockOut(k(req))));

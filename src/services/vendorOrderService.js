@@ -57,9 +57,11 @@ function departmentView(kitchen) {
 }
 
 /** The order as this person sees it: only the next steps their role allows, and whether they can hand it over. */
-function forKitchen(serialized, order, kitchen) {
-  if (!kitchen || kitchen.isAdmin) return serialized;
+function forKitchen(raw, order, kitchen) {
   const departments = departmentView(kitchen);
+  // A customer's change to a dish being made, for whoever prepares it to answer (stop it / too late).
+  const serialized = { ...raw, change_requests: require('./kitchen/orderChangeService').forKitchen(order, kitchen, departments) };
+  if (!kitchen || kitchen.isAdmin) return serialized;
   if (departments) {
     // Their part only: their dishes and tickets, no money. They move their
     // own ticket on the Preparation page; taking or refusing the order and

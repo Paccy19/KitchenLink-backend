@@ -352,6 +352,24 @@ class OrderChangeService {
     return { order: await Order.findById(order._id).lean(), refund };
   }
 
+  /**
+   * The customer's unanswered changes for the kitchen's order screen (the
+   * app works on whole orders): only this person's departments when they are
+   * limited to some, and whether they may answer each.
+   */
+  forKitchen(order, kitchen, departments = null) {
+    const tickets = new Map((order.tickets || []).map((t) => [String(t._id), t]));
+    return serialize(order)
+      .filter((r) => r.status === 'pending')
+      .map((r) => {
+        const raw = order.change_requests.find((c) => String(c._id) === r.id);
+        const department = tickets.get(String(raw.ticket_id))?.department_id;
+        const departmentId = department ? String(department) : null;
+        return { ...r, department_id: departmentId, can_answer: !kitchen || ANSWER.some((p) => kitchen.can(p, departmentId)) };
+      })
+      .filter((r) => !departments || (r.department_id && departments.has(r.department_id)));
+  }
+
   /** Every unanswered change on this order is closed as "already made" (the order went ready without an answer). */
   async closeAsMade(orderId, actor = { type: 'system', name: 'System' }) {
     const order = await Order.findById(orderId).lean();

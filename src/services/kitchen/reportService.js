@@ -361,6 +361,21 @@ async function build(vendorId, period, { scope = null, financial = true, withCom
         bump(payment.received_by, 'payments_rwf', payment.amount_rwf);
       }
     }
+    // Attendance: hours worked, late arrivals, early leaving and overtime in the period.
+    const attendance = await mongoose.model('StaffAttendance').find({ vendor_id: vid, clock_in_at: range }).lean();
+    for (const entry of attendance) {
+      const id = String(entry.staff_id);
+      const row = perStaff.get(id) || { staff_id: id, name: entry.staff_name, tickets_done: 0, items_served: 0, payments_taken: 0, payments_rwf: 0 };
+      row.shifts = (row.shifts || 0) + 1;
+      row.minutes_worked = (row.minutes_worked || 0) + (entry.clock_out_at ? Math.round((new Date(entry.clock_out_at) - new Date(entry.clock_in_at)) / 60000) : 0);
+      row.late = (row.late || 0) + (entry.in_status === 'late' || entry.late_minutes ? 1 : 0);
+      row.left_early = (row.left_early || 0) + (entry.out_status === 'left_early' ? 1 : 0);
+      row.overtime_minutes = (row.overtime_minutes || 0) + (entry.overtime_minutes || 0);
+      perStaff.set(id, row);
+    }
+    for (const row of perStaff.values()) {
+      for (const field of ['shifts', 'minutes_worked', 'late', 'left_early', 'overtime_minutes']) row[field] = row[field] || 0;
+    }
     const names = new Map(staff.map((s) => [String(s._id), s.name]));
     staffReport = [...perStaff.values()].map((row) => ({ ...row, name: names.get(row.staff_id) || row.name })).sort((a, b) => b.tickets_done + b.items_served - (a.tickets_done + a.items_served));
   }
@@ -523,7 +538,7 @@ function toCsv(input) {
       ...report.payments.collected_by_method.map((m) => [`collected: ${m.method}`, m.amount_rwf]),
     ]);
   }
-  if (report.staff) section('Staff', ['Employee', 'Tickets done', 'Items served', 'Payments taken', 'Payments (RWF)'], report.staff.map((s) => [s.name, s.tickets_done, s.items_served, s.payments_taken, s.payments_rwf]));
+  if (report.staff) section('Staff', ['Employee', 'Tickets done', 'Items served', 'Payments taken', 'Payments (RWF)', 'Shifts', 'Hours worked', 'Late', 'Left early', 'Overtime (min)'], report.staff.map((s) => [s.name, s.tickets_done, s.items_served, s.payments_taken, s.payments_rwf, s.shifts || 0, ((s.minutes_worked || 0) / 60).toFixed(1), s.late || 0, s.left_early || 0, s.overtime_minutes || 0]));
   if (report.operations?.floor) section('Tables', ['Table', 'Visits', 'Guests', 'Hours used', 'Use (%)'], report.operations.floor.tables.map((t) => [t.label, t.visits, t.guests, t.hours_used, t.utilization_percent]));
   if (report.operations?.reservations) section('Reservations', ['Status', 'Bookings'], Object.entries(report.operations.reservations.by_status).map(([k, v]) => [k.replace('_', ' '), v]));
   section('Stock used', ['Item', 'Used', 'Unit'], report.inventory.most_used.map((i) => [i.name, i.used, i.unit]));
@@ -639,6 +654,15 @@ class ReportService {
         generated_at: r.generated_at,
       })),
     };
+  }
+
+  /** The same report as a printable PDF (only what this person's role shows). */
+  async exportPdf(kitchen, query = {}) {
+    const report = await this.get(kitchen, query);
+    const vendor = await Vendor.findById(kitchen.vendorId).select('name').lean();
+    const safeLabel = report.period.label.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const doc = require('./reportPdf').buildReportPdf(report, { kitchenName: vendor?.name || 'Kitchen' });
+    return { filename: `kitchenlink-${report.period.type}-${safeLabel}.pdf`, doc };
   }
 
   async exportCsv(kitchen, query = {}) {

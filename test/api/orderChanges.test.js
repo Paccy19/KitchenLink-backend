@@ -135,6 +135,13 @@ test('a QR guest changes their order: now before the kitchen starts, by asking a
 
   const ticket = await ticketFor('baker', orderId);
   assert.equal(ticket.change_requests.length, 1);
+  // The app's order screen shows it too: to the baker (who can answer), not the chef.
+  const bakerView = ok(await api('GET', `/vendor/orders/${orderId}`, { token: staff.baker.token }));
+  assert.equal(bakerView.change_requests.length, 1);
+  assert.equal(bakerView.change_requests[0].can_answer, true);
+  assert.equal(bakerView.change_requests[0].summary, 'Cake: 2 → 1');
+  assert.equal(ok(await api('GET', `/vendor/orders/${orderId}`, { token: staff.chef.token })).change_requests.length, 0);
+  assert.equal(ok(await api('GET', `/vendor/orders/${orderId}`, { token: owner })).change_requests[0].can_answer, true);
   assert.equal(code(await move('baker', orderId, ticket.id, 'ready')), 'CHANGE_REQUEST_OPEN');
   const answer = (who, body) => api('POST', `/vendor/orders/${orderId}/changes/${ticket.change_requests[0].id}/answer`, { token: staff[who].token, body });
   assert.equal((await answer('chef', { accept: true })).status, 403, "the chef can't answer for the bakery");

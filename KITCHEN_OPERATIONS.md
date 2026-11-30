@@ -181,6 +181,20 @@ A server (works from "View assigned orders", and doesn't seat guests, give table
 
 Starting roles that gain a permission later: `npm run roles:add-permission -- <role key> <permission>` (preview; add `--apply`).
 
+## Time management
+
+Each employee can have **regular hours** (Team → Attendance → Regular hours: a start and end per weekday, Rwanda time; a night shift ends the next day). A dated **shift** (Schedules) takes priority on its day. Clocking in or out, by the employee or by a manager from the Today table (staff without a phone), is compared with that (`attendanceRules.js`):
+
+| | |
+| --- | --- |
+| Clock in more than 10 min after the start | Late (the attendance managers are alerted) |
+| More than 30 min before | Early |
+| Clock out more than 5 min before the end | Left early (alerted) |
+| More than 15 min after | Overtime |
+| No shift or regular hours that day | Not scheduled |
+
+The entry keeps the times it was compared with. The Today board shows everyone's status (working, done, due, not in yet, absent, off). Managers can add a forgotten clocking, correct one (the statuses follow the new times) or delete one. The report's Team section counts shifts, hours, late arrivals, early leaving and overtime, and every report downloads as a PDF (`reportPdf.js`).
+
 ## Packing, takeaway and leftovers
 
 `PackingTask` (`packingService`) keeps three things apart:

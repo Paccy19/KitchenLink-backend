@@ -62,7 +62,7 @@ const PROVIDERS = {
  * here until a real payment provider is connected.
  */
 const assertPaymentsAvailable = (method) => {
-  if (config.payments.simulated && !config.explicitDev) {
+  if (config.payments.simulated && !config.explicitDev && !config.payments.forcedSimulation) {
     throw new ApiError(
       503,
       'PAYMENTS_NOT_CONFIGURED',

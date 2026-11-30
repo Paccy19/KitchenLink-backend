@@ -39,7 +39,9 @@ function startupReport(config) {
   if (!config.payments.simulated && !config.payments.paypack.webhookSecret) {
     errors.push('PAYPACK_WEBHOOK_SECRET is missing: payment confirmations from Paypack could not be verified');
   }
-  if (config.payments.simulated) {
+  if (config.payments.forcedSimulation) {
+    warnings.push('PAYMENTS_SIMULATED=true: every payment is simulated (orders are marked paid without collecting money). Remove it to take real payments.');
+  } else if (config.payments.simulated) {
     warnings.push('No payment provider (PAYPACK_CLIENT_ID, PAYPACK_CLIENT_SECRET): checkout is disabled (simulated payments only run in development)');
   }
   if (!(config.mail.provider && config.mail.apiKey) && !config.mail.host) {

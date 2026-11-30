@@ -103,7 +103,9 @@ const start = async () => {
   if (errors.length) {
     console.warn(`[config] Fine for local development, required before going live:\n${errors.map((e) => `  - ${e}`).join('\n')}`);
   }
-  if (config.explicitDev && config.payments.simulated) {
+  if (config.payments.forcedSimulation) {
+    console.warn('[payments] PAYMENTS_SIMULATED=true: payments are simulated on this server; no money is collected.');
+  } else if (config.explicitDev && config.payments.simulated) {
     console.warn('[payments] Payments are simulated (development): orders are marked paid without collecting money.');
   } else if (warnings.length) {
     console.warn(`[config] Optional features that are off:\n${warnings.map((w) => `  - ${w}`).join('\n')}`);

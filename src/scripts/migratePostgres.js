@@ -317,7 +317,7 @@ const SPECS = [
     fields: {
       vendor_id: 'oid', name: 'text', phone: 'text', email: 'text', job_title: 'text',
       username: 'text', password_hash: 'text', password_set_at: 'date', notification_prefs: 'json',
-      role_ids: 'text[]', department_ids: 'text[]', is_admin: 'bool', is_active: 'bool',
+      role_ids: 'text[]', department_ids: 'text[]', is_admin: 'bool', is_active: 'bool', work_hours: 'json',
       is_current: 'bool', last_login_at: 'date', sessions_valid_after: 'date', deleted_at: 'date',
     },
   },
