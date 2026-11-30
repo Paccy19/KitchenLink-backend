@@ -145,11 +145,12 @@ class TablePaymentService {
 
   async acceptAuthorization(token, customer, sessionKey, rawCode) {
     const { table, tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
-    if (typeof rawCode !== 'string' || rawCode.length < 24 || rawCode.length > 80) {
+    const code = typeof rawCode === 'string' ? rawCode.replace(/\s/g, '') : '';
+    if (code.length < 24 || code.length > 80) {
       throw ApiError.badRequest('Enter a valid payment authorization code.', { code: 'invalid' });
     }
     const now = new Date();
-    const codeHash = hash(rawCode);
+    const codeHash = hash(code);
     const authorization = (tableSession.payment_authorizations || []).find((entry) =>
       entry.status === 'pending' &&
       entry.expires_at > now &&

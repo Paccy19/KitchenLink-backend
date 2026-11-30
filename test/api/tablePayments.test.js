@@ -94,7 +94,8 @@ test('explicit consent, multi-seat partial allocation, retries, and unrelated se
 
   const secondGrant = ok(await postAuthorization(second), 201);
   const thirdGrant = ok(await postAuthorization(third), 201);
-  ok(await joinAuthorization(payer, secondGrant.code));
+  const wrappedCode = `${secondGrant.code.slice(0, 12)} \n ${secondGrant.code.slice(12)}`;
+  ok(await joinAuthorization(payer, wrappedCode));
   ok(await joinAuthorization(payer, thirdGrant.code));
   visible = ok(await getPaymentSeats(payer));
   assert.deepEqual(visible.seats.map((seat) => seat.seat_number), [1, 2, 3]);
