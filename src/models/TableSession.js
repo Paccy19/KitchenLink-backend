@@ -11,6 +11,9 @@ const customerSessionSchema = new mongoose.Schema(
     guest_name: { type: String, default: '' },
     key_hash: { type: String, required: true, select: false },
     status: { type: String, enum: ['active', 'closed', 'expired'], default: 'active' },
+    // How the guest identified the seat: its QR code, typing the table and seat
+    // numbers, or a waiter assigning it. The session behaves the same either way.
+    assignment_method: { type: String, enum: ['qr', 'manual', 'waiter'], default: 'qr' },
     started_at: { type: Date, default: Date.now },
     expires_at: { type: Date, required: true },
     closed_at: { type: Date, default: null },

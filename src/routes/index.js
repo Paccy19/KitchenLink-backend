@@ -89,6 +89,8 @@ router.use('/vendor', vendorDashboardRoutes);
 }
 // Table QR codes (public): the menu and ordering at the table.
 router.use('/tables', tableRoutes);
+// Typing your table and seat, or asking a waiter for one (the QR code's alternatives).
+router.use('/dine-in', require('./dineInRoutes'));
 // Table bookings from a kitchen's public page.
 router.use('/bookings', require('./bookingRoutes'));
 router.use('/orders', orderRoutes);

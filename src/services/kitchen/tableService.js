@@ -489,6 +489,38 @@ class TableService {
     return { type: 'image/svg+xml', body: await QRCode.toString(url, { ...options, type: 'svg' }), table, seat };
   }
 
+  /** A kitchen's table, with its seats filled in from its capacity, or a 404. */
+  async loadForKitchen(vendorId, tableId) {
+    return this.#load(vendorId, tableId);
+  }
+
+  /**
+   * The kitchen's table a guest means by the number they typed: an exact label
+   * ("7", "Terrace 2") first, else a numbered label ("Table 7", "T7", "#7").
+   * Returns { table } or { ambiguous: true } or {} when nothing matches.
+   */
+  async findByNumber(vendorId, raw) {
+    const typed = labelKey(String(raw ?? '')).replace(/^(?:table|tbl|t)\s*/, '').replace(/^#\s*/, '');
+    const exactKey = labelKey(String(raw ?? ''));
+    const tables = await DiningTable.find({ vendor_id: vendorId, deleted_at: null, is_current: { $ne: false } }).lean();
+    let matches = tables.filter((table) => table.label_key === exactKey);
+    if (!matches.length && /^\d+$/.test(typed)) {
+      const number = String(Number(typed));
+      matches = tables.filter((table) => {
+        const found = table.label_key.match(/^(?:table|tbl|t)?\s*[#-]?\s*0*(\d+)$/);
+        return found && String(Number(found[1])) === number;
+      });
+    }
+    if (matches.length > 1) return { ambiguous: true };
+    if (!matches.length) return {};
+    let table = matches[0];
+    if (table.capacity && !(table.seats || []).length) {
+      await DiningTable.updateOne({ _id: table._id, 'seats.0': { $exists: false } }, { $set: { seats: seatsFor(table.capacity) } });
+      table = await DiningTable.findById(table._id).lean();
+    }
+    return { table };
+  }
+
   /** The table and optional seat a scanned token belongs to. */
   async findByToken(token) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;

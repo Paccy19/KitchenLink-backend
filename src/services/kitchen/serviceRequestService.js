@@ -4,14 +4,27 @@ const { ServiceRequest, TableSession, KitchenStaff } = require('../../models');
 const alerts = require('./alertService');
 const activity = require('./activityService');
 
-const KINDS = { call_waiter: 'Call the waiter', request_bill: 'Bring the bill', other: 'Something else' };
+// What a guest can ask for from their table.
+const TABLE_KINDS = { call_waiter: 'Call the waiter', request_bill: 'Bring the bill', other: 'Something else' };
+// Plus a guest with no seat yet asking a waiter to find them one (seatAssignmentService).
+const KINDS = { ...TABLE_KINDS, seat_assistance: 'Help finding a seat' };
 
 const serialize = (r) => ({
   id: String(r._id),
-  table: { id: String(r.table_id), label: r.table_label },
+  // A seat-help request has no table until a waiter assigns one.
+  table: { id: r.table_id ? String(r.table_id) : null, label: r.table_label || (r.kind === 'seat_assistance' ? 'New guest' : '') },
   kind: r.kind,
   kind_label: KINDS[r.kind],
   note: r.note || '',
+  ...(r.kind === 'seat_assistance'
+    ? {
+        guest_name: r.guest_name || '',
+        cancelled: Boolean(r.cancelled_at),
+        assignment: r.assignment
+          ? { table_id: String(r.assignment.table_id), table_label: r.assignment.table_label, seat_number: r.assignment.seat_number }
+          : null,
+      }
+    : {}),
   status: r.status,
   handled_by: r.handled_by?.name || null,
   created_at: r.created_at,
@@ -24,7 +37,7 @@ class ServiceRequestService {
   /** Public: a guest asks from the table page. One open request of a kind per table at a time. */
   async create(table, body = {}) {
     const kind = String(body.kind || '');
-    if (!KINDS[kind]) throw ApiError.badRequest('What do you need?', { kind: 'expected call_waiter, request_bill or other' });
+    if (!TABLE_KINDS[kind]) throw ApiError.badRequest('What do you need?', { kind: 'expected call_waiter, request_bill or other' });
     const note = parseOptionalText(body.note, { field: 'note', max: 140 }) || '';
     const existing = await ServiceRequest.findOne({ table_id: table._id, kind, status: { $ne: 'done' } }).lean();
     if (existing) return { request: serialize(existing), already_open: true };
@@ -66,7 +79,7 @@ class ServiceRequestService {
   }
 
   async openForTable(table) {
-    const rows = await ServiceRequest.find({ table_id: table._id, status: { $ne: 'done' } }).sort({ created_at: 1 }).lean();
+    const rows = await ServiceRequest.find({ table_id: table._id, kind: { $in: Object.keys(TABLE_KINDS) }, status: { $ne: 'done' } }).sort({ created_at: 1 }).lean();
     return rows.map(serialize);
   }
 
@@ -84,6 +97,9 @@ class ServiceRequestService {
     if (!['acknowledged', 'done'].includes(status)) throw ApiError.badRequest('status is acknowledged or done.', { status: 'expected acknowledged or done' });
     const request = await ServiceRequest.findOne({ _id: id, vendor_id: kitchen.vendorId }).lean();
     if (!request) throw ApiError.notFound('Request not found.', 'REQUEST_NOT_FOUND');
+    if (request.kind === 'seat_assistance' && (request.assignment || request.cancelled_at)) {
+      throw ApiError.conflict('This guest\'s request is already finished.', 'ASSISTANCE_CLOSED');
+    }
     // The cashier handles bill requests (they get them too); the rest are the table server's.
     if (!(request.kind === 'request_bill' && kitchen.can('invoices.process_payment'))) {
       kitchen.assert('service.customer_requests');
@@ -102,3 +118,4 @@ class ServiceRequestService {
 }
 
 module.exports = new ServiceRequestService();
+module.exports.serialize = serialize;

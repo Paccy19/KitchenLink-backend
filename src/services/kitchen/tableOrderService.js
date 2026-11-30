@@ -106,7 +106,7 @@ class TableOrderService {
     };
   }
 
-  async openSession(token, body = {}, customer = null, sessionKey = null) {
+  async openSession(token, body = {}, customer = null, sessionKey = null, options = {}) {
     const { table, vendor } = await resolveTable(token);
     const state = orderingState(table, vendor);
     if (!state.can_order) {
@@ -121,7 +121,7 @@ class TableOrderService {
         session_key: sessionKey || null,
       };
     }
-    return diningSessionService.open(table, vendor, body, customer, sessionKey);
+    return diningSessionService.open(table, vendor, body, customer, sessionKey, options);
   }
 
   parseLines(body) {
@@ -344,3 +344,5 @@ class TableOrderService {
 }
 
 module.exports = new TableOrderService();
+module.exports.orderingState = orderingState;
+module.exports.resolveTable = resolveTable;
