@@ -194,8 +194,14 @@ const orderSchema = new mongoose.Schema(
       name: { type: String, default: '' },
       key_hash: { type: String, default: '', select: false },
     },
-    // Where the order came from.
-    source: { type: String, enum: ['marketplace', 'table_qr', 'event'], default: 'marketplace' },
+    // Where the order came from: 'table_qr' a guest's own phone (QR, typed
+    // seat, or a seat a waiter assigned), 'waiter' entered by staff for the guest.
+    source: { type: String, enum: ['marketplace', 'table_qr', 'waiter', 'event'], default: 'marketplace' },
+    // Staff who entered a waiter-assisted order (null for the guest's own orders).
+    placed_by: { type: actorSchema, default: null },
+    // Waiter-assisted orders: hash of the device's one-time submission key, so
+    // a repeated tap or a retry after a network drop never creates a second order.
+    entry_key_hash: { type: String, default: undefined, select: false },
     invoice_id: { type: ObjectId, ref: 'Invoice', default: null },
     // Dine-in: the table visit it belongs to; a reservation it was ordered ahead for.
     reservation_id: { type: ObjectId, ref: 'Reservation', default: null },
@@ -512,6 +518,10 @@ orderSchema.pre('findOneAndUpdate', function preventCancellingLockedSeat() {
 orderSchema.index({ vendor_id: 1, 'tickets.department_id': 1, 'tickets.status': 1 });
 orderSchema.index({ 'table.table_id': 1, status: 1 }, { sparse: true });
 orderSchema.index({ table_session_id: 1 }, { sparse: true });
+orderSchema.index(
+  { vendor_id: 1, entry_key_hash: 1 },
+  { unique: true, partialFilterExpression: { entry_key_hash: { $type: 'string' } }, name: 'one_order_per_waiter_entry' }
+);
 
 // An order with a special delivery agreement keeps the request in step when
 // it is delivered or cancelled, whichever service made the change.

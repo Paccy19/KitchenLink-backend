@@ -329,7 +329,8 @@ CREATE TABLE orders (
   fulfillment               TEXT        NOT NULL DEFAULT 'delivery'
                             CHECK (fulfillment IN ('delivery','pickup','vendor_delivery','dine_in')),
   source                    TEXT        NOT NULL DEFAULT 'marketplace'
-                            CHECK (source IN ('marketplace','table_qr','event')),
+                            CHECK (source IN ('marketplace','table_qr','waiter','event')),
+  placed_by                 JSONB,
   table_ref                 JSONB,
   guest_name                TEXT        NOT NULL DEFAULT '',
   invoice_id                CHAR(24),

@@ -193,11 +193,11 @@ class TableOrderService {
   }
 
   /**
-   * One dine-in order for a table visit, priced on the server and split into
-   * department tickets; it joins the visit's bill. Used by guests (QR), by
-   * servers taking an order, and by reservations' pre-orders.
+   * Prices order lines on the server from the live menu: refuses dishes that
+   * are switched off or removed and options that no longer exist. Used to
+   * create every dine-in order, and by servers to check a total before sending.
    */
-  async createDineInOrder({ vendor, table, session = null, seat = null, lines, guestName = '', note = '', customer = null, source = 'table_qr', actor, reservationId = null }) {
+  async priceLines(vendor, lines) {
     const dishIds = [...new Set(lines.map((l) => String(l.menu_item_id)))];
     const [dishes, options] = await Promise.all([
       MenuItem.find({ _id: { $in: dishIds }, vendor_id: vendor._id, deleted_at: null }).lean(),
@@ -233,6 +233,16 @@ class TableOrderService {
       throw ApiError.conflict(`These items are no longer available: ${unavailable.join(', ')}.`, 'CART_ITEM_UNAVAILABLE');
     }
     const subtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0);
+    return { items, dishById, subtotal };
+  }
+
+  /**
+   * One dine-in order for a table visit, priced on the server and split into
+   * department tickets; it joins the visit's bill. Used by guests (QR), by
+   * servers taking an order, and by reservations' pre-orders.
+   */
+  async createDineInOrder({ vendor, table, session = null, seat = null, lines, guestName = '', note = '', customer = null, source = 'table_qr', actor, reservationId = null, entryKeyHash = null }) {
+    const { items, dishById, subtotal } = await this.priceLines(vendor, lines);
     const prepMinutes = orderPrepMinutes(lines.map((l) => dishById.get(String(l.menu_item_id))), vendor);
     const number = orderNumber();
     const split = await ticketService.buildTickets(vendor._id, items, number);
@@ -250,7 +260,10 @@ class TableOrderService {
         delivery_fee_rwf: 0,
         total_rwf: subtotal,
         fulfillment: 'dine_in',
-        source: 'table_qr',
+        // Entered by a server for the guest, or the guest's own (QR, reservation pre-order).
+        source: source === 'staff' ? 'waiter' : 'table_qr',
+        placed_by: source === 'staff' && actor ? { type: actor.type || 'staff', id: actor.id ? String(actor.id) : null, name: actor.name || '' } : null,
+        ...(entryKeyHash ? { entry_key_hash: entryKeyHash } : {}),
         table: { table_id: table._id, label: table.label, seat_number: seat?.seat_number ?? null },
         table_session_id: session?._id || null,
         customer_session_id: seat?._id || null,

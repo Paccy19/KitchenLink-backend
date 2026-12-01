@@ -164,6 +164,8 @@ function serializeTicket(ticket, order, department) {
       fulfillment: order.fulfillment || 'delivery',
       fulfillment_label: config.orders.fulfillmentLabels[order.fulfillment || 'delivery'],
       table_label: order.table?.label || null,
+      seat_number: order.table?.seat_number ?? null,
+      source: order.source || null,
       guest_name: order.guest?.name || null,
       order_type: order.order_type || 'immediate',
       scheduled_for: order.scheduled_for ?? null,
