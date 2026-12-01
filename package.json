@@ -48,6 +48,9 @@
     "nodemon": {
       "chokidar": "^4.0.3",
       "minimatch": "^11.0.1"
+    },
+    "exceljs": {
+      "uuid": "11.1.1"
     }
   }
 }
