@@ -107,12 +107,15 @@ function serializeProduct(p, { categories = new Map(), forStaff = false } = {}) 
 
 function parseVariants(raw, existing = []) {
   if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || raw.length > 100) throw ApiError.badRequest('variants must be a list of at most 100.', { variants: 'expected a list' });
+  if (!Array.isArray(raw)) throw ApiError.badRequest('variants must be a list of at most 100.', { variants: 'expected a list' });
+  // An option row left without a name is not an option.
+  raw = raw.filter((v) => typeof v?.name === 'string' && v.name.trim());
+  if (raw.length > 100) throw ApiError.badRequest('A product can have at most 100 options.', { variants: 'at most 100' });
   const byId = new Map(existing.map((v) => [String(v._id), v]));
   const names = new Set();
   return raw.map((v, i) => {
     const name = text(v?.name, `variants[${i}].name`, { max: 80, required: true });
-    if (names.has(name.toLowerCase())) throw ApiError.badRequest(`Two variants are called "${name}".`, { [`variants[${i}].name`]: 'duplicate' });
+    if (names.has(name.toLowerCase())) throw ApiError.badRequest(`Two options are called "${name}".`, { [`variants[${i}].name`]: 'duplicate' });
     names.add(name.toLowerCase());
     const attributes = {};
     if (v.attributes && typeof v.attributes === 'object') {
@@ -124,7 +127,7 @@ function parseVariants(raw, existing = []) {
       name,
       attributes,
       sku: text(v.sku, `variants[${i}].sku`, { max: 60 }) || '',
-      price_rwf: wholeNumber(v.price_rwf, `variants[${i}].price_rwf`),
+      price_rwf: wholeNumber(v.price_rwf === '' || v.price_rwf == null ? 0 : v.price_rwf, `variants[${i}].price_rwf`),
       // Stock of an existing variant changes through stock adjustments (audited), not by editing it.
       stock: kept ? kept.stock : wholeNumber(v.stock ?? 0, `variants[${i}].stock`, { max: 1000000 }),
       is_active: v.is_active !== false,
@@ -189,13 +192,15 @@ class StoreService {
 
   async #parseProduct(kitchen, body, { partial, current = null }) {
     const out = {};
-    const name = text(body.name, 'name', { max: 120, required: !partial });
+    const name = text(body.name, 'name', { max: 120 });
+    if (name === '' || (!partial && !name)) throw ApiError.badRequest('Give the product a name.', { name: 'required' });
     if (name !== undefined) out.name = name;
     for (const [field, max] of [['description', 4000], ['brand', 80], ['sku', 60]]) {
       const v = text(body[field], field, { max });
       if (v !== undefined) out[field] = v;
     }
-    if (body.price_rwf !== undefined || !partial) out.price_rwf = wholeNumber(body.price_rwf, 'price_rwf');
+    // Price may be left empty (0) while it's a draft or when its options carry the prices.
+    if (body.price_rwf !== undefined || !partial) out.price_rwf = wholeNumber(body.price_rwf === '' || body.price_rwf == null ? 0 : body.price_rwf, 'price_rwf');
     if (body.category_id !== undefined) {
       if (body.category_id === null || body.category_id === '') out.category_id = null;
       else {
@@ -223,6 +228,11 @@ class StoreService {
     }
     const parsed = parseVariants(variants, current?.variants || []);
     if (parsed !== undefined) out.variants = parsed;
+    const after = { ...(current || {}), ...out };
+    const priced = (after.price_rwf || 0) > 0 || (after.variants || []).some((v) => v.is_active !== false && v.price_rwf > 0);
+    if (after.status === 'published' && !priced) {
+      throw ApiError.badRequest('Give it a price (or price its options) before showing it in the store. You can save it as a draft without one.', { price_rwf: 'required to publish' });
+    }
     const image = await resolveImageUrl({ file: body.__file, image_url: body.image_url, image_base64: body.image_base64 });
     if (image !== undefined) out.image_url = image;
     return out;

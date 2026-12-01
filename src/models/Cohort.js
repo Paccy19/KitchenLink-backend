@@ -19,7 +19,7 @@ const cohortSchema = new mongoose.Schema(
     end_date: { type: Date, default: null },
     applications_open_at: { type: Date, default: null },
     applications_close_at: { type: Date, default: null },
-    capacity: { type: Number, min: 1, required: true },
+    capacity: { type: Number, min: 1, default: null }, // null: no limit on places
     enrolled_count: { type: Number, min: 0, default: 0 },
     fee_rwf: { type: Number, min: 0, default: null },
     instructor: { type: String, default: '', trim: true },

@@ -246,6 +246,41 @@ test('a programme saved with a cover photo (a multipart form) keeps its question
   assert.equal(noPhoto.questions.length, 1, 'questions sent as JSON text are read as a list');
 });
 
+test('only the name is required: blank question and option rows are ignored, a cohort needs no name or places, and categories can be added on the fly', async () => {
+  const p = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Bare programme', questions: [{ label: '', kind: 'text' }, { label: '  ', kind: 'choice' }] } }), 201);
+  assert.equal(p.questions.length, 0, 'empty question rows are not asked');
+  const noTitle = await h.api('POST', '/vendor/programmes', { token: owner, body: { title: '' } });
+  assert.equal(noTitle.status, 400);
+  assert.equal(noTitle.body.error.message, 'Give the programme a title.');
+  const edited = ok(await h.api('PATCH', `/vendor/programmes/${p.id}`, { token: owner, body: { price_rwf: '' } }));
+  assert.equal(edited.price_rwf, null, 'an emptied price clears');
+
+  const c = ok(await h.api('POST', '/vendor/cohorts', { token: owner, body: { programme_id: p.id, status: 'applications_open' } }), 201);
+  assert.equal(c.title, 'Cohort 1');
+  assert.equal(c.capacity, null);
+  assert.equal(c.seats_left, null, 'no limit on places');
+  const named = ok(await h.api('POST', '/vendor/cohorts', { token: owner, body: { programme_id: p.id, start_date: '2027-03-01', capacity: '' } }), 201);
+  assert.equal(named.title, 'Starting 2027-03-01');
+
+  // Unlimited cohort: an applicant is pending (not waitlisted) and can be approved.
+  ok(await h.api('PATCH', `/vendor/programmes/${p.id}`, { token: owner, body: { status: 'published' } }));
+  const student = await customer('Open cohort');
+  const app = ok(await h.api('POST', `/vendors/${K.vendor._id}/programme-applications`, { token: student.token, body: { cohort_id: c.id, full_name: 'Open', phone: '0788111333' } }), 201);
+  assert.equal(app.status, 'pending');
+  const decided = ok(await h.api('POST', `/vendor/programme-applications/${app.id}/decision`, { token: owner, body: { status: 'approved' } }));
+  assert.equal(decided.status, 'approved');
+
+  const draft = ok(await h.api('POST', '/vendor/store/products', { token: owner, body: { name: 'Unpriced mug', variants: [{ name: '', price_rwf: '' }] } }), 201);
+  assert.equal(draft.status, 'draft');
+  assert.equal(draft.variants.length, 0, 'an option row with no name is dropped');
+  const publish = await h.api('PATCH', `/vendor/store/products/${draft.id}`, { token: owner, body: { status: 'published' } });
+  assert.equal(publish.status, 400, 'a product needs a price before it shows in the store');
+  const cat = ok(await h.api('POST', '/vendor/store/categories', { token: owner, body: { name: 'Mugs' } }), 201);
+  const filed = ok(await h.api('PATCH', `/vendor/store/products/${draft.id}`, { token: owner, body: { category_id: cat.id, price_rwf: 3000, status: 'published' } }));
+  assert.equal(filed.category_name, 'Mugs');
+  ok(await h.api('DELETE', `/vendor/store/products/${draft.id}`, { token: owner }));
+});
+
 test('6. programme: apply with a fee, pay it at the till, get approved, pay the programme fee', async () => {
   const programme = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Barista basics', type: 'Course', status: 'published', price_rwf: 120000, application_fee_rwf: 5000 } }), 201);
   const start = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);

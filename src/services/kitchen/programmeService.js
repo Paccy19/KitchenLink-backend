@@ -88,19 +88,24 @@ function parseQuestions(raw) {
       throw ApiError.badRequest('questions must be a list of at most 20.', { questions: 'expected a list' });
     }
   }
-  if (!Array.isArray(raw) || raw.length > 20) throw ApiError.badRequest('questions must be a list of at most 20.', { questions: 'expected a list' });
+  if (!Array.isArray(raw)) throw ApiError.badRequest('questions must be a list of at most 20.', { questions: 'expected a list' });
+  // A question row left empty is simply not asked.
+  raw = raw.filter((q) => typeof q?.label === 'string' && q.label.trim());
+  if (raw.length > 20) throw ApiError.badRequest('Ask at most 20 extra questions.', { questions: 'at most 20' });
   return raw.map((q, i) => {
-    const label = text(q?.label, `questions[${i}].label`, { max: 200, required: true });
+    const label = text(q.label, `questions[${i}].label`, { max: 200, required: true });
     const kind = ['text', 'long_text', 'choice', 'yes_no'].includes(q?.kind) ? q.kind : 'text';
     const options = kind === 'choice' ? (Array.isArray(q.options) ? q.options.map((o) => String(o).trim()).filter(Boolean).slice(0, 20) : []) : [];
-    if (kind === 'choice' && options.length < 2) throw ApiError.badRequest('A choice question needs at least two options.', { [`questions[${i}].options`]: 'at least 2' });
+    if (kind === 'choice' && options.length < 2) throw ApiError.badRequest(`"${label}" is a choice question: give at least two options, separated by commas.`, { [`questions[${i}].options`]: 'at least 2' });
     return { id: typeof q.id === 'string' && /^[a-z0-9_-]{1,40}$/i.test(q.id) ? q.id : `q${i + 1}_${crypto.randomBytes(3).toString('hex')}`, label, kind, options, required: q.required === true };
   });
 }
 
 /* ------------------------------------------------------------ serializers */
 
-const seatsLeft = (cohort) => Math.max(0, (cohort.capacity || 0) - (cohort.enrolled_count || 0));
+/** Places left; null when the cohort has no limit. */
+const seatsLeft = (cohort) => (cohort.capacity == null ? null : Math.max(0, cohort.capacity - (cohort.enrolled_count || 0)));
+const isFull = (cohort) => cohort.capacity != null && seatsLeft(cohort) <= 0;
 
 /** Whether a cohort takes applications right now (its status and its window). */
 function acceptingApplications(cohort, now = new Date()) {
@@ -257,7 +262,8 @@ class ProgrammeService {
 
   async #parseProgramme(body, { partial }) {
     const out = {};
-    const title = text(body.title, 'title', { max: 120, required: !partial });
+    const title = text(body.title, 'title', { max: 120 });
+    if (title === '' || (!partial && !title)) throw ApiError.badRequest('Give the programme a title.', { title: 'required' });
     if (title !== undefined) out.title = title;
     for (const [field, max] of [['description', 4000], ['type', 60], ['duration_text', 80], ['instructor', 120], ['location', 200]]) {
       const v = text(body[field], field, { max });
@@ -338,8 +344,8 @@ class ProgrammeService {
 
   #parseCohort(body, { partial, current = null }) {
     const out = {};
-    const title = text(body.title, 'title', { max: 120, required: !partial });
-    if (title !== undefined) out.title = title;
+    const title = text(body.title, 'title', { max: 120 });
+    if (title) out.title = title; // left empty: named after its start date (createCohort)
     for (const [field, max] of [['description', 2000], ['instructor', 120], ['location', 200]]) {
       const v = text(body[field], field, { max });
       if (v !== undefined) out[field] = v;
@@ -348,15 +354,15 @@ class ProgrammeService {
       const v = date(body[field], field);
       if (v !== undefined) out[field] = v;
     }
-    if (body.capacity !== undefined) {
+    if (body.capacity === null || body.capacity === '') {
+      out.capacity = null; // no limit on places
+    } else if (body.capacity !== undefined) {
       const n = Number(body.capacity);
       if (!Number.isInteger(n) || n < 1 || n > 10000) throw ApiError.badRequest('capacity must be a whole number from 1 to 10000.', { capacity: 'expected 1-10000' });
       if (current && n < (current.enrolled_count || 0)) {
         throw ApiError.conflict(`${current.enrolled_count} people are already enrolled: the capacity can't go below that.`, 'CAPACITY_BELOW_ENROLLED');
       }
       out.capacity = n;
-    } else if (!partial) {
-      throw ApiError.badRequest('capacity is required.', { capacity: 'required' });
     }
     const fee = money(body.fee_rwf, 'fee_rwf');
     if (fee !== undefined) out.fee_rwf = fee;
@@ -416,6 +422,10 @@ class ProgrammeService {
   async createCohort(kitchen, body = {}) {
     const programme = await this.#programme(kitchen, body.programme_id);
     const data = this.#parseCohort(body, { partial: false });
+    if (!data.title) {
+      const n = await Cohort.countDocuments({ programme_id: programme._id });
+      data.title = data.start_date ? `Starting ${localDate(data.start_date)}` : `Cohort ${n + 1}`;
+    }
     await this.#assertSingleActive(kitchen, programme._id, data.status || 'draft');
     const c = await Cohort.create({ ...data, vendor_id: kitchen.vendorId, programme_id: programme._id });
     await activity.record(kitchen, { action: 'cohort.created', target_type: 'cohort', target_id: c._id, summary: `Created cohort "${c.title}" of ${programme.title}` });
@@ -427,7 +437,7 @@ class ProgrammeService {
     const data = this.#parseCohort(body, { partial: true, current: c });
     if (data.status && data.status !== c.status) await this.#assertSingleActive(kitchen, c.programme_id, data.status, c._id);
     // Capacity moves only while it stays at or above the seats taken (checked atomically).
-    const filter = { _id: c._id, ...(data.capacity !== undefined ? { enrolled_count: { $lte: data.capacity } } : {}) };
+    const filter = { _id: c._id, ...(data.capacity != null ? { enrolled_count: { $lte: data.capacity } } : {}) };
     const saved = await Cohort.findOneAndUpdate(filter, { $set: data }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.conflict('More people are enrolled than that capacity. Refresh and try again.', 'CAPACITY_BELOW_ENROLLED');
     await activity.record(kitchen, { action: 'cohort.updated', target_type: 'cohort', target_id: c._id, summary: `Updated cohort "${saved.title}"`, details: data });
@@ -514,7 +524,7 @@ class ProgrammeService {
     if (next === 'approved') {
       if (['cancelled', 'completed'].includes(cohort.status)) throw ApiError.conflict('This cohort is closed.', 'COHORT_CLOSED');
       const seat = await Cohort.findOneAndUpdate(
-        { _id: cohort._id, $expr: { $lt: ['$enrolled_count', '$capacity'] } },
+        { _id: cohort._id, $or: [{ capacity: null }, { $expr: { $lt: ['$enrolled_count', '$capacity'] } }] },
         { $inc: { enrolled_count: 1 } },
         { returnDocument: 'after' }
       ).lean();
@@ -849,7 +859,7 @@ class ProgrammeService {
     const same = [phone && { phone }, email && { email: email.toLowerCase() }].filter(Boolean);
     const duplicate = await ProgrammeApplication.findOne({ cohort_id: cohort._id, status: { $in: ['pending', 'under_review', 'approved', 'waitlisted'] }, $or: same }).lean();
     if (duplicate) throw ApiError.conflict(`You already applied to this cohort (reference ${duplicate.reference}).`, 'ALREADY_APPLIED');
-    const full = seatsLeft(cohort) <= 0;
+    const full = isFull(cohort);
     const status = full ? 'waitlisted' : 'pending';
     const application = await ProgrammeApplication.create({
       vendor_id: vendorId,
