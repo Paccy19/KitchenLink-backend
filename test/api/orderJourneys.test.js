@@ -221,6 +221,9 @@ test('5. store products only, collected: no kitchen ticket, the store packs, the
   assert.deepEqual(order.tickets.map((t) => t.kind), ['store']);
   const queue = ok(await h.api('GET', '/vendor/kitchen/queue', { token: staff.chef }));
   assert.equal(queue.tickets.filter((t) => t.order.id === placed.id).length, 0, 'nothing for the chef');
+  // The kitchen's badges and new-work alert don't count the store ticket as cooking.
+  const counts = ok(await h.api('GET', '/vendor/workspace', { token: owner })).counts;
+  assert.equal(counts.queue, queue.tickets.length, 'the Preparation badge matches the queue');
   await prepare(placed.id);
   await collect(placed.id, buyer);
   assert.equal((await models.Order.findById(placed.id).lean()).status, 'delivered');
@@ -228,6 +231,21 @@ test('5. store products only, collected: no kitchen ticket, the store packs, the
 });
 
 let programmeFees = 0;
+test('a programme saved with a cover photo (a multipart form) keeps its questions', async () => {
+  const form = new FormData();
+  form.append('title', 'Photo programme');
+  form.append('type', 'Class');
+  form.append('questions', JSON.stringify([{ label: 'Have you worked in a café?', kind: 'yes_no', required: true }]));
+  form.append('image', new Blob([Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')], { type: 'image/png' }), 'cover.png');
+  const res = await fetch(`${h.baseUrl()}/vendor/programmes`, { method: 'POST', headers: { Authorization: `Bearer ${owner}` }, body: form });
+  const body = await res.json();
+  // The tiny image may be refused as unreadable, but never because of the questions.
+  assert.notEqual(body?.error?.details?.questions, 'expected a list', JSON.stringify(body));
+  if (res.status === 201) assert.equal(body.questions.length, 1);
+  const noPhoto = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Text form', type: 'Class', questions: JSON.stringify([{ label: 'Why?', kind: 'text' }]) } }), 201);
+  assert.equal(noPhoto.questions.length, 1, 'questions sent as JSON text are read as a list');
+});
+
 test('6. programme: apply with a fee, pay it at the till, get approved, pay the programme fee', async () => {
   const programme = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Barista basics', type: 'Course', status: 'published', price_rwf: 120000, application_fee_rwf: 5000 } }), 201);
   const start = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);

@@ -130,7 +130,7 @@ class OperationsService {
         : Order.aggregate([
             { $match: { vendor_id: new mongoose.Types.ObjectId(vendorId), status: { $in: ON_FLOOR } } },
             { $unwind: '$tickets' },
-            { $match: { 'tickets.status': { $in: OPEN_TICKET }, ...(prepScope !== null ? { 'tickets.department_id': { $in: prepScope.map((id) => new mongoose.Types.ObjectId(id)) } } : {}) } },
+            { $match: { 'tickets.status': { $in: OPEN_TICKET }, 'tickets.kind': { $ne: 'store' }, ...(prepScope !== null ? { 'tickets.department_id': { $in: prepScope.map((id) => new mongoose.Types.ObjectId(id)) } } : {}) } },
             { $count: 'n' },
           ]).then((r) => r[0]?.n || 0),
       kitchen.can('service.view_ready') ? Order.countDocuments({ vendor_id: vendorId, status: { $in: ON_FLOOR }, 'items.service_status': 'waiting_collection' }) : 0,
@@ -150,7 +150,7 @@ class OperationsService {
         : await Order.aggregate([
             { $match: { vendor_id: new mongoose.Types.ObjectId(vendorId), status: { $in: ON_FLOOR }, ...ready } },
             { $unwind: '$tickets' },
-            { $match: { 'tickets.status': 'pending', 'tickets.paused': { $ne: true }, ...(prepScope !== null ? { 'tickets.department_id': { $in: prepScope.map((id) => new mongoose.Types.ObjectId(id)) } } : {}) } },
+            { $match: { 'tickets.status': 'pending', 'tickets.paused': { $ne: true }, 'tickets.kind': { $ne: 'store' }, ...(prepScope !== null ? { 'tickets.department_id': { $in: prepScope.map((id) => new mongoose.Types.ObjectId(id)) } } : {}) } },
             { $count: 'n' },
           ]).then((r) => r[0]?.n || 0);
     const { TableSession, PackingTask, Reservation, WaitlistEntry } = require('../../models');

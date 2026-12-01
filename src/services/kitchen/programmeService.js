@@ -80,6 +80,14 @@ const todayLocal = () => localDate(new Date());
 
 function parseQuestions(raw) {
   if (raw === undefined) return undefined;
+  // A form with a cover photo is sent as multipart, so the list arrives as JSON text.
+  if (typeof raw === 'string') {
+    try {
+      raw = raw.trim() ? JSON.parse(raw) : [];
+    } catch {
+      throw ApiError.badRequest('questions must be a list of at most 20.', { questions: 'expected a list' });
+    }
+  }
   if (!Array.isArray(raw) || raw.length > 20) throw ApiError.badRequest('questions must be a list of at most 20.', { questions: 'expected a list' });
   return raw.map((q, i) => {
     const label = text(q?.label, `questions[${i}].label`, { max: 200, required: true });

@@ -316,13 +316,13 @@ class FinanceService {
     kitchen.assert('finance.transactions');
     const { from, to } = range(query);
     const [invoices, expenses] = await Promise.all([
-      Invoice.find({ vendor_id: kitchen.vendorId, $or: [{ 'payments.at': { $gte: from, $lte: to } }, { 'refunds.at': { $gte: from, $lte: to } }] }).select('invoice_number table_label payments refunds').lean(),
+      Invoice.find({ vendor_id: kitchen.vendorId, $or: [{ 'payments.at': { $gte: from, $lte: to } }, { 'refunds.at': { $gte: from, $lte: to } }] }).select('invoice_number table_label kind payments refunds').lean(),
       kitchen.can('finance.expenses_view') ? Expense.find({ vendor_id: kitchen.vendorId, deleted_at: null, date: { $gte: from, $lte: to } }).lean() : [],
     ]);
     const rows = [];
     for (const i of invoices) {
       for (const p of i.payments || []) {
-        if (p.at >= from && p.at <= to) rows.push({ at: p.at, kind: 'payment', amount_rwf: p.amount_rwf, method: p.method, channel: p.channel, reference: i.invoice_number, label: i.table_label || 'App order', by: p.received_by?.name || '' });
+        if (p.at >= from && p.at <= to) rows.push({ at: p.at, kind: 'payment', amount_rwf: p.amount_rwf, method: p.method, channel: p.channel, reference: i.invoice_number, label: i.table_label || (i.kind === 'programme' ? 'Programme fee' : 'App order'), by: p.received_by?.name || '' });
       }
       for (const r of i.refunds || []) {
         if (r.at >= from && r.at <= to) rows.push({ at: r.at, kind: 'refund', amount_rwf: -r.amount_rwf, method: r.method, channel: 'in_person', reference: i.invoice_number, label: r.reason, by: r.by?.name || '' });
