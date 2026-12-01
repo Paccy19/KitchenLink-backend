@@ -141,7 +141,7 @@ const SPECS = [
       commission_rwf: 'num', vendor_payout_rwf: 'num', rider_payout_rwf: 'num',
       settlement_status: 'text', settled_at: 'date',
       rider_payout_settled_at: 'date',
-      tickets: 'json', fulfillment: 'text', source: 'text',
+      tickets: 'json', fulfillment: 'text', source: 'text', placed_by: 'json',
       priority: 'text', assigned_staff: 'json', collector: 'json', kitchen_courier: 'json',
       kitchen_customer_id: 'oid', reopened_at: 'date',
       table_ref: ['json', 'table'], guest_name: ['text', 'guest.name'],

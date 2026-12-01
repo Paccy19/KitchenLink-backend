@@ -1004,6 +1004,11 @@ class TablePaymentService {
     return serializedPayment(await Payment.findById(payment._id).lean());
   }
 
+  /** Staff views: each seat's balance and payment state (same numbers the guests and cashier see). */
+  async seatBalancesFor(tableSession, customerSessions) {
+    return this.#seatBalances(tableSession, customerSessions, null);
+  }
+
   async staffSeatBalances(kitchen, tableId) {
     const id = parseObjectId(tableId, 'table_id');
     const table = await DiningTable.findOne({ _id: id, vendor_id: kitchen.vendorId, deleted_at: null }).lean();

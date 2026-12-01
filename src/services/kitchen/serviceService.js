@@ -15,7 +15,7 @@ const ON_FLOOR = ['placed', 'confirmed', 'preparing', 'ready', 'assigned'];
 
 const destination = (order) => {
   const fulfillment = order.fulfillment || 'delivery';
-  if (fulfillment === 'dine_in') return { kind: 'table', label: order.table?.label || 'Table' };
+  if (fulfillment === 'dine_in') return { kind: 'table', label: order.table?.label || 'Table', seat_number: order.table?.seat_number ?? null };
   if (fulfillment === 'pickup') return { kind: 'takeaway', label: `Takeaway · ${order.order_number}` };
   return { kind: 'delivery', label: `Delivery · ${order.delivery_location?.neighborhood || order.delivery_location?.address || order.order_number}` };
 };
@@ -31,6 +31,9 @@ function serializeForService(order, departments, { invoice = null, canSeeDeliver
     fulfillment: order.fulfillment || 'delivery',
     fulfillment_label: config.orders.fulfillmentLabels[order.fulfillment || 'delivery'],
     destination: destination(order),
+    // A guest's own order (QR) or one a server entered for them.
+    source: order.source || null,
+    placed_by: order.placed_by?.name || null,
     guest_name: order.guest?.name || null,
     placed_at: order.created_at,
     payment_status: order.payment_status,

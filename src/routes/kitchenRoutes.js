@@ -218,6 +218,12 @@ router.put('/table-sessions/:session_id/server', ...act, can('service.assign_ser
 router.post('/table-sessions/:session_id/transfer', ...act, can('tables.transfer_sessions'), json((req) => sessionService.transfer(k(req), req.params.session_id, req.body)));
 router.get('/table-sessions/:session_id/menu', ...auth, can('service.order_for_guests'), json((req) => sessionService.menu(k(req), req.params.session_id)));
 router.post('/table-sessions/:session_id/orders', ...act, can('service.order_for_guests'), json((req) => sessionService.order(k(req), req.params.session_id, req.body), 201));
+// Take customer order: a server enters one guest's order at their seat (no phone needed).
+const waiterOrders = require('../services/kitchen/waiterOrderService');
+router.get('/waiter/tables', ...auth, can('service.order_for_guests'), json((req) => waiterOrders.floor(k(req))));
+router.get('/waiter/tables/:table_id/seats', ...auth, can('service.order_for_guests'), json((req) => waiterOrders.seats(k(req), req.params.table_id)));
+router.get('/waiter/tables/:table_id/menu', ...auth, can('service.order_for_guests'), json((req) => waiterOrders.menu(k(req), req.params.table_id)));
+router.post('/waiter/tables/:table_id/seats/:seat_number/orders', ...act, can('service.order_for_guests'), json((req) => waiterOrders.order(k(req), req.params.table_id, req.params.seat_number, req.body), 201));
 router.post('/table-sessions/:session_id/close', ...act, can('tables.close_sessions', 'reservations.manage_sessions', 'reservations.extend_close'), json((req) => sessionService.close(k(req), req.params.session_id, req.body)));
 router.get('/waitlist', ...auth, can('tables.waitlist', 'tables.seat'), json((req) => sessionService.waitlist(k(req))));
 router.post('/waitlist', ...act, can('tables.waitlist', 'tables.seat'), json((req) => sessionService.addToWaitlist(k(req), req.body), 201));
