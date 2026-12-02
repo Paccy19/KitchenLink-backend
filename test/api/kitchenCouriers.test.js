@@ -42,7 +42,8 @@ async function deliveryOrder() {
 }
 
 async function cookIt(orderId) {
-  ok(await h.api('PATCH', `/vendor/orders/${orderId}/status`, { token: owner, body: { status: 'accepted' } }));
+  const before = await models.Order.findById(orderId).lean();
+  if (before.status === 'placed') ok(await h.api('PATCH', `/vendor/orders/${orderId}/status`, { token: owner, body: { status: 'accepted' } }));
   const order = await models.Order.findById(orderId).lean();
   for (const t of order.tickets) ok(await h.api('PATCH', `/vendor/kitchen/orders/${orderId}/tickets/${t._id}`, { token: owner, body: { status: 'ready' } }));
   await settle();
@@ -74,8 +75,17 @@ test('our couriers first: the order is offered to them (alert, count, board), no
   const settings = await setFirst(true);
   assert.equal(settings.delivery.own_couriers_first, true);
   const { id, buyer, fee } = await deliveryOrder();
-  const order = await models.Order.findById(id).lean();
-  assert.ok(order.kitchen_offer?.until > new Date(), 'offered to the kitchen for a few minutes');
+  let order = await models.Order.findById(id).lean();
+  assert.ok(order.kitchen_offer?.held_at, 'kept for the kitchen’s couriers');
+  assert.equal(order.kitchen_offer.until, null, 'not offered to couriers before the kitchen accepts');
+  assert.equal(ok(await h.api('GET', '/vendor/workspace', { token: staff.courier.token })).counts.deliveries_to_take, 0);
+  const early = await h.api('POST', `/vendor/orders/${id}/courier/take`, { token: staff.courier.token });
+  assert.equal(early.status, 409);
+  assert.equal(early.body.error.code, 'ORDER_NOT_ACCEPTED');
+  ok(await h.api('PATCH', `/vendor/orders/${id}/status`, { token: owner, body: { status: 'accepted' } }));
+  await settle();
+  order = await models.Order.findById(id).lean();
+  assert.ok(order.kitchen_offer?.until > new Date(), 'offered to the couriers once accepted');
   assert.equal(await models.Delivery.countDocuments({ order_id: id }), 0, 'no KitchenLink offer yet');
   assert.equal(await offeredToRider(id), false);
 
@@ -122,6 +132,8 @@ test('nobody takes it in time: it goes to KitchenLink workers, and the kitchen h
   await setFirst(true);
   const { id } = await deliveryOrder();
   assert.equal(await offeredToRider(id), false);
+  ok(await h.api('PATCH', `/vendor/orders/${id}/status`, { token: owner, body: { status: 'accepted' } }));
+  await settle();
   await courierOffers.sweep(new Date(Date.now() + 6 * 60000));
   await settle();
   const order = await models.Order.findById(id).lean();
@@ -145,6 +157,9 @@ test('setting off: a coordinator can still give a waiting nearby order to a cour
   await setFirst(false);
   const { id } = await deliveryOrder();
   assert.ok(await offeredToRider(id), 'KitchenLink workers first, as before');
+  const tooEarly = await h.api('PUT', `/vendor/orders/${id}/courier`, { token: staff.coordinator.token, body: { staff_id: staff.courier2.id } });
+  assert.equal(tooEarly.body.error?.code, 'ORDER_NOT_ACCEPTED', 'not before the kitchen accepts');
+  ok(await h.api('PATCH', `/vendor/orders/${id}/status`, { token: owner, body: { status: 'accepted' } }));
   ok(await h.api('PUT', `/vendor/orders/${id}/courier`, { token: staff.coordinator.token, body: { staff_id: staff.courier2.id } }));
   let order = await models.Order.findById(id).lean();
   assert.equal(order.fulfillment, 'vendor_delivery');
@@ -185,4 +200,29 @@ test('turning a module on gives the kitchen its starting roles; store orders ale
   assert.equal(counts.new_store_orders, 1, 'the store’s dashboard rings for it');
   assert.equal(counts.store_to_pack, 1);
   assert.ok(await models.StaffNotification.exists({ vendor_id: K.vendor._id, alert_type: 'store', title: `New store order: ${placed.order_number}`, 'recipients.permission': 'store.orders' }));
+});
+
+test('a products-only delivery: the store accepting it opens it to couriers; the customer reads "products", not "food"', async () => {
+  await setFirst(true);
+  const product = ok(await h.api('POST', '/vendor/store/products', { token: owner, body: { name: 'Grinder', price_rwf: 30000, stock: 3, status: 'published' } }), 201);
+  phone += 1;
+  const roles = ok(await h.api('GET', '/vendor/roles', { token: owner })).roles;
+  const s = ok(await h.api('POST', '/vendor/staff', { token: owner, body: { name: 'Store hand', phone: `0${phone}`, role_ids: [roles.find((r) => r.name === 'Store Staff').id] } }), 201);
+  const storeStaff = signToken({ sub: String(K.vendor._id), role: 'vendor', staff_id: s.id });
+  const buyer = await h.createCustomer('Product buyer');
+  ok(await h.api('POST', '/cart', { token: buyer.token, body: { product_id: product.id, quantity: 1 } }));
+  const placed = ok(await h.api('POST', '/orders/checkout', { token: buyer.token, body: { delivery_location: h.NEARBY_ADDRESS, ...pay } }));
+  await settle();
+  let mine = ok(await h.api('GET', `/orders/${placed.id}`, { token: buyer.token }));
+  assert.equal(mine.contents, 'products');
+  assert.equal((await models.Order.findById(placed.id).lean()).kitchen_offer.until, null);
+
+  ok(await h.api('PATCH', `/vendor/store/orders/${placed.id}/status`, { token: storeStaff, body: { status: 'accepted' } }));
+  await settle();
+  assert.ok((await models.Order.findById(placed.id).lean()).kitchen_offer.until > new Date(), 'the store accepting it opens it to couriers');
+  ok(await h.api('PATCH', `/vendor/store/orders/${placed.id}/status`, { token: storeStaff, body: { status: 'preparing' } }));
+  mine = ok(await h.api('GET', `/orders/${placed.id}`, { token: buyer.token }));
+  assert.equal(mine.status_label, 'Preparing your products');
+  const accepted = await models.Notification.findOne({ customer_id: buyer.customer.id, title: 'Order accepted' }).lean();
+  if (accepted) assert.match(accepted.body, /packing/);
 });

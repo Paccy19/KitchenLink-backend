@@ -35,6 +35,7 @@ const { serializeRefund } = refundService;
 const refundRepository = require('../repositories/refundRepository');
 const { isVendorLive } = require('../utils/vendorPresence');
 const { usesHandoverCode, isKitchenDelivered } = require('../utils/fulfillment');
+const { contentsOf } = require('../utils/orderContents');
 const { serializeOrderEvent } = require('../utils/serializers');
 const bigEventDeliveryService = require('./bigEventDeliveryService');
 const specialDeliveryService = require('./specialDeliveryService');
@@ -180,12 +181,16 @@ const serializePickup = (order, vendor) => {
 
 const fulfillmentFields = (order, vendor) => ({
   fulfillment: order.fulfillment || 'delivery',
+  // 'food', 'products' or 'mixed': the tracking screen names what is coming.
+  contents: contentsOf(order),
   fulfillment_label: orders.fulfillmentLabels[order.fulfillment || 'delivery'],
   pickup: serializePickup(order, vendor),
 });
 
 /** Pickup orders are "collected", not "delivered"; neither they nor kitchen-delivered orders get a rider. */
 const customerStatusLabel = (order, status = order.status) =>
+  // Products are packed, not cooked: the label follows what is in the order.
+  (status === 'preparing' && order.fulfillment !== 'dine_in' && { products: 'Preparing your products', mixed: 'Preparing your order' }[contentsOf(order)]) ||
   (order.fulfillment === 'pickup' && orders.pickupStatusLabels[status]) ||
   (order.fulfillment === 'dine_in' && orders.dineInStatusLabels[status]) ||
   (isKitchenDelivered(order) && orders.vendorDeliveryStatusLabels[status]) ||

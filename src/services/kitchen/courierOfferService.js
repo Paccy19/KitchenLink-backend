@@ -59,39 +59,75 @@ class CourierOfferService {
 
   /**
    * Called before a nearby delivery is offered to KitchenLink workers (when it
-   * is paid, or when it is ready). True: the kitchen's couriers have it now,
-   * so KitchenLink workers are not offered it (yet).
+   * is paid, or when it is ready). True: the kitchen's couriers have it (or
+   * will, once the kitchen accepts it), so KitchenLink workers are not offered
+   * it yet. Couriers only see an order the kitchen (or the store) accepted.
    */
   async holdForKitchen(order, { ready = false } = {}) {
     if (!order || (order.fulfillment || 'delivery') !== 'delivery' || order.driver_id) return false;
     const now = new Date();
-    let offer = order.kitchen_offer;
-    if (!offer?.offered_at) {
-      const vendor = await Vendor.findById(order.vendor_id).select('name operations.delivery').lean();
-      if (!vendor?.operations?.delivery?.own_couriers_first) return false;
-      if (!(await this.couriersOf(order.vendor_id)).length) return false;
-      const minutes = vendor.operations.delivery.courier_window_minutes || 5;
-      offer = { offered_at: now, until: new Date(now.getTime() + minutes * 60000), released_at: null, taken_at: null };
-      const claimed = await Order.findOneAndUpdate(
-        { _id: order._id, 'kitchen_offer.offered_at': null },
-        { $set: { kitchen_offer: offer }, $push: { status_history: { status: order.status, at: now, note: `Offered to the kitchen's couriers for ${minutes} min` } } },
-        { returnDocument: 'after' }
-      ).lean();
-      if (!claimed) return this.holdForKitchen(await Order.findById(order._id).lean(), { ready });
-      const fee = order.delivery_fee_rwf ? ` Delivery fee RWF ${order.delivery_fee_rwf.toLocaleString('en-US')} stays with the kitchen.` : '';
-      await this.#tellCouriers(order, {
-        title: `New delivery: ${order.order_number}`,
-        body: `To ${where(order)}. Take it within ${minutes} min, or it goes to KitchenLink delivery workers.${fee}`,
-        sms: `${vendor.name || 'KitchenLink'}: new delivery ${order.order_number} to ${where(order)}. Open Deliveries to take it within ${minutes} min.`,
-      });
-      return true;
-    }
-    if (offer.released_at || offer.taken_at) return false;
-    if (offer.until > now) {
+    const offer = order.kitchen_offer;
+    if (offer?.released_at || offer?.taken_at) return false;
+    if (offer?.until) {
+      if (offer.until <= now) return false;
       if (ready) await this.#tellCouriers(order, { title: `${order.order_number} is ready: no courier yet`, body: `To ${where(order)}. Take it now, or it goes to KitchenLink delivery workers.` });
       return true;
     }
-    return false;
+    if (!offer?.held_at) {
+      const vendor = await Vendor.findById(order.vendor_id).select('operations.delivery').lean();
+      if (!vendor?.operations?.delivery?.own_couriers_first) return false;
+      if (!(await this.couriersOf(order.vendor_id)).length) return false;
+      const claimed = await Order.findOneAndUpdate(
+        { _id: order._id, 'kitchen_offer.held_at': null, 'kitchen_offer.offered_at': null },
+        { $set: { kitchen_offer: { held_at: now, offered_at: null, until: null, released_at: null, taken_at: null } }, $push: { status_history: { status: order.status, at: now, note: "For the kitchen's couriers once the order is accepted" } } },
+        { returnDocument: 'after' }
+      ).lean();
+      if (!claimed) return this.holdForKitchen(await Order.findById(order._id).lean(), { ready });
+      order = claimed;
+    }
+    // Accepted already (or ready): the couriers' window opens now.
+    if (order.status !== 'placed') await this.#open(order, { ready });
+    return true;
+  }
+
+  /** Opens the couriers' window: they hear about it and have N minutes to take it. */
+  async #open(order, { ready = false } = {}) {
+    const vendor = await Vendor.findById(order.vendor_id).select('name operations.delivery').lean();
+    const minutes = vendor?.operations?.delivery?.courier_window_minutes || 5;
+    const now = new Date();
+    const opened = await Order.findOneAndUpdate(
+      { _id: order._id, fulfillment: 'delivery', 'kitchen_offer.held_at': { $ne: null }, 'kitchen_offer.offered_at': null, 'kitchen_offer.released_at': null, 'kitchen_offer.taken_at': null },
+      { $set: { 'kitchen_offer.offered_at': now, 'kitchen_offer.until': new Date(now.getTime() + minutes * 60000) }, $push: { status_history: { status: order.status, at: now, note: `Offered to the kitchen's couriers for ${minutes} min` } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!opened) return;
+    const fee = order.delivery_fee_rwf ? ` Delivery fee RWF ${order.delivery_fee_rwf.toLocaleString('en-US')} stays with the kitchen.` : '';
+    await this.#tellCouriers(order, {
+      title: `New delivery: ${order.order_number}${ready ? ' (ready now)' : ''}`,
+      body: `To ${where(order)}. Take it within ${minutes} min, or it goes to KitchenLink delivery workers.${fee}`,
+      sms: `${vendor?.name || 'KitchenLink'}: new delivery ${order.order_number} to ${where(order)}. Open Deliveries to take it within ${minutes} min.`,
+    });
+  }
+
+  /**
+   * The kitchen (or the store) accepted the order: a delivery waiting for
+   * that now goes to the couriers. If the kitchen turned "our couriers first"
+   * off or has no courier any more, KitchenLink workers get it instead.
+   */
+  async onAccepted(order) {
+    if (!order) return;
+    if (order.fulfillment === 'vendor_delivery' && !order.kitchen_courier) {
+      await this.#tellCouriers(order, { title: `New delivery: ${order.order_number}`, body: `To ${where(order)}. Take it or assign a courier.` });
+      return;
+    }
+    const offer = order.kitchen_offer;
+    if (order.fulfillment !== 'delivery' || !offer?.held_at || offer.offered_at || offer.released_at || offer.taken_at) return;
+    const vendor = await Vendor.findById(order.vendor_id).select('operations.delivery').lean();
+    if (!vendor?.operations?.delivery?.own_couriers_first || !(await this.couriersOf(order.vendor_id)).length) {
+      await this.releaseToPlatform(order._id, { reason: 'The kitchen has no courier for it' });
+      return;
+    }
+    await this.#open(order);
   }
 
   /** The order the kitchen delivers is ready: its courier hears about it. */
@@ -139,7 +175,7 @@ class CourierOfferService {
         $set: {
           fulfillment: 'vendor_delivery',
           delivery_id: null,
-          kitchen_offer: { offered_at: offer.offered_at || now, until: offer.until || null, released_at: offer.released_at || null, taken_at: now },
+          kitchen_offer: { held_at: offer.held_at || null, offered_at: offer.offered_at || now, until: offer.until || null, released_at: offer.released_at || null, taken_at: now },
           kitchen_courier: courier,
           pickup_code: code,
           pickup_code_sent_at: now,
@@ -181,7 +217,7 @@ class CourierOfferService {
       ).lean();
     } else {
       order = await Order.findOneAndUpdate(
-        { _id: orderId, fulfillment: 'delivery', 'kitchen_offer.offered_at': { $ne: null }, 'kitchen_offer.released_at': null, 'kitchen_offer.taken_at': null, status: { $nin: FINISHED } },
+        { _id: orderId, fulfillment: 'delivery', kitchen_offer: { $ne: null }, 'kitchen_offer.released_at': null, 'kitchen_offer.taken_at': null, status: { $nin: FINISHED } },
         { $set: { 'kitchen_offer.released_at': now }, $push: { status_history: { status: 'placed', at: now, note: `Sent to KitchenLink delivery workers: ${reason}` } } },
         { returnDocument: 'after' }
       ).lean();

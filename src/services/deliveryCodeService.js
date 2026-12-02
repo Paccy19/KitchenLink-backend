@@ -97,17 +97,19 @@ class DeliveryCodeService {
   async #send({ channel, to }, delivery, code) {
     if (channel === 'none') return false;
     const ref = delivery.order_number ? `order ${delivery.order_number}` : 'your order';
+    // eslint-disable-next-line global-require
+    const { goods } = await require('../utils/orderContents').wordsForOrderId(delivery.order_id);
     const hours = validHours();
     if (channel === 'sms') {
-      const result = await sendSms(to, `KitchenLink delivery code for ${ref}: ${code}. Give it to the delivery worker only after you receive your food. Valid ${hours} h.`);
+      const result = await sendSms(to, `KitchenLink delivery code for ${ref}: ${code}. Give it to the delivery worker only after you receive ${goods}. Valid ${hours} h.`);
       return result.status === 'sent';
     }
     const result = await sendEmail({
       to,
       sensitive: true,
       subject: `Your KitchenLink delivery code for ${ref}`,
-      text: `Your delivery confirmation code for ${ref} is ${code}.\n\nGive it to the delivery worker only after you have received your food: it confirms the delivery. It works for ${hours} hours. KitchenLink staff will never ask for it.`,
-      html: `<p>Your delivery confirmation code for <strong>${escapeHtml(ref)}</strong> is</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">Give it to the delivery worker only after you have received your food: it confirms the delivery. It works for ${hours} hours. KitchenLink staff will never ask for it.</p>`,
+      text: `Your delivery confirmation code for ${ref} is ${code}.\n\nGive it to the delivery worker only after you have received ${goods}: it confirms the delivery. It works for ${hours} hours. KitchenLink staff will never ask for it.`,
+      html: `<p>Your delivery confirmation code for <strong>${escapeHtml(ref)}</strong> is</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">Give it to the delivery worker only after you have received ${escapeHtml(goods)}: it confirms the delivery. It works for ${hours} hours. KitchenLink staff will never ask for it.</p>`,
     });
     return result.status === 'sent';
   }

@@ -240,6 +240,8 @@ const orderSchema = new mongoose.Schema(
     kitchen_offer: {
       type: new mongoose.Schema(
         {
+          // Kept for the couriers while the kitchen hasn't accepted the order yet.
+          held_at: { type: Date, default: null },
           offered_at: { type: Date, default: null },
           until: { type: Date, default: null },
           released_at: { type: Date, default: null },

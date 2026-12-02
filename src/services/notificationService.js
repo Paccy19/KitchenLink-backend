@@ -1,6 +1,7 @@
 const ApiError = require('../utils/ApiError');
 const parsePagination = require('../utils/pagination');
 const { sendSms } = require('../utils/sms');
+const { wordsForOrderId } = require('../utils/orderContents');
 const { serializeNotification } = require('../utils/serializers');
 const { visibleNotificationTypes } = require('../config/adminAccess');
 const notificationRepository = require('../repositories/notificationRepository');
@@ -30,15 +31,16 @@ class NotificationService {
    */
   async notifyPickupCode(customerId, { orderNumber, code, orderId = null, vendorName = '', address = '', ready = true, kitchenBrings = false }) {
     if (!customerId || !code) return null;
+    const { goods } = await wordsForOrderId(orderId);
     const where = [vendorName, address].filter(Boolean).join(', ');
     const kitchen = vendorName || 'the kitchen';
     const body = kitchenBrings
       ? ready
-        ? `${kitchen} is on the way with ${orderNumber || 'your order'}. Give them this code when you receive the food: ${code}.`
-        : `${kitchen} will bring ${orderNumber || 'your order'} to you. Give them this code when you receive the food: ${code}. Never share it before.`
+        ? `${kitchen} is on the way with ${orderNumber || 'your order'}. Give them this code when you receive ${goods}: ${code}.`
+        : `${kitchen} will bring ${orderNumber || 'your order'} to you. Give them this code when you receive ${goods}: ${code}. Never share it before.`
       : ready
       ? `${orderNumber || 'Your order'} is ready to collect${where ? ` at ${where}` : ''}. Give the kitchen this pickup code: ${code}.`
-      : `Your pickup code for ${orderNumber || 'your order'} is ${code}. Give it to the kitchen${where ? ` (${where})` : ''} when you collect your food. We'll tell you when it's ready.`;
+      : `Your pickup code for ${orderNumber || 'your order'} is ${code}. Give it to the kitchen${where ? ` (${where})` : ''} when you collect ${goods}. We'll tell you when it's ready.`;
     const notification = await notificationRepository.create({
       customer_id: customerId,
       type: 'pickup_code',
@@ -73,6 +75,7 @@ class NotificationService {
   async notifyDeliveryCodeSent(customerId, { orderNumber, orderId = null, channel, sentTo = '', reminder = false }) {
     if (!customerId) return null;
     const ref = orderNumber ? `order ${orderNumber}` : 'your order';
+    const { goods } = await wordsForOrderId(orderId);
     const where = channel === 'email' ? `by email to ${sentTo}` : channel === 'sms' ? `by SMS to ${sentTo}` : '';
     let title;
     let body;
@@ -81,10 +84,10 @@ class NotificationService {
       body = `We couldn't send the delivery confirmation code for ${ref}: you have no verified email address. Add and verify your email in your profile, then open the order and tap "Send my delivery code".`;
     } else if (reminder) {
       title = 'Delivery worker is on the way';
-      body = `Your delivery worker is on the way with ${ref}. Have the confirmation code we sent ${where} ready, and give it to them only once you have your food.`;
+      body = `Your delivery worker is on the way with ${ref}. Have the confirmation code we sent ${where} ready, and give it to them only once you have ${goods}.`;
     } else {
       title = 'Delivery confirmation code sent';
-      body = `We sent the confirmation code for ${ref} ${where}. Give it to the delivery worker only after you receive your food.`;
+      body = `We sent the confirmation code for ${ref} ${where}. Give it to the delivery worker only after you receive ${goods}.`;
     }
     const notification = await notificationRepository.create({
       customer_id: customerId,

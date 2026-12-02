@@ -190,7 +190,7 @@ class OperationsService {
         ? Order.countDocuments({
             $or: [
               require('./courierOfferService').openOfferFilter(vendorId),
-              { vendor_id: oid, fulfillment: 'vendor_delivery', kitchen_courier: null, status: { $nin: ['delivered', 'cancelled'] }, payment_status: 'paid' },
+              { vendor_id: oid, fulfillment: 'vendor_delivery', kitchen_courier: null, status: { $nin: ['delivered', 'cancelled', 'placed'] }, payment_status: 'paid' },
             ],
           })
         : 0,

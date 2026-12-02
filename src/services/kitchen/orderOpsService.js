@@ -352,6 +352,10 @@ class OrderOpsService {
     if ((order.fulfillment || 'delivery') === 'delivery' && order.driver_id) {
       throw ApiError.conflict('A KitchenLink delivery worker already has this order.', 'DRIVER_ASSIGNED');
     }
+    // A courier takes a delivery only once the kitchen (or the store, for products) accepted the order.
+    if (order.status === 'placed') {
+      throw ApiError.conflict('Accept the order first: a courier can take it once the kitchen has accepted it.', 'ORDER_NOT_ACCEPTED');
+    }
   }
 
   async #giveTo(kitchen, order, staff) {

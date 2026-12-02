@@ -116,7 +116,9 @@ role "Delivery Driver (kitchen)"). `src/services/kitchen/courierOfferService.js`
 
 - **Our couriers first** (Operations settings → Who delivers your orders,
   `operations.delivery.own_couriers_first`, `courier_window_minutes`): a paid
-  nearby delivery order is not offered to KitchenLink workers at first. The
+  nearby delivery order is not offered to KitchenLink workers at first. It is
+  kept for the couriers until the kitchen (or the store, for products) accepts
+  it; then the window opens. The
   kitchen's couriers get an alert (`deliveries`) and an SMS, the dashboard rings
   (`counts.deliveries_to_take`), and the order shows on Deliveries with
   "I'll deliver it". After the window, the sweep (every 20 s) sends it to

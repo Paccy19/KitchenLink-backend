@@ -29,6 +29,9 @@ const round1 = (value) =>
   typeof value === 'number' ? Math.round(value * 10) / 10 : null;
 
 /** A vendor's pending request to change their type (null when none). */
+// What the customer sees while it is being prepared: their products are packed, not cooked.
+const PREPARING_LABEL = { products: 'Preparing your products', mixed: 'Preparing your order' };
+
 function serializeVendorTypeRequest(vendor) {
   const request = vendor.vendor_type_request;
   if (!request?.vendor_type) return null;
@@ -924,12 +927,14 @@ function serializeAdminOrder(order) {
     order_number: order.order_number,
     status: order.status,
     status_label:
+      (order.status === 'preparing' && PREPARING_LABEL[require('./orderContents').contentsOf(order)]) ||
       (order.fulfillment === 'pickup' && config.orders.pickupStatusLabels[order.status]) ||
       (isKitchenDelivered(order) && config.orders.vendorDeliveryStatusLabels[order.status]) ||
       config.orders.statusLabels[order.status] ||
       order.status,
     fulfillment: order.fulfillment || 'delivery',
     fulfillment_label: config.orders.fulfillmentLabels[order.fulfillment || 'delivery'],
+    contents: require('./orderContents').contentsOf(order),
     // Pickup and kitchen-delivered orders: where the handover stands (the code itself is never sent).
     pickup:
       usesHandoverCode(order)
@@ -1011,7 +1016,7 @@ function serializeAdminOrder(order) {
     estimated_delivery_at: order.estimated_delivery_at ?? null,
     status_history: (order.status_history || []).map((entry) => ({
       status: entry.status,
-      label: config.orders.statusLabels[entry.status] || entry.status,
+      label: (entry.status === 'preparing' && PREPARING_LABEL[require('./orderContents').contentsOf(order)]) || config.orders.statusLabels[entry.status] || entry.status,
       at: entry.at,
       note: entry.note || '',
     })),

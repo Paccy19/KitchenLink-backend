@@ -1,4 +1,5 @@
 const notificationService = require('./notificationService');
+const { wordsFor } = require('../utils/orderContents');
 const { isKitchenDelivered } = require('../utils/fulfillment');
 
 /**
@@ -65,7 +66,7 @@ module.exports = {
 
   /** Kitchen moves: the customer follows along. */
   kitchenAccepted(order) {
-    return toCustomer(order, 'Order accepted', `The kitchen accepted ${ref(order)} and will start preparing it.`);
+    return toCustomer(order, 'Order accepted', `The kitchen accepted ${ref(order)} and will start ${wordsFor(order).preparing} it.`);
   },
 
   kitchenCancelled(order, reason) {
@@ -127,12 +128,12 @@ module.exports = {
       toVendor(
         order,
         'Order completed',
-        `${ref(order)} was ${pickup ? 'collected by the customer' : 'delivered'}. ${money(order.vendor_payout_rwf)}${byKitchen ? ' (food and travel fee)' : ''} was added to your wallet.`
+        `${ref(order)} was ${pickup ? 'collected by the customer' : 'delivered'}. ${money(order.vendor_payout_rwf)}${byKitchen ? ' (order and delivery fee)' : ''} was added to your wallet.`
       ),
       toCustomer(
         order,
         pickup ? 'Order collected' : 'Order delivered',
-        `${ref(order)} was ${pickup ? 'collected' : 'delivered'}. Enjoy your meal!`
+        `${ref(order)} was ${pickup ? 'collected' : 'delivered'}. ${wordsFor(order).enjoy}`
       ),
     ]);
   },

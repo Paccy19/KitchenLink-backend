@@ -37,7 +37,7 @@ class DeliveryBoardService {
           $or: [
             { 'kitchen_courier.staff_id': me },
             { fulfillment: 'delivery', 'kitchen_offer.until': { $gt: now }, 'kitchen_offer.released_at': null, 'kitchen_offer.taken_at': null, status: { $nin: FINISHED } },
-            { fulfillment: 'vendor_delivery', kitchen_courier: null, status: { $nin: FINISHED } },
+            { fulfillment: 'vendor_delivery', kitchen_courier: null, status: { $nin: [...FINISHED, 'placed'] } },
           ],
         },
       ];
@@ -52,7 +52,9 @@ class DeliveryBoardService {
       const loc = o.delivery_location || {};
       const offer = o.kitchen_offer || null;
       const offerOpen = o.fulfillment === 'delivery' && Boolean(offer?.until) && offer.until > now && !offer.released_at && !offer.taken_at;
-      const free = !FINISHED.includes(o.status) && (offerOpen || (o.fulfillment === 'vendor_delivery' && !o.kitchen_courier));
+      const accepted = o.status !== 'placed';
+      const waitingAcceptance = o.fulfillment === 'delivery' && Boolean(offer?.held_at) && !offer.offered_at && !offer.released_at && !offer.taken_at;
+      const free = accepted && !FINISHED.includes(o.status) && (offerOpen || (o.fulfillment === 'vendor_delivery' && !o.kitchen_courier));
       const row = {
         id: String(o._id),
         order_number: o.order_number,
@@ -61,13 +63,13 @@ class DeliveryBoardService {
         fulfillment: o.fulfillment,
         by: o.fulfillment === 'vendor_delivery' ? 'kitchen' : 'kitchenlink',
         courier: o.kitchen_courier ? { staff_id: String(o.kitchen_courier.staff_id), name: o.kitchen_courier.name, status: courierStatus(o.kitchen_courier), attempts: (o.kitchen_courier.attempts || []).length } : null,
-        courier_status: o.fulfillment === 'vendor_delivery' ? courierStatus(o.kitchen_courier) : o.driver_id ? 'kitchenlink_worker' : offerOpen ? 'offered_to_couriers' : 'waiting_worker',
+        courier_status: o.fulfillment === 'vendor_delivery' ? courierStatus(o.kitchen_courier) : o.driver_id ? 'kitchenlink_worker' : offerOpen ? 'offered_to_couriers' : waitingAcceptance ? 'waiting_acceptance' : 'waiting_worker',
         // Waiting for one of the kitchen's couriers (until when, before KitchenLink workers get it).
         offer_until: offerOpen ? offer.until : null,
         can_take: canTake && free,
         // The kitchen may still take a nearby order no KitchenLink worker accepted, or send one back to them.
-        can_assign: coordinator && !FINISHED.includes(o.status) && (o.fulfillment === 'vendor_delivery' || !o.driver_id),
-        can_release: coordinator && !FINISHED.includes(o.status) && (offerOpen || (o.fulfillment === 'vendor_delivery' && Boolean(offer?.taken_at) && (!o.kitchen_courier || ['assigned', 'acknowledged', 'returned'].includes(courierStatus(o.kitchen_courier))))),
+        can_assign: coordinator && accepted && !FINISHED.includes(o.status) && (o.fulfillment === 'vendor_delivery' || !o.driver_id),
+        can_release: coordinator && !FINISHED.includes(o.status) && (offerOpen || waitingAcceptance || (o.fulfillment === 'vendor_delivery' && Boolean(offer?.taken_at) && (!o.kitchen_courier || ['assigned', 'acknowledged', 'returned'].includes(courierStatus(o.kitchen_courier))))),
         packing: packed.get(String(o._id)) || null,
         ready: ['ready', 'assigned', 'picked_up', 'on_the_way', 'delivered'].includes(o.status),
         items: (o.items || []).filter((i) => i.service_status !== 'cancelled').map((i) => ({ name: i.name, quantity: i.quantity })),

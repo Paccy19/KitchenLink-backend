@@ -291,6 +291,10 @@ class VendorOrderService {
       orderNotifications.kitchenCancelled(updated, typeof body?.note === 'string' ? body.note.trim() : '');
     }
     if (nextStatus === 'accepted') orderNotifications.kitchenAccepted(updated);
+    // Accepted (by the kitchen or the store): the kitchen's couriers may take the delivery now.
+    if (order.status === 'placed' && !['cancelled', 'ready'].includes(nextStatus)) {
+      await require('./kitchen/courierOfferService').onAccepted(updated).catch((error) => console.error('[couriers]', error.message));
+    }
 
     // When the kitchen signals the food is ready: a pickup customer gets their
     // code; otherwise the delivery worker (or nearby drivers) are told.
