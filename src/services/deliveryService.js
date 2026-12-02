@@ -26,7 +26,7 @@ const deliveryPricingService = require('./deliveryPricingService');
 const orderNotifications = require('./orderNotifications');
 const deliverySettingsService = require('./deliverySettingsService');
 const dispatchSettingsService = require('./dispatchSettingsService');
-const { usesHandoverCode } = require('../utils/fulfillment');
+const { usesHandoverCode, isKitchenDelivered } = require('../utils/fulfillment');
 const deliveryFeeSettingsService = require('./deliveryFeeSettingsService');
 
 // Route deviation monitoring (see #monitorRoutes): which deliveries are on
@@ -212,14 +212,20 @@ class DeliveryService {
   async handleOrderPlaced(order) {
     if (!order || usesHandoverCode(order)) return null; // collected, or the kitchen brings it
     if (order.order_type && order.order_type !== 'immediate') return null;
+    // The kitchen's own couriers get it first (when the kitchen chose so).
+    if (await require('./kitchen/courierOfferService').holdForKitchen(order, { ready: false })) return null;
     const delivery = await this.ensureDeliveryForOrder(order, { ready: false });
     return this.dispatch({ deliveryId: delivery._id });
   }
 
   /** Called by the vendor order flow when an order becomes "ready". */
   async handleOrderReady(order) {
-    // Pickup and kitchen-delivered orders never get a delivery worker.
-    if (usesHandoverCode(order)) return { delivery: null, notified: [] };
+    // Pickup and kitchen-delivered orders never get a delivery worker; the kitchen's courier is told it's ready.
+    if (usesHandoverCode(order)) {
+      if (isKitchenDelivered(order)) await require('./kitchen/courierOfferService').readyForCourier(order).catch(() => null);
+      return { delivery: null, notified: [] };
+    }
+    if (await require('./kitchen/courierOfferService').holdForKitchen(order, { ready: true })) return { delivery: null, notified: [] };
     let existing = await deliveryRepository.findByOrderId(order._id);
     if (!existing) {
       const delivery = await this.ensureDeliveryForOrder(order, { ready: true });

@@ -67,8 +67,27 @@ class RoleService {
     for (const department of departments) await departmentService.linkRoles(vendorId, department);
   }
 
+  /**
+   * A module's starting roles (Store Manager, Programmes Manager...), added
+   * once per kitchen while the module is on. A role the kitchen deleted
+   * doesn't come back (a flag per module).
+   */
+  async ensureModuleRoles(vendorId) {
+    const moduleService = require('./moduleService');
+    for (const [key, roles] of Object.entries(access.MODULE_ROLES)) {
+      if (!(await moduleService.isActive(vendorId, key))) continue;
+      const claimed = await Vendor.findOneAndUpdate(
+        { _id: vendorId, 'operations.module_roles_created': { $ne: key } },
+        { $addToSet: { 'operations.module_roles_created': key } }
+      );
+      if (!claimed) continue;
+      await KitchenRole.insertMany(roles.map((role) => ({ vendor_id: vendorId, name: role.name, description: role.description, permissions: role.permissions, template_key: role.key })));
+    }
+  }
+
   async list(kitchen) {
     await this.ensureDefaults(kitchen.vendorId);
+    await this.ensureModuleRoles(kitchen.vendorId);
     const roles = await KitchenRole.find({ vendor_id: kitchen.vendorId, deleted_at: null }).sort({ created_at: 1 }).lean();
     const counts = await KitchenStaff.aggregate([
       { $match: { vendor_id: ObjectId(kitchen.vendorId), deleted_at: null } },

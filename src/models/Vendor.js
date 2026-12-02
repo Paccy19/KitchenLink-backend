@@ -263,6 +263,15 @@ const vendorSchema = new mongoose.Schema(
       },
       // The starting roles were created (once).
       default_roles_created: { type: Boolean, default: false },
+      // Modules whose starting roles were created (once each).
+      module_roles_created: { type: [String], default: [] },
+      // Who brings nearby delivery orders: with own_couriers_first, the
+      // kitchen's couriers get the order first, and KitchenLink delivery
+      // workers only if none of them takes it within courier_window_minutes.
+      delivery: {
+        own_couriers_first: { type: Boolean, default: false },
+        courier_window_minutes: { type: Number, min: 1, max: 60, default: 5 },
+      },
       updated_at: { type: Date, default: null },
     },
     // Soft delete.

@@ -340,16 +340,35 @@ class OrderOpsService {
 
   // ------------------------------------------------- the kitchen's own couriers
 
+  /**
+   * A delivery order the kitchen's courier may bring: one the kitchen delivers
+   * already, or a nearby one no KitchenLink worker has accepted yet (the
+   * kitchen then takes it over, and keeps its delivery fee).
+   */
   #assertKitchenDelivers(order) {
     if (!['vendor_delivery', 'delivery'].includes(order.fulfillment || 'delivery')) {
       throw ApiError.conflict('Only delivery orders get a courier.', 'NOT_A_DELIVERY');
     }
-    if (order.fulfillment === 'delivery' && order.driver_id) {
+    if ((order.fulfillment || 'delivery') === 'delivery' && order.driver_id) {
       throw ApiError.conflict('A KitchenLink delivery worker already has this order.', 'DRIVER_ASSIGNED');
     }
-    if (order.fulfillment === 'delivery') {
-      throw ApiError.conflict('KitchenLink delivery workers take this order automatically. Your own couriers deliver the orders you bring yourself.', 'PLATFORM_DELIVERY');
+  }
+
+  async #giveTo(kitchen, order, staff) {
+    const courierOffers = require('./courierOfferService');
+    const now = new Date();
+    const courier = { staff_id: staff._id, name: staff.name, status: 'assigned', assigned_at: now, updated_at: now };
+    if ((order.fulfillment || 'delivery') === 'delivery') {
+      await courierOffers.convertToKitchen(order, courier);
+    } else {
+      const done = await Order.updateOne(
+        { _id: order._id, fulfillment: 'vendor_delivery', status: { $nin: CLOSED } },
+        { $set: { kitchen_courier: courier }, $push: { status_history: { status: order.status, at: now, note: `${staff.name} will deliver it` } } }
+      );
+      if (!done.modifiedCount) throw ApiError.conflict('This order changed. Refresh and try again.', 'ORDER_CHANGED');
     }
+    activity.record(kitchen, { action: 'delivery.assigned', target_type: 'order', target_id: order._id, summary: `${staff.name} delivers ${order.order_number}` });
+    await courierOffers.tellAssigned(order, staff);
   }
 
   async setCourier(kitchen, orderId, body = {}) {
@@ -358,10 +377,45 @@ class OrderOpsService {
     this.#assertKitchenDelivers(order);
     anyOf(kitchen, order.kitchen_courier ? ['delivery.change_assignments', 'delivery.assign_workers'] : ['delivery.create_assignments', 'delivery.assign_workers']);
     const staff = await this.#staff(kitchen, body.staff_id);
-    const courier = { staff_id: staff._id, name: staff.name, status: 'assigned', assigned_at: new Date(), updated_at: new Date() };
-    await Order.updateOne({ _id: order._id }, { $set: { kitchen_courier: courier }, $push: { status_history: { status: order.status, at: new Date(), note: `${staff.name} will deliver it` } } });
-    activity.record(kitchen, { action: 'delivery.assigned', target_type: 'order', target_id: order._id, summary: `${staff.name} delivers ${order.order_number}` });
-    alerts.toStaff(kitchen.vendorId, String(staff._id), { title: `Deliver ${order.order_number}`, body: order.delivery_location?.address || '', link: '/vendor-dashboard/service' });
+    await this.#giveTo(kitchen, order, staff);
+    return this.view(kitchen, order._id);
+  }
+
+  /** A courier takes a delivery offered to the kitchen's couriers (first come, first served). */
+  async takeDelivery(kitchen, orderId) {
+    kitchen.assert('delivery.drive');
+    if (kitchen.actor.type !== 'staff') throw ApiError.forbidden('Assign a courier instead.', 'NOT_A_COURIER');
+    const order = await this.#load(kitchen, orderId);
+    this.#assertOpen(order);
+    if (order.kitchen_courier && !['returned', 'cancelled'].includes(order.kitchen_courier.status)) {
+      throw ApiError.conflict(String(order.kitchen_courier.staff_id) === kitchen.actor.id ? 'This delivery is already yours.' : `${order.kitchen_courier.name} already took this delivery.`, 'ALREADY_TAKEN');
+    }
+    this.#assertKitchenDelivers(order);
+    if (order.fulfillment === 'delivery' && order.kitchen_offer?.released_at) {
+      throw ApiError.conflict('This delivery went to KitchenLink delivery workers. Ask a coordinator if you should still take it.', 'OFFER_CLOSED');
+    }
+    const staff = await this.#staff(kitchen, kitchen.actor.id);
+    await this.#giveTo(kitchen, order, staff);
+    return this.view(kitchen, order._id);
+  }
+
+  /** A nearby delivery goes to KitchenLink workers now (instead of the kitchen's couriers). */
+  async releaseDelivery(kitchen, orderId, body = {}) {
+    anyOf(kitchen, ['delivery.assign_workers', 'delivery.change_assignments', 'delivery.cancel_assignments']);
+    const order = await this.#load(kitchen, orderId);
+    this.#assertOpen(order);
+    const reason = parseOptionalText(body.reason, { field: 'reason', max: 200 }) || 'The kitchen sent it to KitchenLink delivery workers';
+    const courierOffers = require('./courierOfferService');
+    let done = null;
+    if (order.fulfillment === 'vendor_delivery') {
+      if (!order.kitchen_offer?.taken_at) throw ApiError.conflict('This address is too far for KitchenLink delivery workers: your kitchen delivers it.', 'TOO_FAR_FOR_PLATFORM');
+      done = await courierOffers.releaseToPlatform(order._id, { reason, fromKitchen: true });
+      if (!done) throw ApiError.conflict('The courier already has the food. They finish it, or mark it returned first.', 'COURIER_ON_THE_WAY');
+    } else {
+      done = await courierOffers.releaseToPlatform(order._id, { reason });
+      if (!done) throw ApiError.conflict('KitchenLink delivery workers already have this order.', 'ALREADY_RELEASED');
+    }
+    activity.record(kitchen, { action: 'delivery.released', target_type: 'order', target_id: order._id, summary: `${order.order_number} sent to KitchenLink delivery workers` });
     return this.view(kitchen, order._id);
   }
 

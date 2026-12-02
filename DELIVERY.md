@@ -109,6 +109,31 @@ Triggered automatically when a vendor marks an order **Ready**. Algorithm in
 5. First driver to `accept` atomically locks the delivery (`findOneAndUpdate`
    with `driver_id: null` guards the race).
 
+## The kitchen's own couriers
+
+A kitchen's couriers are staff whose role has `delivery.drive` (the starting
+role "Delivery Driver (kitchen)"). `src/services/kitchen/courierOfferService.js`.
+
+- **Our couriers first** (Operations settings → Who delivers your orders,
+  `operations.delivery.own_couriers_first`, `courier_window_minutes`): a paid
+  nearby delivery order is not offered to KitchenLink workers at first. The
+  kitchen's couriers get an alert (`deliveries`) and an SMS, the dashboard rings
+  (`counts.deliveries_to_take`), and the order shows on Deliveries with
+  "I'll deliver it". After the window, the sweep (every 20 s) sends it to
+  KitchenLink workers as usual and the kitchen is told.
+- **Taking an order** (a courier taking it, or a coordinator assigning one,
+  while no KitchenLink worker has accepted it): any open KitchenLink offer is
+  withdrawn, the order becomes `vendor_delivery`, the customer gets a handover
+  code for the courier, and the held delivery fee moves to the kitchen
+  (`settlementService.moveDeliveryFee`). The courier then works it like a far
+  order: accept → collected → on the way → the customer's code completes it.
+  The courier is alerted (and texted) when assigned and when it is ready.
+- **Sending it back**: a coordinator can send a waiting order, or one the
+  kitchen took whose courier hasn't collected the food, to KitchenLink workers
+  (`POST /vendor/orders/:id/courier/release`); the fee goes back to the worker.
+- Far orders (beyond the platform range, nationwide kitchens) are always the
+  kitchen's and can't be sent to KitchenLink workers.
+
 ## Edge cases handled
 
 - **Rejection / timeout** → driver added to `rejected_by` (never re-offered);

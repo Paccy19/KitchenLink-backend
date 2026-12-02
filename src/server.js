@@ -175,6 +175,8 @@ const start = async () => {
     platformSweepService.start();
     // Orders nobody has accepted: an urgent alert (and an SMS) after a few minutes.
     require('./services/kitchen/newOrderWatchService').start();
+    // Nearby deliveries the kitchen's couriers didn't take in time go to KitchenLink workers.
+    require('./services/kitchen/courierOfferService').start();
     vendorOfferService.start();
     // Big events: reminders to pay the balance (due a day before the event).
     eventBalanceService.start();

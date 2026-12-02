@@ -50,7 +50,7 @@ const act = [requireVendorAuth, requireApprovedVendor];
 router.get('/workspace', ...auth, json((req) => operationsService.workspace(k(req))));
 router.get('/permissions', ...auth, (req, res) => res.json({ ...access.catalogue(), routes: require('../config/routeAccess').all() }));
 router.get('/operations', ...auth, json((req) => operationsService.get(k(req))));
-router.put('/operations', ...act, can('settings.operational_rules', 'finance.settings', 'settings.payment_preferences', 'settings.notifications', 'notifications.order_alerts', 'notifications.employee_alerts', 'customers.loyalty', 'reservations.edit', 'reservations.deposits'), json((req) => operationsService.update(k(req), req.body)));
+router.put('/operations', ...act, can('settings.operational_rules', 'delivery.settings', 'finance.settings', 'settings.payment_preferences', 'settings.notifications', 'notifications.order_alerts', 'notifications.employee_alerts', 'customers.loyalty', 'reservations.edit', 'reservations.deposits'), json((req) => operationsService.update(k(req), req.body)));
 router.get('/activity', ...auth, can('audit.kitchen_logs', 'audit.employee_logs', 'audit.financial_logs', 'audit.permission_changes', 'audit.login_history', 'audit.security_events', 'overview.activity_logs', 'staff.view_activity', 'roles.history'), json((req) => activityService.list(k(req), req.query)));
 
 // Services & departments
@@ -197,6 +197,8 @@ router.put('/orders/:order_id/table', ...act, can('tables.assign_orders', 'table
 router.post('/orders/:order_id/claim', ...act, can('service.accept_collection'), json((req) => orderOps.claim(k(req), req.params.order_id)));
 router.put('/orders/:order_id/courier', ...act, can('delivery.create_assignments', 'delivery.assign_workers', 'delivery.change_assignments'), json((req) => orderOps.setCourier(k(req), req.params.order_id, req.body)));
 router.delete('/orders/:order_id/courier', ...act, can('delivery.cancel_assignments'), json((req) => orderOps.cancelCourier(k(req), req.params.order_id)));
+router.post('/orders/:order_id/courier/take', ...act, can('delivery.drive'), json((req) => orderOps.takeDelivery(k(req), req.params.order_id)));
+router.post('/orders/:order_id/courier/release', ...act, can('delivery.assign_workers', 'delivery.change_assignments', 'delivery.cancel_assignments'), json((req) => orderOps.releaseDelivery(k(req), req.params.order_id, req.body)));
 router.patch('/orders/:order_id/courier/status', ...act, can('delivery.drive', 'service.view_assigned', 'delivery.change_assignments', 'delivery.track'), json((req) => orderOps.courierStatus(k(req), req.params.order_id, req.body)));
 
 // Preparation tickets: pause, cancel, assign.

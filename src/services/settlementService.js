@@ -90,6 +90,22 @@ class SettlementService {
   }
 
   /**
+   * Who brings a nearby order changed after payment (the kitchen's courier
+   * took it, or the kitchen gave it back to KitchenLink workers): the held
+   * delivery fee follows it, to the kitchen or to the delivery worker.
+   */
+  async moveDeliveryFee(orderId) {
+    const order = await orderRepository.findById(orderId);
+    if (!order || order.settlement_status !== 'held') return order;
+    const split = this.splitForPercent(order, order.commission_percent || 0);
+    return orderRepository.update(order._id, {
+      commission_rwf: split.commissionRwf,
+      vendor_payout_rwf: split.vendorPayout,
+      rider_payout_rwf: isKitchenDelivered(order) ? 0 : roundRwf(order.delivery_fee_rwf),
+    });
+  }
+
+  /**
    * Customer payment succeeded: snapshot the split and hold the amount paid
    * (`amountRwf`: the deposit of a two-part order; the full total otherwise).
    * If the order was already completed while unpaid, settle it right away.

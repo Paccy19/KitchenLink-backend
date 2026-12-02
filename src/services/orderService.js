@@ -734,6 +734,16 @@ class OrderService {
       console.error(`[invoice] could not create the invoice of ${order?.order_number}:`, error.message)
     );
     this.#offerToDrivers(order);
+    // Store products in it: whoever handles store orders hears about it (alert + the dashboard's ring).
+    const storeLines = (order.items || []).filter((i) => i.item_type === 'product');
+    if (storeLines.length) {
+      require('./kitchen/alertService').emit(order.vendor_id, 'store', {
+        title: `New store order: ${order.order_number}`,
+        body: storeLines.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
+        link: '/vendor-dashboard/store?tab=orders',
+        permission: 'store.orders',
+      });
+    }
     if (!order.pickup_code) return;
     notificationService
       .notifyPickupCode(order.customer_id, {

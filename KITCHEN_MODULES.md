@@ -127,6 +127,21 @@ Models: `Programme`, `Cohort`, `ProgrammeApplication`, `Participant` (one per en
 
 **Money.** Products are paid with the order and appear on its invoice. Commission and settlement work as for any order. A product that was ever ordered is archived, never deleted.
 
+## 6. Who runs a module: roles and alerts
+
+- **Starting roles.** Turning a module on adds its roles to the kitchen's
+  roles once (`kitchenAccess.MODULE_ROLES`, `roleService.ensureModuleRoles`;
+  the kitchen edits or deletes them like any role): **Store Manager**
+  (products, categories, stock, store orders, handover) and **Store Staff**
+  (confirm, pack and hand over store orders); **Programmes Manager**
+  (programmes, cohorts, applications, participants, attendance, fee bills at
+  the till) and **Instructor / Trainer** (participants and attendance).
+- **Alerts, like orders.** A paid order with products alerts whoever holds
+  `store.orders` (alert type `store`); a new application alerts
+  `programmes.applications` (`programme_applications`). `/vendor/workspace`
+  counts `new_store_orders` (the dashboard rings for them, like new orders),
+  `store_to_pack` (Store badge) and `applications_to_review` (Programmes badge).
+
 ## Endpoints added
 
 The kitchen endpoints below are under `/vendor` and need a kitchen session. `API_CONTRACT.md` ("Optional kitchen modules") lists every endpoint with its body.

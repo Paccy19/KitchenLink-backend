@@ -306,6 +306,11 @@ class VendorOrderService {
           kitchenBrings,
         })
         .catch((error) => console.error('[pickup] could not send pickup code:', error.message));
+      // The kitchen's courier (or every courier, while nobody has it) hears it is ready to collect.
+      if (kitchenBrings) {
+        const fresh = await Order.findById(order._id).lean();
+        await require('./kitchen/courierOfferService').readyForCourier(fresh || order).catch(() => null);
+      }
     } else if (nextStatus === 'ready' && dineIn) {
       // Servers see it on their board; nothing is dispatched.
     } else if (nextStatus === 'ready') {

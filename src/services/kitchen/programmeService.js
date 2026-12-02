@@ -822,7 +822,9 @@ class ProgrammeService {
       programmes: programmes.map((p) => {
         const mine = cohorts.filter((c) => String(c.programme_id) === String(p._id) && c.status !== 'completed');
         const { questions, ...rest } = serializeProgramme(p, { cohorts: mine });
-        return { ...rest, questions, cohorts: mine.map((c) => serializeCohort(c, { programme: p })) };
+        // No dates yet: people still apply, to the programme's next intake.
+        const openIntake = !mine.some((c) => !['cancelled', 'completed'].includes(c.status));
+        return { ...rest, questions, open_intake: openIntake, cohorts: mine.map((c) => serializeCohort(c, { programme: p })) };
       }),
     };
   }
@@ -837,7 +839,7 @@ class ProgrammeService {
   /** A visitor or customer applies to a cohort. A full cohort puts them on the waiting list. */
   async apply(vendorId, body = {}, customer = null) {
     await moduleService.assertActive(vendorId, 'programmes', { audience: 'public' });
-    const cohort = await Cohort.findOne({ _id: oid(body.cohort_id, 'cohort_id'), vendor_id: vendorId, deleted_at: null }).lean();
+    const cohort = body.cohort_id ? await Cohort.findOne({ _id: oid(body.cohort_id, 'cohort_id'), vendor_id: vendorId, deleted_at: null }).lean() : await this.#nextIntake(vendorId, body.programme_id);
     const programme = cohort ? await Programme.findOne({ _id: cohort.programme_id, status: 'published', deleted_at: null }).lean() : null;
     if (!cohort || !programme) throw ApiError.notFound('Cohort not found.', 'COHORT_NOT_FOUND');
     if (!acceptingApplications(cohort)) throw ApiError.conflict('This cohort is not taking applications right now.', 'APPLICATIONS_CLOSED');
@@ -894,6 +896,27 @@ class ProgrammeService {
       body: `${await vendorName(vendorId)} received your application to "${programme.title} – ${cohort.title}" (reference ${application.reference}).${full ? ' The cohort is full, so you are on the waiting list.' : ' You will hear once it is reviewed.'}`,
     });
     return serializeApplication(application.toObject(), { cohort, programme });
+  }
+
+  /**
+   * Applying to a programme without picking a cohort: the one taking
+   * applications, or (when the programme has no cohort yet) its "Next intake",
+   * opened once with no limit; the kitchen sets its dates later.
+   */
+  async #nextIntake(vendorId, programmeId) {
+    const programme = await Programme.findOne({ _id: oid(programmeId, 'programme_id'), vendor_id: vendorId, status: 'published', deleted_at: null }).lean();
+    if (!programme) throw ApiError.notFound('Programme not found.', 'PROGRAMME_NOT_FOUND');
+    const cohorts = await Cohort.find({ programme_id: programme._id, deleted_at: null }).sort({ start_date: 1, created_at: 1 }).lean();
+    const open = cohorts.find((c) => acceptingApplications(c));
+    if (open) return open;
+    if (cohorts.some((c) => !['cancelled', 'completed'].includes(c.status))) {
+      throw ApiError.conflict('This programme is not taking applications right now.', 'APPLICATIONS_CLOSED');
+    }
+    return Cohort.findOneAndUpdate(
+      { programme_id: programme._id, vendor_id: vendorId, auto_intake: true, deleted_at: null, status: 'applications_open' },
+      { $setOnInsert: { title: 'Next intake', capacity: null, status: 'applications_open' } },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    ).lean();
   }
 
   async myApplications(customer) {

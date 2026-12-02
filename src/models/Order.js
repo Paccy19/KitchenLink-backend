@@ -233,6 +233,22 @@ const orderSchema = new mongoose.Schema(
       ),
       default: null,
     },
+    // A nearby delivery offered to the kitchen's own couriers before
+    // KitchenLink workers (Vendor.operations.delivery.own_couriers_first):
+    // until when they have it, when it went to KitchenLink workers instead,
+    // and when the kitchen took it (it then becomes 'vendor_delivery').
+    kitchen_offer: {
+      type: new mongoose.Schema(
+        {
+          offered_at: { type: Date, default: null },
+          until: { type: Date, default: null },
+          released_at: { type: Date, default: null },
+          taken_at: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     // A kitchen customer record (loyalty, notes) the bill was linked to.
     kitchen_customer_id: { type: ObjectId, ref: 'KitchenCustomer', default: null },
     reopened_at: { type: Date, default: null },

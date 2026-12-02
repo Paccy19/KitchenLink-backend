@@ -189,6 +189,8 @@ class ModuleService {
         summary: action ? `Turned ${label} ${action}` : `Changed ${label} settings`,
         details: { key, ...(update.$set ? { settings: body.settings } : {}) },
       });
+      // Turning a module on gives the kitchen its starting roles (Store Manager, Programmes Manager...).
+      if (action === 'on') await require('./staffService').roleService.ensureModuleRoles(kitchen.vendorId).catch((error) => console.error('[modules] roles:', error.message));
     }
     return this.listForKitchen(kitchen);
   }

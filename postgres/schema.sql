@@ -339,6 +339,7 @@ CREATE TABLE orders (
   assigned_staff            JSONB,
   collector                 JSONB,
   kitchen_courier           JSONB,
+  kitchen_offer             JSONB,
   kitchen_customer_id       CHAR(24),
   reopened_at               TIMESTAMPTZ,
   -- Table visit (TableSession) and booking (Reservation) the order belongs to.

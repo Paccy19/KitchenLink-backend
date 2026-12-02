@@ -27,6 +27,10 @@ const serializeSettings = (vendor) => {
     },
     require_packing: Boolean(ops.require_packing),
     escalate_after_minutes: ops.escalate_after_minutes ?? 5,
+    delivery: {
+      own_couriers_first: Boolean(ops.delivery?.own_couriers_first),
+      courier_window_minutes: ops.delivery?.courier_window_minutes || 5,
+    },
     session_close: {
       orders_complete: ops.session_close?.orders_complete !== false,
       paid: ops.session_close?.paid !== false,
@@ -84,6 +88,15 @@ class OperationsService {
       const n = Number(body.escalate_after_minutes);
       if (!Number.isInteger(n) || n < 0 || n > 60) throw ApiError.badRequest('Minutes are 0 (off) to 60.', { escalate_after_minutes: 'expected 0-60' });
       set['operations.escalate_after_minutes'] = n;
+    }
+    if (body.delivery && typeof body.delivery === 'object') {
+      anyOf(['delivery.settings', 'settings.operational_rules']);
+      if (body.delivery.own_couriers_first !== undefined) set['operations.delivery.own_couriers_first'] = parseBooleanValue(body.delivery.own_couriers_first, { field: 'delivery.own_couriers_first' });
+      if (body.delivery.courier_window_minutes !== undefined) {
+        const n = Number(body.delivery.courier_window_minutes);
+        if (!Number.isInteger(n) || n < 1 || n > 60) throw ApiError.badRequest('Give your couriers 1 to 60 minutes.', { 'delivery.courier_window_minutes': 'expected 1-60' });
+        set['operations.delivery.courier_window_minutes'] = n;
+      }
     }
     for (const field of ['table_ordering_enabled', 'allow_partial_service', 'inventory_auto_deduct', 'require_packing']) {
       if (body[field] !== undefined) {
@@ -165,11 +178,32 @@ class OperationsService {
       kitchen.actor.type === 'staff' && kitchen.can('service.view_assigned') ? TableSession.countDocuments({ vendor_id: vendorId, status: 'active', server_id: kitchen.actor.id }) : 0,
       kitchen.actor.type === 'staff' && kitchen.can('delivery.drive') ? Order.countDocuments({ vendor_id: vendorId, 'kitchen_courier.staff_id': kitchen.actor.id, status: { $nin: ['delivered', 'cancelled'] } }) : 0,
     ]);
+    // Deliveries waiting for one of the kitchen's couriers, the store's new
+    // orders and new programme applications: they ring and badge like new orders.
+    const { ProgrammeApplication } = require('../../models');
+    const oid = new mongoose.Types.ObjectId(vendorId);
+    const courierSide = kitchen.can('delivery.drive') || ['delivery.assign_workers', 'delivery.create_assignments', 'delivery.view_orders'].some((p) => kitchen.can(p));
+    const storeSide = kitchen.can('store.orders');
+    const paidOrders = { vendor_id: oid, status: { $nin: ['delivered', 'cancelled'] }, $or: [{ payment_method: 'in_person' }, { payment_status: 'paid' }] };
+    const [deliveriesToTake, storeNew, storeOpen, applicationsNew] = await Promise.all([
+      courierSide
+        ? Order.countDocuments({
+            $or: [
+              require('./courierOfferService').openOfferFilter(vendorId),
+              { vendor_id: oid, fulfillment: 'vendor_delivery', kitchen_courier: null, status: { $nin: ['delivered', 'cancelled'] }, payment_status: 'paid' },
+            ],
+          })
+        : 0,
+      storeSide ? Order.countDocuments({ ...paidOrders, tickets: { $elemMatch: { kind: 'store', status: 'pending' } } }) : 0,
+      storeSide ? Order.countDocuments({ ...paidOrders, tickets: { $elemMatch: { kind: 'store', status: { $in: OPEN_TICKET } } } }) : 0,
+      kitchen.can('programmes.applications') ? ProgrammeApplication.countDocuments({ vendor_id: oid, status: 'pending' }) : 0,
+    ]);
     return {
       ...kitchen.serialize(),
       clock,
       departments: departments.map((d) => ({ id: String(d._id), name: d.name, is_active: d.is_active !== false, category: d.category, code_prefix: d.code_prefix })),
-      counts: { new_work: newWork, queue: queueCount, ready_orders: waitingCount, open_invoices: openBills, tables, staff: staffCount, requests, inbox: inboxUnread, live_tables: liveTables, to_pack: toPack, bookings_to_confirm: toConfirm, waiting_list: waiting, my_tables: myTables, my_deliveries: myDeliveries },
+      counts: { new_work: newWork, queue: queueCount, ready_orders: waitingCount, open_invoices: openBills, tables, staff: staffCount, requests, inbox: inboxUnread, live_tables: liveTables, to_pack: toPack, bookings_to_confirm: toConfirm, waiting_list: waiting, my_tables: myTables, my_deliveries: myDeliveries,
+        deliveries_to_take: deliveriesToTake, new_store_orders: storeNew, store_to_pack: storeOpen, applications_to_review: applicationsNew },
       settings: serializeSettings((await Vendor.findById(vendorId).select('operations').lean()) || {}),
     };
   }

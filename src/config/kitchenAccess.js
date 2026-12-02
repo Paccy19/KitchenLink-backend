@@ -511,6 +511,44 @@ const DEFAULT_ROLES = [
   },
 ];
 
+/**
+ * Starting roles of an optional module, added to the kitchen's roles the
+ * first time the module is on (and then edited or deleted like any role).
+ */
+const MODULE_ROLES = {
+  store: [
+    {
+      key: 'store_manager',
+      name: 'Store Manager',
+      description: 'Runs the product store: products, categories, prices and stock, and store orders from new to ready and handed over.',
+      permissions: ['store.view', 'store.products', 'store.orders', 'orders.view', 'orders.details', 'orders.handover', 'reports.products'],
+    },
+    {
+      key: 'store_staff',
+      name: 'Store Staff',
+      description: 'Confirms and packs the store part of orders and hands them over.',
+      permissions: ['store.view', 'store.orders', 'orders.view', 'orders.details', 'orders.handover'],
+    },
+  ],
+  programmes: [
+    {
+      key: 'programmes_manager',
+      name: 'Programmes Manager',
+      description: 'Runs programmes: programmes and cohorts, applications, participants, attendance, and the fee bills at the till.',
+      permissions: [
+        'programmes.view', 'programmes.manage', 'programmes.cohorts', 'programmes.applications', 'programmes.participants', 'programmes.attendance',
+        'invoices.view', 'invoices.process_payment', 'invoices.receipts',
+      ],
+    },
+    {
+      key: 'instructor',
+      name: 'Instructor / Trainer',
+      description: 'Teaches a cohort: sees its participants, records attendance and progress.',
+      permissions: ['programmes.view', 'programmes.participants', 'programmes.attendance'],
+    },
+  ],
+};
+
 /** Suggested service categories; a kitchen may type its own instead. */
 /**
  * Which kind of department each preparing role works in. When a kitchen
@@ -584,7 +622,9 @@ const ALERT_TYPES = [
   { id: 'reservations', label: 'New and changed reservations, arrivals and deposits', setting: 'settings.notifications' },
   { id: 'floor', label: 'Floor: guests seated, servers assigned, bills paid, tables ready to close', setting: 'settings.notifications' },
   { id: 'packing', label: 'Packing: leftovers and takeaway to pack, orders packed', setting: 'settings.notifications' },
-  { id: 'deliveries', label: 'Kitchen deliveries: assigned, collected, delivered or failed', setting: 'settings.notifications' },
+  { id: 'deliveries', label: 'Kitchen deliveries: new deliveries for your couriers, assigned, ready to collect, delivered or failed', setting: 'settings.notifications' },
+  { id: 'store', label: 'Store: new orders with products to confirm and pack', setting: 'settings.notifications' },
+  { id: 'programme_applications', label: 'Programmes: new applications', setting: 'settings.notifications' },
 ];
 
 /** Ways a cashier records an in-person payment. */
@@ -618,6 +658,7 @@ const catalogue = () => ({
   in_person_payment_methods: IN_PERSON_METHODS,
   alert_types: ALERT_TYPES,
   default_roles: DEFAULT_ROLES.map(({ key, name, description }) => ({ key, name, description })),
+  module_roles: Object.fromEntries(Object.entries(MODULE_ROLES).map(([module, roles]) => [module, roles.map(({ key, name, description }) => ({ key, name, description }))])),
 });
 
 module.exports = {
@@ -629,6 +670,7 @@ module.exports = {
   ROLE_ASSIGNABLE,
   DEPARTMENT_MANAGER_PERMISSIONS,
   DEFAULT_ROLES,
+  MODULE_ROLES,
   DEPARTMENT_CATEGORIES,
   ROLE_DEPARTMENT_CATEGORIES,
   PREP_STAGES,

@@ -29,6 +29,8 @@ const cohortSchema = new mongoose.Schema(
       enum: ['draft', 'published', 'applications_open', 'applications_closed', 'in_progress', 'completed', 'cancelled'],
       default: 'draft',
     },
+    // Opened by itself when someone applied to a programme that had no cohort yet.
+    auto_intake: { type: Boolean, default: false },
     // Reminder before the start already sent (never twice).
     start_reminder_sent_at: { type: Date, default: null },
     deleted_at: { type: Date, default: null },

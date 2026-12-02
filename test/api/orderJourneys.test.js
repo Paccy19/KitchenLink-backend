@@ -281,6 +281,20 @@ test('only the name is required: blank question and option rows are ignored, a c
   ok(await h.api('DELETE', `/vendor/store/products/${draft.id}`, { token: owner }));
 });
 
+test('a published programme with no cohort yet: people apply, to a "Next intake" the kitchen dates later', async () => {
+  const p = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Cold brew workshop', status: 'published' } }), 201);
+  const listed = ok(await h.api('GET', `/vendors/${K.vendor._id}/programmes`)).programmes.find((x) => x.id === p.id);
+  assert.equal(listed.open_intake, true, 'the public page offers Apply');
+  const a1 = ok(await h.api('POST', `/vendors/${K.vendor._id}/programme-applications`, { body: { programme_id: p.id, full_name: 'Walk-in one', phone: '0788222001' } }), 201);
+  const a2 = ok(await h.api('POST', `/vendors/${K.vendor._id}/programme-applications`, { body: { programme_id: p.id, full_name: 'Walk-in two', phone: '0788222002' } }), 201);
+  assert.equal(a1.cohort_id, a2.cohort_id, 'one intake, opened once');
+  assert.equal(a1.cohort_title, 'Next intake');
+  assert.equal(a1.status, 'pending');
+  const hidden = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Secret draft' } }), 201);
+  const refused = await h.api('POST', `/vendors/${K.vendor._id}/programme-applications`, { body: { programme_id: hidden.id, full_name: 'X', phone: '0788222003' } });
+  assert.equal(refused.status, 404, 'a draft takes no applications');
+});
+
 test('6. programme: apply with a fee, pay it at the till, get approved, pay the programme fee', async () => {
   const programme = ok(await h.api('POST', '/vendor/programmes', { token: owner, body: { title: 'Barista basics', type: 'Course', status: 'published', price_rwf: 120000, application_fee_rwf: 5000 } }), 201);
   const start = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
