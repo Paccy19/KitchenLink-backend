@@ -310,3 +310,23 @@ async function tablePaymentServiceDuplicateCallback(reference) {
   const invoice = await Invoice.findOne({ 'payments.payment_id': payment._id }).lean();
   assert.equal(invoice.payments.filter((entry) => String(entry.payment_id) === String(payment._id)).length, 1);
 }
+
+test('test mode (simulated payments): a guest paying from the table is paid at once, without a provider', async () => {
+  const { seats } = await createTable('Simulated payer', [150]);
+  const [payer] = seats;
+  const visible = ok(await getPaymentSeats(payer));
+  const original = { simulated: config.payments.simulated, cashin: paypackService.cashin };
+  config.payments.simulated = true;
+  paypackService.cashin = async () => { throw new Error('the provider must not be called in test mode'); };
+  try {
+    const payment = ok(await api('POST', `/tables/${payer.token}/payments`, {
+      headers: sessionHeaders(payer),
+      body: { idempotency_key: 'simulated-table-payment-01', payment_details: { phone: '+250781234567' }, seats: [selectSeat(payer, 150, visible.seats[0].balance_version)] },
+    }), 201);
+    assert.equal(payment.status, 'successful');
+    assert.equal((await Order.findById(payer.order.id).lean()).payment_status, 'paid');
+  } finally {
+    config.payments.simulated = original.simulated;
+    paypackService.cashin = original.cashin;
+  }
+});

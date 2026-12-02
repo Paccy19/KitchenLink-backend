@@ -516,7 +516,10 @@ class TablePaymentService {
 
     const total = planned.reduce((sum, entry) => sum + entry.amount_rwf, 0);
     if (!Number.isSafeInteger(total) || total <= 0) throw ApiError.badRequest('The combined payment amount is invalid.');
-    if (config.payments.simulated || !config.payments.enabledMethods.includes('mobile_money')) {
+    // Simulated payments (development, or a live trial with PAYMENTS_SIMULATED=true)
+    // succeed at once, like an app checkout; otherwise Paypack must be configured.
+    const simulate = config.payments.simulated && (config.explicitDev || config.payments.forcedSimulation);
+    if ((config.payments.simulated && !simulate) || !config.payments.enabledMethods.includes('mobile_money')) {
       throw new ApiError(503, 'PAYMENTS_NOT_CONFIGURED', "Dine-in mobile-money payments aren't available until Paypack is configured.");
     }
     const reference = `SEAT-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
@@ -536,7 +539,7 @@ class TablePaymentService {
         allocation_status: 'pending',
         amount_rwf: total,
         method: 'mobile_money',
-        provider: 'paypack',
+        provider: simulate ? 'simulated' : 'paypack',
         status: 'processing',
         reference,
       });
@@ -616,7 +619,9 @@ class TablePaymentService {
 
     let sent;
     try {
-      sent = await paypackService.cashin({ amountRwf: total, phone: details.phone });
+      sent = simulate
+        ? { reference: `SIM-${reference}`, status: 'successful' } // no money collected
+        : await paypackService.cashin({ amountRwf: total, phone: details.phone });
     } catch (error) {
       // The provider may have accepted a prompt before a network failure. Keep
       // the attempt and seat locks so a retry cannot create a duplicate charge.
