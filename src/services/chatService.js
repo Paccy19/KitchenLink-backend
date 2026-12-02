@@ -270,7 +270,7 @@ class ChatService {
           type: 'chat_message',
           title: `New message from ${account.name || 'the kitchen'}`,
           body: preview,
-          link: `/messages?chat=${conversation._id}`,
+          link: `/support?tab=kitchens&chat=${conversation._id}`,
           data: { conversation_id: String(conversation._id) },
         })
         .catch(() => null);
