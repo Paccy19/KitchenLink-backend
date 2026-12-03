@@ -309,7 +309,7 @@ const config = {
     pickupCodeMaxAttempts: 5,
     orderTypes: ['immediate', 'scheduled', 'preorder'],
     orderTypeLabels: {
-      immediate: 'Immediate Order',
+      immediate: 'Order now',
       scheduled: 'Scheduled Order',
       preorder: 'Pre-order',
     },

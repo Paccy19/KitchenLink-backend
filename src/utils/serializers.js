@@ -480,7 +480,7 @@ function serializeVendorOrder(order, { customer } = {}) {
     payment_status: order.payment_status,
     order_type: order.order_type || 'immediate',
     order_type_label:
-      config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Immediate Order',
+      config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
     scheduled_for: order.scheduled_for ?? null,
     special_text: order.special_text || '',
     delivery_location: { ...order.delivery_location },
@@ -1007,7 +1007,7 @@ function serializeAdminOrder(order) {
     payment_status: order.payment_status,
     order_type: order.order_type || 'immediate',
     order_type_label:
-      config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Immediate Order',
+      config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
     scheduled_for: order.scheduled_for ?? null,
     special_text: order.special_text || '',
     delivery_location: { ...order.delivery_location },

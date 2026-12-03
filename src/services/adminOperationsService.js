@@ -516,7 +516,7 @@ class AdminOperationsService {
       // Set by admins in Settings → Delivery & pickup rules (see dispatchSettingsService).
       dispatch: {
         radius_km: dispatch.radius_km,
-        offered_when: 'Immediate orders: the moment they are paid. Scheduled orders and pre-orders: when the kitchen marks them ready.',
+        offered_when: 'Orders for now: as soon as they are paid. Later orders: when the kitchen marks them ready.',
         max_drivers_per_broadcast: dispatch.max_offer_recipients,
         driver_location_max_age_minutes: dispatch.location_max_age_minutes,
         rebroadcast_every_seconds: dispatch.rebroadcast_every_seconds,

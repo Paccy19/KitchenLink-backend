@@ -224,7 +224,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   ...fulfillmentFields(order, vendor),
   order_type: order.order_type || 'immediate',
   order_type_label:
-    orders.orderTypeLabels[order.order_type || 'immediate'] || 'Immediate Order',
+    orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
   scheduled_for: order.scheduled_for ?? null,
   special_text: order.special_text || '',
   event: serializeOrderEvent(order),
@@ -344,7 +344,7 @@ const serializeTracking = (order, vendor, payment, delivery) => {
     ...fulfillmentFields(order, vendor),
     order_type: order.order_type || 'immediate',
     order_type_label:
-      orders.orderTypeLabels[order.order_type || 'immediate'] || 'Immediate Order',
+      orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
     scheduled_for: order.scheduled_for ?? null,
     special_text: order.special_text || '',
     status: order.status,
@@ -699,7 +699,7 @@ class OrderService {
         {
           status: 'placed',
           at: now,
-          note: `Order placed (${orders.orderTypeLabels[orderType] || 'Immediate Order'}${isPickup ? ', customer pickup' : kitchenBrings ? ', delivered by the kitchen' : ''})`,
+          note: `Order placed (${orders.orderTypeLabels[orderType] || 'Order now'}${isPickup ? ', customer pickup' : kitchenBrings ? ', delivered by the kitchen' : ''})`,
         },
       ],
       eta_minutes: orderType === 'immediate' ? etaMinutes : null,
