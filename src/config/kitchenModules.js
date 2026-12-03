@@ -17,7 +17,7 @@ const MODULES = [
   {
     key: 'store',
     label: 'Product store',
-    description: 'Sell physical products (coffee machines, beans, cakes, sauces, merchandise) next to the menu, with categories, variants, stock, a storefront and store orders.',
+    description: 'Sell things next to your food (coffee machines, beans, cakes…), with stock and a shop page.',
     requires: [],
     default_on: false,
     areas: ['Products & categories', 'Variants & stock', 'Storefront & cart', 'Store orders & fulfilment'],
@@ -25,7 +25,7 @@ const MODULES = [
   {
     key: 'programmes',
     label: 'Programmes & cohorts',
-    description: 'Run training programmes, classes, internships or workshops: cohorts with dates and capacity, online applications, participants, attendance and completion.',
+    description: 'Run training, classes or workshops: dates, places, applications and attendance.',
     requires: [],
     default_on: false,
     areas: ['Programmes', 'Cohorts', 'Applications', 'Participants & attendance'],
@@ -33,7 +33,7 @@ const MODULES = [
   {
     key: 'advanced_reports',
     label: 'Advanced reports',
-    description: 'Report previews for every area, Excel export and saved report snapshots. The everyday Reports page works without it.',
+    description: 'Make detailed reports, download them as PDF or Excel, and keep copies.',
     requires: [],
     default_on: true,
     areas: ['Report preview by category', 'Excel export', 'Saved reports'],

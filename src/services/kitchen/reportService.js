@@ -455,7 +455,7 @@ async function build(vendorId, period, { scope = null, financial = true, withCom
     inventory: inventoryReport,
     activity_entries: activityCount,
     definitions: {
-      sales: 'Orders placed in this period that were not cancelled: app orders once paid, dine-in orders once placed. Includes delivery fees for the whole kitchen.',
+      sales: 'All orders of this period that were not cancelled, with delivery fees.',
       kitchen_earnings_online: 'What KitchenLink pays you for app orders: the food minus commission.',
       prep_minutes: 'From the order being placed to the department marking it ready.',
     },
