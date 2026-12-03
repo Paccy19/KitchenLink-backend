@@ -53,9 +53,10 @@ const kigaliTime = (date) =>
  */
 const timingText = () => {
   const rules = deliverySettingsService.current();
-  return `Collect it within ${rules.charge_after_minutes} minutes of the food being ready${
-    rules.reassign_after_minutes ? `; after ${rules.reassign_after_minutes} minutes it goes to another delivery worker` : ''
-  }.`;
+  // Plain words: delivery workers read this on the road (and in Kinyarwanda on the website).
+  return `When the food is ready, collect it within ${rules.charge_after_minutes} minutes.${
+    rules.reassign_after_minutes ? ` After ${rules.reassign_after_minutes} minutes it goes to someone else.` : ''
+  }`;
 };
 
 // Late pickups are recorded for support but never charged.
@@ -806,10 +807,10 @@ class DeliveryService {
       driver: serializeDriverAccount(fresh || driver),
       distance_to_pickup_km: distanceKm,
       message: ready
-        ? `The food is ready. Collect it by ${kigaliTime(clock.pickup_due_at)}${
-            clock.pickup_reassign_at ? `; at ${kigaliTime(clock.pickup_reassign_at)} it goes to another delivery worker` : ''
-          }.`
-        : `Head to the kitchen${distanceKm != null ? ` (${distanceKm} km away)` : ''} and wait nearby. Once the food is ready: ${timingText()}`,
+        ? `The food is ready. Collect it by ${kigaliTime(clock.pickup_due_at)}.${
+            clock.pickup_reassign_at ? ` At ${kigaliTime(clock.pickup_reassign_at)} it goes to someone else.` : ''
+          }`
+        : `Go to the kitchen${distanceKm != null ? ` (${distanceKm} km away)` : ''} and wait nearby. ${timingText()}`,
     };
   }
 

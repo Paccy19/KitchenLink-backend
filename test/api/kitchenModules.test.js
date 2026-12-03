@@ -186,8 +186,12 @@ test('one cart, one checkout: dishes and products in one order, one payment and 
   assert.equal((await models.Product.findById(machine.id).lean()).variants.find((v) => v.name === 'Silver').stock, 1);
   assert.equal((await models.Product.findById(beans.id).lean()).stock, 1);
   // One bill with every line.
-  await new Promise((r) => setTimeout(r, 150));
-  const bills = await models.Invoice.find({ order_ids: order._id }).lean();
+  // The bill is made in the background after payment: wait for it (up to 3 s) rather than a fixed pause.
+  let bills = [];
+  for (let i = 0; i < 30 && !bills.length; i += 1) {
+    await new Promise((r) => setTimeout(r, 100));
+    bills = await models.Invoice.find({ order_ids: order._id }).lean();
+  }
   assert.equal(bills.length, 1);
   assert.equal(bills[0].lines.length, 3);
   assert.equal((await api('GET', '/cart', { token: customer.token })).body.items.length, 0, 'the cart is empty after checkout');
