@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const config = require('../config');
 const ApiError = require('./ApiError');
+const { toNumber } = require('./validators');
 
 // name@domain.tld — letters/digits/._%+- before the @, a real domain with a 2+ letter ending after it.
 const EMAIL_REGEX =
@@ -52,6 +53,10 @@ function parseObjectId(raw, field) {
 
 function parseOptionalText(raw, { field, max = 500 } = {}) {
   if (raw === undefined || raw === null) return undefined;
+  // A list or an object is never text (it would be saved as "[object Object]").
+  if (typeof raw === 'object') {
+    throw badRequest(`${field} must be text.`, { [field]: 'expected text' });
+  }
   const text = String(raw).trim();
   if (text.length > max) {
     throw badRequest(`${field} must be at most ${max} characters.`, {
@@ -78,7 +83,7 @@ function parsePriceRwf(raw, { field = 'price_rwf', required = true } = {}) {
       [field]: 'expected an integer number of Rwandan francs (>= 0)',
     });
   }
-  const price = Number(raw);
+  const price = toNumber(raw);
   if (!Number.isInteger(price) || price < 0) {
     throw badRequest(`${field} must be a whole number of Rwandan francs.`, {
       [field]: 'expected an integer >= 0',
@@ -99,7 +104,7 @@ function parsePrepTime(raw, { required = false } = {}) {
       preparation_time_minutes: 'expected an integer between 0 and 600',
     });
   }
-  const minutes = Number(raw);
+  const minutes = toNumber(raw);
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) {
     throw badRequest(
       'preparation_time_minutes must be an integer between 0 and 600.',

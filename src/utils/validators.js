@@ -2,6 +2,12 @@ const ApiError = require('./ApiError');
 const config = require('../config');
 const { assertInRwanda } = require('./geo');
 
+/**
+ * A number from a request: only a number or a number string counts.
+ * Number(true) is 1 and Number([7]) is 7, so those are NaN here.
+ */
+const toNumber = (raw) => (typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN);
+
 // Rwandan mobile numbers only: MTN 078/079, Airtel 072/073, stored as +2507XXXXXXXX.
 const PHONE_REGEX = /^\+2507[2389]\d{7}$/;
 
@@ -62,7 +68,7 @@ function parseQuantity(raw, { required = false } = {}) {
       quantity: 'expected an integer between 1 and 99',
     });
   }
-  const quantity = Number(raw);
+  const quantity = toNumber(raw);
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw ApiError.badRequest('quantity must be a positive integer.', {
       quantity: 'expected an integer between 1 and 99',
@@ -266,4 +272,5 @@ module.exports = {
   parseOrderType,
   parseFulfillment,
   parseScheduledFor,
+  toNumber,
 };

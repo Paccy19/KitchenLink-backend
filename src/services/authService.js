@@ -3,6 +3,7 @@ const ApiError = require('../utils/ApiError');
 const { signToken } = require('../utils/jwt');
 const { normalizePhone, parseName } = require('../utils/validators');
 const { parseEmail } = require('../utils/vendorValidators');
+const { parseCoords } = require('../utils/deliveryValidators');
 const { identifierFrom, nameKey, sameName, maskEmail } = require('../utils/identifier');
 const { resolveImageUrl } = require('../utils/uploads');
 const { Customer } = require('../models');
@@ -413,19 +414,13 @@ class AuthService {
 
   /** Records the customer's current GPS position (sent while location tracking is on). */
   async updateLocation(customer, body = {}) {
-    const latitude = Number(body.latitude);
-    const longitude = Number(body.longitude);
-    if (
-      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
-      !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-    ) {
-      throw ApiError.badRequest('latitude and longitude must be valid coordinates.', {
-        latitude: 'expected a number between -90 and 90',
-        longitude: 'expected a number between -180 and 180',
-      });
-    }
-    const accuracy = Number(body.accuracy_m);
-    const accuracyM = Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : null;
+    // Blank, true/false or a list is missing, not 0 or 1 (a point in the ocean).
+    const { lat: latitude, lng: longitude } = parseCoords(
+      { latitude: body.latitude, longitude: body.longitude },
+      { field: 'location', required: true }
+    );
+    const accuracy = typeof body.accuracy_m === 'number' || typeof body.accuracy_m === 'string' ? Number(body.accuracy_m) : NaN;
+    const accuracyM = String(body.accuracy_m ?? '').trim() !== '' && Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : null;
 
     const updated = await customerRepository.updateLocation(customer._id, {
       latitude,

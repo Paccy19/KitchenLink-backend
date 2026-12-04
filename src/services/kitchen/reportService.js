@@ -70,9 +70,9 @@ function parsePeriod(query = {}) {
     const end = new Date(to);
     return { type: 'custom', start, end, label: periodLabel('custom', start, end) };
   }
-  if (query.date && Number.isNaN(Date.parse(query.date))) throw ApiError.badRequest('date is not a valid date.', { date: 'expected YYYY-MM-DD' });
   // A date picks the day/week/month/year it falls in (read as Rwanda midnight).
   const at = query.date ? new Date(Date.parse(`${String(query.date).slice(0, 10)}T12:00:00Z`)) : new Date();
+  if (Number.isNaN(at.getTime())) throw ApiError.badRequest('date is not a valid date.', { date: 'expected YYYY-MM-DD' });
   return periodContaining(type, at);
 }
 

@@ -53,3 +53,32 @@ test('a delivery address needs real coordinates', () => {
     assert.throws(() => parseDeliveryLocation(bad), undefined, JSON.stringify(bad));
   }
 });
+
+test('true, false, lists and objects are never numbers (Number(true) is 1)', () => {
+  const { toNumber } = require('../../src/utils/validators');
+  const { parsePriceRwf } = require('../../src/utils/vendorValidators');
+  const { parseCoords } = require('../../src/utils/deliveryValidators');
+  assert.equal(toNumber('25'), 25);
+  assert.equal(toNumber(25), 25);
+  for (const raw of [true, false, [7], { a: 1 }]) {
+    assert.ok(Number.isNaN(toNumber(raw)), String(raw));
+    assert.throws(() => parseQuantity(raw), undefined, String(raw));
+    assert.throws(() => parsePriceRwf(raw), undefined, String(raw));
+    assert.throws(() => parseCoords({ latitude: raw, longitude: 30.06 }), undefined, String(raw));
+  }
+  assert.deepEqual(parseCoords({ latitude: '-1.95', longitude: 30.06 }), { lat: -1.95, lng: 30.06 });
+});
+
+test('a list or an object is never saved as text', () => {
+  const { parseOptionalText } = require('../../src/utils/vendorValidators');
+  assert.equal(parseOptionalText(' Table 4 ', { field: 'label' }), 'Table 4');
+  assert.equal(parseOptionalText(12, { field: 'label' }), '12');
+  for (const raw of [[{}], { a: 1 }]) assert.throws(() => parseOptionalText(raw, { field: 'guest_name' }), /must be text/);
+});
+
+test('a report date given twice is refused, not a server error', () => {
+  const { parsePeriod } = require('../../src/services/kitchen/reportService');
+  assert.throws(() => parsePeriod({ period: 'daily', date: ['1', '2'] }), /not a valid date/);
+  assert.throws(() => parsePeriod({ period: 'daily', date: '2026-13-45' }), /not a valid date/);
+  assert.equal(parsePeriod({ period: 'monthly', date: '2026-12-04' }).label, 'December 2026');
+});

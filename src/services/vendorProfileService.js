@@ -1,6 +1,6 @@
 const ApiError = require('../utils/ApiError');
 const { assertInRwanda } = require('../utils/geo');
-const { NAME_MAX_LENGTH, capitalizeName, normalizePhone } = require('../utils/validators');
+const { NAME_MAX_LENGTH, capitalizeName, normalizePhone, toNumber } = require('../utils/validators');
 const {
   parseRequiredText,
   parseOptionalText,
@@ -144,7 +144,7 @@ class VendorProfileService {
   async updateNationwide(vendor, body = {}) {
     const parse = (raw, field, [min, max]) => {
       if (raw === null || raw === '') return null;
-      const value = Number(raw);
+      const value = toNumber(raw);
       if (!Number.isInteger(value) || value < min || value > max) {
         throw ApiError.badRequest(`${field} must be a whole number of RWF between ${min} and ${max}.`, {
           [field]: `expected ${min}–${max}`,

@@ -1,4 +1,5 @@
 const ApiError = require('./ApiError');
+const { toNumber } = require('./validators');
 const bankSettingsService = require('../services/bankSettingsService');
 
 /** Shared request parsing for vendor and driver withdrawals. */
@@ -19,7 +20,7 @@ function normalizeMethod(raw) {
 }
 
 function parseAmount(raw) {
-  const amount = Number(raw);
+  const amount = toNumber(raw);
   if (!Number.isInteger(amount) || amount <= 0) {
     throw ApiError.badRequest('amount_rwf must be a positive whole number.', {
       amount_rwf: 'expected an integer greater than 0',

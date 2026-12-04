@@ -1,4 +1,5 @@
 const ApiError = require('./ApiError');
+const { toNumber } = require('./validators');
 const {
   parseObjectId,
   parseOptionalText,
@@ -75,7 +76,7 @@ const parsePercentage = (raw, field, { required = false } = {}) => {
       [field]: 'expected a number between 0 and 100',
     });
   }
-  const value = Number(raw);
+  const value = toNumber(raw);
   if (!Number.isFinite(value) || value < 0 || value > 100) {
     throw badRequest(`${field} must be between 0 and 100.`, {
       [field]: 'expected a number between 0 and 100',
@@ -91,7 +92,7 @@ const parseNonNegativeInt = (raw, field, { required = false, max } = {}) => {
       [field]: 'expected a non-negative integer',
     });
   }
-  const value = Number(raw);
+  const value = toNumber(raw);
   if (!Number.isInteger(value) || value < 0) {
     throw badRequest(`${field} must be a non-negative integer.`, {
       [field]: 'expected an integer >= 0',

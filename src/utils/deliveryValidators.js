@@ -18,7 +18,9 @@ function parseVehicleType(raw) {
 
 function parseCoords(body = {}, { field = 'location', required = true, inRwanda = false } = {}) {
   // Blank values are missing, not 0 (Number('') is 0: a point in the ocean).
-  const pick = (value) => (value === undefined || value === null || String(value).trim() === '' ? NaN : Number(value));
+  // Only numbers and number strings: Number(true) is 1 and Number([5]) is 5.
+  const pick = (value) =>
+    (typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '' ? NaN : Number(value);
   const lat = pick(body.latitude ?? body.lat);
   const lng = pick(body.longitude ?? body.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
