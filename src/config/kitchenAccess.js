@@ -40,6 +40,7 @@ const GROUPS = [
   // Optional modules (config/kitchenModules.js): the permissions only work while the module is on.
   { id: 'store', label: 'Product Store (module)' },
   { id: 'programmes', label: 'Programmes & Cohorts (module)' },
+  { id: 'events', label: 'Big Events (module)' },
 ];
 
 /*
@@ -366,6 +367,11 @@ const LIST = {
     ['programmes.participants', 'Manage participants (progress, completion, certificates, payments)'],
     ['programmes.attendance', 'Record participant attendance'],
   ],
+  events: [
+    ['events.view', 'See booked events and their dates'],
+    ['events.orders', 'Handle big-event orders: new bookings, balances and the day of the event'],
+    ['events.packages', 'Edit event packages, where events are delivered and special delivery requests'],
+  ],
 };
 
 // key -> { group, label, scoped?, owner? (administrators only), planned? }
@@ -530,6 +536,17 @@ const MODULE_ROLES = {
       permissions: ['store.view', 'store.orders', 'orders.view', 'orders.details', 'orders.handover'],
     },
   ],
+  big_events: [
+    {
+      key: 'events_manager',
+      name: 'Events Manager',
+      description: 'Runs big events: new event bookings and their dates, balances, packages, where events are delivered and special delivery requests.',
+      permissions: [
+        'events.view', 'events.orders', 'events.packages', 'orders.view', 'orders.details', 'orders.receive', 'orders.accept', 'orders.history',
+        'reservations.view', 'delivery.fees', 'delivery.settings',
+      ],
+    },
+  ],
   programmes: [
     {
       key: 'programmes_manager',
@@ -625,6 +642,7 @@ const ALERT_TYPES = [
   { id: 'deliveries', label: 'Kitchen deliveries: new deliveries for your couriers, assigned, ready to collect, delivered or failed', setting: 'settings.notifications' },
   { id: 'store', label: 'Store: new orders with products to confirm and pack', setting: 'settings.notifications' },
   { id: 'programme_applications', label: 'Programmes: new applications', setting: 'settings.notifications' },
+  { id: 'events', label: 'Big events: new event bookings, and a reminder a day before each event', setting: 'settings.notifications' },
 ];
 
 /** Ways a cashier records an in-person payment. */

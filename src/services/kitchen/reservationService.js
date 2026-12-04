@@ -18,7 +18,7 @@ const activity = require('./activityService');
 const HOLDS_TABLE = ['pending', 'confirmed', 'booked', 'arrived', 'seated'];
 const UPCOMING = ['pending', 'confirmed', 'booked', 'arrived'];
 const STATUSES = ['pending', 'confirmed', 'arrived', 'seated', 'completed', 'cancelled', 'rejected', 'no_show'];
-const DEFAULTS = { enabled_online: true, duration_minutes: 90, buffer_minutes: 15, max_party: 12, require_confirmation: true, deposit_per_guest_rwf: 0, refund_deposit_hours: 24, keep_deposit_on_no_show: true, preorders: true, preorder_lead_minutes: 0, reminder_minutes: 120 };
+const DEFAULTS = { enabled_online: true, duration_minutes: 90, buffer_minutes: 15, max_party: 12, require_confirmation: true, deposit_per_guest_rwf: 0, refund_deposit_hours: 24, keep_deposit_on_no_show: true, preorders: true, preorder_lead_minutes: 0, reminder_minutes: 60 };
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const KIGALI_OFFSET = 2 * 3600000;
 

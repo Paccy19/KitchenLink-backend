@@ -386,6 +386,10 @@ const serializeTracking = (order, vendor, payment, delivery) => {
   };
 };
 
+/** "Sat 12 Dec, 14:00" in Kigali time. */
+const kigaliDateTime = (date) =>
+  date ? new Date(date).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }) : 'date to confirm';
+
 class OrderService {
   paymentMethods() {
     const methods = orders.paymentMethods.filter((m) => config.payments.enabledMethods.includes(m.code));
@@ -747,6 +751,15 @@ class OrderService {
         body: storeLines.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
         link: '/vendor-dashboard/store?tab=orders',
         permission: 'store.orders',
+      });
+    }
+    // A big event: whoever handles event orders hears about it (the admins always do).
+    if (order.event?.guests) {
+      require('./kitchen/alertService').emit(order.vendor_id, 'events', {
+        title: `New big event: ${order.event.guests} guests`,
+        body: `${order.event.package_name || 'Event'} · ${kigaliDateTime(order.scheduled_for)} · ${order.order_number}`,
+        link: '/vendor-dashboard/bookings',
+        permission: 'events.orders',
       });
     }
     if (!order.pickup_code) return;

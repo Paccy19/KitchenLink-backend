@@ -223,6 +223,8 @@ const start = async () => {
     // Daily, weekly, monthly and yearly kitchen reports, saved when each period ends.
     require('./services/kitchen/reportService').start();
     require('./services/kitchen/reservationService').start();
+    // Big events a day away: the kitchen is reminded.
+    require('./services/kitchen/bookingService').start();
     // Programmes module: reminds participants before their cohort starts.
     require('./services/kitchen/programmeService').startReminders();
 

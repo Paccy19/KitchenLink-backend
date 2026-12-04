@@ -289,6 +289,8 @@ router.get('/feedback', ...auth, can('customers.feedback', 'customers.reviews'),
 router.post('/feedback/:feedback_id/reply', ...act, can('customers.complaints'), json((req) => customerService.reply(k(req), req.params.feedback_id, req.body)));
 
 // Reservations and dining sessions.
+// Bookings: table bookings, tables in use and big events, with their exact times (each part for whoever may see it).
+router.get('/bookings', ...auth, can('reservations.view', 'tables.sessions_view', 'reservations.active_sessions', 'tables.seat', 'events.view', 'events.orders'), json((req) => require('../services/kitchen/bookingService').board(k(req), req.query)));
 router.get('/reservations', ...auth, can(...access.inGroup('reservations')), json((req) => reservationService.list(k(req), req.query)));
 router.post('/reservations', ...act, can('reservations.create'), json((req) => reservationService.create(k(req), req.body), 201));
 router.get('/reservations/availability', ...auth, can('reservations.table_availability', 'reservations.assign_tables', 'reservations.view'), json((req) => reservationService.availability(k(req), req.query)));

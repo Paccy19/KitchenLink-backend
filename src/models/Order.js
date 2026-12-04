@@ -269,6 +269,8 @@ const orderSchema = new mongoose.Schema(
       service_style_label: { type: String, default: '' },
       service_details: { type: String, default: '' },
       delivery_details: { type: String, default: '' },
+      // When the kitchen was reminded, a day before the event (once).
+      kitchen_reminded_at: { type: Date, default: null },
     },
     // Paid in two parts (big events): the deposit when ordering, the balance
     // by balance_due_at (a day before the event). payment_status is 'paid'

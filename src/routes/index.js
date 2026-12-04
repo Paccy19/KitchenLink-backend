@@ -68,8 +68,8 @@ router.use('/vendor/notifications', requireVendorAuth, can('notifications.view',
 // Help & Support: the kitchen's own conversations with the KitchenLink team.
 router.use('/vendor/support', requireVendorAuth, can('settings.kitchen_settings'), vendorSupportRoutes);
 router.use('/vendor/chats', requireVendorAuth, can('customers.complaints'), vendorChatRoutes);
-router.use('/vendor/special-deliveries', requireVendorAuth, can('delivery.fees'), vendorSpecialDeliveryRoutes);
-router.use('/vendor/delivery-coverage', requireVendorAuth, can('delivery.settings'), vendorCoverageRoutes);
+router.use('/vendor/special-deliveries', requireVendorAuth, can('delivery.fees', 'events.packages'), vendorSpecialDeliveryRoutes);
+router.use('/vendor/delivery-coverage', requireVendorAuth, can('delivery.settings', 'events.packages'), vendorCoverageRoutes);
 // Departments, staff, roles, tables, preparation, service, invoices, stock, reports.
 router.use('/vendor', kitchenRoutes);
 router.use('/vendor', vendorDashboardRoutes);

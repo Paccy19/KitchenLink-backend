@@ -42,7 +42,7 @@ const serializeSettings = (vendor) => {
   };
 };
 
-const RESERVATION_DEFAULTS = { enabled_online: true, duration_minutes: 90, buffer_minutes: 15, max_party: 12, require_confirmation: true, deposit_per_guest_rwf: 0, refund_deposit_hours: 24, keep_deposit_on_no_show: true, preorders: true, reminder_minutes: 120 };
+const RESERVATION_DEFAULTS = { enabled_online: true, duration_minutes: 90, buffer_minutes: 15, max_party: 12, require_confirmation: true, deposit_per_guest_rwf: 0, refund_deposit_hours: 24, keep_deposit_on_no_show: true, preorders: true, reminder_minutes: 60 };
 // Whole-number reservation settings and their ranges.
 const RESERVATION_NUMBERS = { duration_minutes: [15, 720], buffer_minutes: [0, 240], max_party: [1, 200], deposit_per_guest_rwf: [0, 1000000], refund_deposit_hours: [0, 720], reminder_minutes: [0, 1440] };
 

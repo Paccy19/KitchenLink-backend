@@ -271,6 +271,16 @@ from the status it was read in, and each booking says what can come next
   dish that went off the menu is reported to the server instead.
 - **Reminders**: a scheduler (`reservationService.start`, every 5 minutes)
   tells the floor who is arriving soon and reminds signed-in guests, once.
+  "Soon" is the kitchen's `reminder_minutes` (60 by default), sent to whoever
+  holds `tables.seat`.
+- **Bookings** (`GET /vendor/bookings`, `bookingService`): one page for what
+  is booked and when: table bookings, tables in use now and big events with
+  their exact date, each part only for people allowed to see it. Big events
+  go to whoever holds `events.orders` (the Events Manager role, a starting
+  role of the Big events module) and the administrators: an alert when one
+  is booked and paid (`#announcePaid`), and a reminder a day before
+  (`bookingService.start`, every 10 minutes, once per event:
+  `event.kitchen_reminded_at`).
 
 ## Invoices and payments
 

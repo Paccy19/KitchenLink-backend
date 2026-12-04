@@ -259,7 +259,7 @@ const vendorSchema = new mongoose.Schema(
         preorders: { type: Boolean, default: true },
         // Pre-orders start this many minutes before the booking (0 = when the guests arrive).
         preorder_lead_minutes: { type: Number, min: 0, max: 240, default: 0 },
-        reminder_minutes: { type: Number, min: 0, max: 1440, default: 120 },
+        reminder_minutes: { type: Number, min: 0, max: 1440, default: 60 },
       },
       // The starting roles were created (once).
       default_roles_created: { type: Boolean, default: false },

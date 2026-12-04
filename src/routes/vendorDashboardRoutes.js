@@ -49,8 +49,8 @@ router.get('/documents/:index', requireVendorAuth, can.admin, (req, res, next) =
 router.get('/nationwide', requireVendorAuth, can('delivery.fees', 'delivery.settings'), vendorProfileController.getNationwide);
 router.put('/nationwide', requireVendorAuth, can('delivery.fees'), requireApprovedVendor, vendorProfileController.updateNationwide);
 // Big events: guest ranges with a plate price, the plate, service and delivery.
-router.get('/event-package', requireVendorAuth, can('settings.kitchen_settings', 'settings.view_profile'), vendorProfileController.getEventPackage);
-router.put('/event-package', requireVendorAuth, can('settings.kitchen_settings'), requireApprovedVendor, requireKitchenModule('big_events'), vendorProfileController.updateEventPackage);
+router.get('/event-package', requireVendorAuth, can('settings.kitchen_settings', 'settings.view_profile', 'events.packages', 'events.view'), vendorProfileController.getEventPackage);
+router.put('/event-package', requireVendorAuth, can('settings.kitchen_settings', 'events.packages'), requireApprovedVendor, requireKitchenModule('big_events'), vendorProfileController.updateEventPackage);
 router.post('/profile/type-request', requireVendorAuth, can('settings.kitchen_settings'), vendorProfileController.requestTypeChange);
 router.delete('/profile/type-request', requireVendorAuth, can('settings.kitchen_settings'), vendorProfileController.cancelTypeChange);
 
