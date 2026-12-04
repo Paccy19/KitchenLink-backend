@@ -38,6 +38,7 @@ The catalogue is `src/config/kitchenModules.js`.
 | --- | --- | --- |
 | `store` | Product store | off |
 | `programmes` | Programmes & cohorts | off |
+| `big_events` | Big events (event packages, deposit and balance orders, event delivery and special deliveries) | on |
 | `advanced_reports` | Advanced reports (every report category, Excel, saved reports) | on |
 
 - **Who controls what.** The platform turns a module off everywhere (`PlatformModuleSettings.unavailable`) or restricts it for one kitchen (`KitchenModuleState.restricted`). The kitchen administrator turns available modules on or off, and sets the one option there is (`programmes.one_active_cohort`).
@@ -46,6 +47,7 @@ The catalogue is `src/config/kitchenModules.js`.
   - Kitchen routes: `requireKitchenModule(key)` returns `403 MODULE_DISABLED`.
   - Public and customer endpoints, adding a product to the cart, and checking out with products: `404 MODULE_DISABLED`.
 - **Turning a module off deletes nothing.** Turning it on grants no permission.
+- **Big events** existed before modules, so it is on for every kitchen unless the kitchen, or the platform, turns it off. Off: the kitchen leaves the Big Event lists (`/home/vendors?events=1` and the map, filtered in the query through `moduleService.vendorIdFilter`, so paging stays right), and new event quotes, event checkouts and special-delivery requests answer `404 MODULE_DISABLED`; saving event packages answers `403`. Events already booked carry on: paying the balance, delivery, handover codes and open special-delivery negotiations. Tests: `test/api/bigEventsModule.test.js`.
 
 ## 3. Reports: preview first
 

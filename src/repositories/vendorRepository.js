@@ -78,11 +78,18 @@ class VendorRepository {
    * coordinates each one gets distance_km and they come nearest first;
    * otherwise best rated first. `limit` is a safety cap, not a page size.
    */
-  async findOpenForMap({ coords, categoryVendorIds = null, vendorTypes = null, eventsOnly = false, guests = null, limit }) {
+  async findOpenForMap({ coords, categoryVendorIds = null, vendorTypes = null, eventsOnly = false, guests = null, eventVendorIds = null, limit }) {
     const baseQuery = withVendorTypes({ is_active: true, deleted_at: null, ...liveVendorFilter() }, vendorTypes);
     if (categoryVendorIds) baseQuery._id = { $in: categoryVendorIds };
     // Big Event: kitchens with an event offer covering `guests`.
-    if (eventsOnly) Object.assign(baseQuery, eventsMongoFilter(guests));
+    if (eventsOnly) {
+      Object.assign(baseQuery, eventsMongoFilter(guests));
+      // Only kitchens with the Big events module on.
+      if (eventVendorIds) {
+        if (baseQuery._id) baseQuery.$and = [...(baseQuery.$and || []), { _id: eventVendorIds }];
+        else baseQuery._id = eventVendorIds;
+      }
+    }
 
     const pipeline = coords
       ? [
@@ -126,6 +133,7 @@ class VendorRepository {
     vendorTypes = null,
     eventsOnly = false,
     guests = null,
+    eventVendorIds = null,
     sort = 'distance',
     limit,
     offset = 0,
@@ -133,7 +141,14 @@ class VendorRepository {
     const baseQuery = withVendorTypes({ is_active: true, deleted_at: null }, vendorTypes);
     if (categoryVendorIds) baseQuery._id = { $in: categoryVendorIds };
     // Big Event: kitchens with an event offer covering `guests`.
-    if (eventsOnly) Object.assign(baseQuery, eventsMongoFilter(guests));
+    if (eventsOnly) {
+      Object.assign(baseQuery, eventsMongoFilter(guests));
+      // Only kitchens with the Big events module on.
+      if (eventVendorIds) {
+        if (baseQuery._id) baseQuery.$and = [...(baseQuery.$and || []), { _id: eventVendorIds }];
+        else baseQuery._id = eventVendorIds;
+      }
+    }
 
     const pipeline = coords
       ? [

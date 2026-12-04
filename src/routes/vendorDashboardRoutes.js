@@ -1,3 +1,4 @@
+const requireKitchenModule = require('../middleware/requireKitchenModule');
 const { Router } = require('express');
 const requireVendorAuth = require('../middleware/requireVendorAuth');
 const requireApprovedVendor = require('../middleware/requireApprovedVendor');
@@ -49,7 +50,7 @@ router.get('/nationwide', requireVendorAuth, can('delivery.fees', 'delivery.sett
 router.put('/nationwide', requireVendorAuth, can('delivery.fees'), requireApprovedVendor, vendorProfileController.updateNationwide);
 // Big events: guest ranges with a plate price, the plate, service and delivery.
 router.get('/event-package', requireVendorAuth, can('settings.kitchen_settings', 'settings.view_profile'), vendorProfileController.getEventPackage);
-router.put('/event-package', requireVendorAuth, can('settings.kitchen_settings'), requireApprovedVendor, vendorProfileController.updateEventPackage);
+router.put('/event-package', requireVendorAuth, can('settings.kitchen_settings'), requireApprovedVendor, requireKitchenModule('big_events'), vendorProfileController.updateEventPackage);
 router.post('/profile/type-request', requireVendorAuth, can('settings.kitchen_settings'), vendorProfileController.requestTypeChange);
 router.delete('/profile/type-request', requireVendorAuth, can('settings.kitchen_settings'), vendorProfileController.cancelTypeChange);
 

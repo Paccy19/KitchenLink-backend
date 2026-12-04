@@ -78,7 +78,8 @@ test('new modules start off, existing features are untouched, and only administr
 
   // The other kitchen is independent.
   const other = ok(await api('GET', '/vendor/modules', { token: ownerB }));
-  assert.deepEqual(other.active, ['advanced_reports']);
+  // Big events and advanced reports are on by default.
+  assert.deepEqual(other.active, ['big_events', 'advanced_reports']);
   assert.equal(code(await api('GET', '/vendor/store/products', { token: ownerB })), 'MODULE_DISABLED');
 
   // Modules unlock nothing by themselves: the clerk still needs store permissions to add a product.

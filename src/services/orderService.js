@@ -885,6 +885,8 @@ class OrderService {
     }
     const vendor = await vendorRepository.findActiveById(body.vendor_id);
     if (!vendor) throw ApiError.notFound('Kitchen not found.', 'VENDOR_NOT_FOUND');
+    // New quotes and bookings need the Big events module (booked events carry on either way).
+    await require('./kitchen/moduleService').assertActive(vendor._id, 'big_events', { audience: 'public' });
     const offer = eventPackageFor(vendor);
     // The kitchen's packages for these guests (cheapest first), or all of them.
     const packages = (serializeEventOffer(vendor, guests) ?? serializeEventOffer(vendor))?.packages ?? [];

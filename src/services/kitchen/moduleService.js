@@ -128,6 +128,24 @@ class ModuleService {
     throw new ApiError(403, 'MODULE_DISABLED', `${mod ? mod.label : 'This module'} is turned off for this kitchen. A kitchen administrator can turn it on in Settings → Modules.`, { module: key });
   }
 
+  /**
+   * A Mongo filter on vendors' `_id` keeping only kitchens with `key` active,
+   * for lists (e.g. Big Event kitchens) so paging and totals stay right.
+   * Returns null when every kitchen may have it (nothing to filter).
+   */
+  async vendorIdFilter(key) {
+    const mod = catalogue.get(key);
+    if (!mod) return { $in: [] };
+    const settings = await platform();
+    if ((settings.unavailable || []).includes(key)) return { $in: [] };
+    if (mod.default_on) {
+      const off = await KitchenModuleState.find({ $or: [{ disabled: key }, { restricted: key }] }).select('vendor_id').lean();
+      return off.length ? { $nin: off.map((s) => s.vendor_id) } : null;
+    }
+    const on = await KitchenModuleState.find({ enabled: key, restricted: { $ne: key } }).select('vendor_id').lean();
+    return { $in: on.map((s) => s.vendor_id) };
+  }
+
   async settingsFor(vendorId, key) {
     const state = await this.#state(vendorId);
     return settingsWithDefaults(key, state?.settings?.[key]);

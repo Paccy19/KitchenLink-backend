@@ -184,6 +184,7 @@ class SpecialDeliveryService {
     }
     const vendor = await vendorRepository.findActiveById(body.vendor_id);
     if (!vendor) throw ApiError.notFound('Kitchen not found.', 'VENDOR_NOT_FOUND');
+    await require('./kitchen/moduleService').assertActive(vendor._id, 'big_events', { audience: 'public' });
     const offer = serializeEventOffer(vendor);
     if (!offer) throw new ApiError(409, 'EVENTS_UNAVAILABLE', "This kitchen isn't taking big-event orders right now.");
 

@@ -5,6 +5,7 @@ const vendorRepository = require('../repositories/vendorRepository');
 const categoryRepository = require('../repositories/categoryRepository');
 const menuItemRepository = require('../repositories/menuItemRepository');
 const parsePagination = require('../utils/pagination');
+const moduleService = require('./kitchen/moduleService');
 const { serializeEventOffer } = require('../config/eventPackages');
 const {
   serializeCategory,
@@ -161,6 +162,7 @@ class HomeService {
       vendorTypes,
       eventsOnly,
       guests,
+      eventVendorIds: eventsOnly ? await moduleService.vendorIdFilter('big_events') : null,
       sort,
       limit,
       offset,
@@ -198,6 +200,7 @@ class HomeService {
       vendorTypes,
       eventsOnly,
       guests,
+      eventVendorIds: eventsOnly ? await moduleService.vendorIdFilter('big_events') : null,
       limit: config.limits.mapVendorsMax,
     });
 

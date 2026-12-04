@@ -31,6 +31,15 @@ const MODULES = [
     areas: ['Programmes', 'Cohorts', 'Applications', 'Participants & attendance'],
   },
   {
+    key: 'big_events',
+    label: 'Big events',
+    description: 'Cater weddings, parties and office events: event packages, deposits and delivery to the venue.',
+    requires: [],
+    // Every kitchen had big events before modules existed: on unless turned off.
+    default_on: true,
+    areas: ['Event packages & prices per plate', 'Event orders (deposit, then balance)', 'Delivery area & special deliveries'],
+  },
+  {
     key: 'advanced_reports',
     label: 'Advanced reports',
     description: 'Make detailed reports, download them as PDF or Excel, and keep copies.',
