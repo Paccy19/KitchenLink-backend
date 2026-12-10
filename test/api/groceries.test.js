@@ -141,3 +141,53 @@ test('reviews after delivery, and admin product moderation', async () => {
   ok(await h.api('PATCH', `/admin/grocery/products/${eggs.id}`, { token: adminToken, body: { status: 'archived', reason: 'Wrong price' } }));
   assert.equal((await h.api('GET', `/vendors/${shop._id}/store/products/${eggs.id}`)).status, 404, 'hidden from customers');
 });
+
+test('a grocery order delivered: the shop packs, a delivery worker brings it with the customer\'s code, the shop is paid', async () => {
+  const config = require('../../src/config');
+  const outbox = [];
+  const { setTestTransport } = require('../../src/utils/email');
+  setTestTransport((message) => {
+    outbox.push(message);
+    return { messageId: String(outbox.length) };
+  });
+  try {
+    const { vendor: market } = await h.createKitchen({ name: 'Delivery Market', vendor_type: 'supermarket' });
+    await models.KitchenModuleState.create({ vendor_id: market._id, enabled: ['store'] });
+    const marketOwner = signToken({ sub: String(market._id), role: 'vendor' });
+    const onions = ok(await h.api('POST', '/vendor/store/products', { token: marketOwner, body: { name: 'Onions', unit: 'kg', unit_amount: 1, price_rwf: 900, stock: 30, status: 'published' } }), 201);
+    const buyer = await h.createCustomer('Delivery Buyer');
+    const email = `grocery-delivery.${process.pid}@kitchenlink.test`;
+    await models.Customer.updateOne({ _id: buyer.customer.id }, { $set: { email, email_verified_at: new Date() } });
+    ok(await h.api('POST', '/cart', { token: buyer.token, body: { product_id: onions.id, quantity: 2 } }));
+    const order = ok(await h.api('POST', '/orders/checkout', { token: buyer.token, body: { service: 'grocery', delivery_location: h.NEARBY_ADDRESS, ...h.MOBILE_MONEY } }));
+    assert.equal(order.fulfillment, 'delivery');
+    assert.ok(order.delivery_fee_rwf > 0, 'a delivery fee, priced by the server');
+    assert.equal(order.total_rwf, 1800 + order.delivery_fee_rwf);
+
+    // The shop packs it: ready sends it to nearby delivery workers.
+    const doc = await models.Driver.create({ name: 'Grocery Rider', phone: `+25073${String(process.pid % 10000).padStart(4, '0')}777`, verification_status: 'approved' });
+    const rider = signToken({ sub: String(doc._id), role: config.delivery.jwtRole });
+    ok(await h.api('PATCH', '/driver/location', { token: rider, body: { latitude: -1.945, longitude: 30.062 } }));
+    ok(await h.api('PATCH', '/driver/availability', { token: rider, body: { is_online: true } }));
+    ok(await h.api('PATCH', `/vendor/store/orders/${order.id}/status`, { token: marketOwner, body: { status: 'ready' } }));
+    await new Promise((r) => setTimeout(r, 200));
+    const delivery = await models.Delivery.findOne({ order_id: order.id }).lean();
+    assert.ok(delivery, 'packing it created a delivery');
+    ok(await h.api('POST', `/driver/deliveries/${delivery._id}/accept`, { token: rider }));
+    for (const status of ['picked_up', 'out_for_delivery']) ok(await h.api('PATCH', `/driver/deliveries/${delivery._id}/status`, { token: rider, body: { status } }));
+    const mail = outbox.filter((m) => m.to === email).reverse().find((m) => / is (\d{6})\b/.test(m.text));
+    assert.ok(mail, 'the customer got their delivery code');
+    ok(await h.api('POST', `/driver/deliveries/${delivery._id}/confirm-delivery`, { token: rider, body: { otp_code: mail.text.match(/ is (\d{6})\b/)[1] } }));
+    await new Promise((r) => setTimeout(r, 200));
+
+    const done = ok(await h.api('GET', `/orders/${order.id}`, { token: buyer.token }));
+    assert.equal(done.status, 'delivered');
+    assert.equal(done.service, 'grocery');
+    const wallet = ok(await h.api('GET', '/vendor/wallet', { token: marketOwner }));
+    assert.ok(wallet.available_balance_rwf > 0 && wallet.available_balance_rwf < 1800, 'the shop is paid for the groceries, less commission');
+    const ledger = require('../../src/services/platformLedgerService');
+    assert.equal((await ledger.snapshot()).unreconciled_rwf, 0, 'the books balance');
+  } finally {
+    setTestTransport(null);
+  }
+});
