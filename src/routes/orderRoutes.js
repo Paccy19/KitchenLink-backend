@@ -48,6 +48,10 @@ router.get(
   })
 );
 router.post('/:order_id/cancel', requireAuth, orderController.cancelOrder);
+// Groceries: the customer's yes or no to a replacement the shop offered ("ask me first").
+router.post('/:order_id/items/:item_id/substitution', requireAuth, require('../utils/asyncHandler')(async (req, res) => {
+  res.json(await require('../services/groceryService').answerSubstitution(req.customer, req.params.order_id, req.params.item_id, req.body));
+}));
 // The kitchen can't make a dish: continue without it (refunded) or cancel.
 router.post(
   '/:order_id/issues/:issue_id/respond',

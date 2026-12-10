@@ -45,7 +45,7 @@ function parsePermissions(raw) {
 
 class RoleService {
   /** Every kitchen starts with the default roles (created the first time roles are opened). */
-  async ensureDefaults(vendorId) {
+  async ensureDefaults(vendorId, service = 'food') {
     // Once per kitchen (a flag, so roles the kitchen deleted don't come back).
     const claimed = await Vendor.findOneAndUpdate(
       { _id: vendorId, 'operations.default_roles_created': { $ne: true } },
@@ -53,7 +53,7 @@ class RoleService {
     );
     if (!claimed) return;
     await KitchenRole.insertMany(
-      access.DEFAULT_ROLES.map((role) => ({
+      access.defaultRolesFor(service).map((role) => ({
         vendor_id: vendorId,
         name: role.name,
         description: role.description,
@@ -72,9 +72,11 @@ class RoleService {
    * once per kitchen while the module is on. A role the kitchen deleted
    * doesn't come back (a flag per module).
    */
-  async ensureModuleRoles(vendorId) {
+  async ensureModuleRoles(vendorId, service = 'food') {
     const moduleService = require('./moduleService');
     for (const [key, roles] of Object.entries(access.MODULE_ROLES)) {
+      // A grocery shop's own starting roles cover its products and orders; the other modules' roles are kitchen roles.
+      if (service === 'grocery') continue;
       if (!(await moduleService.isActive(vendorId, key))) continue;
       const claimed = await Vendor.findOneAndUpdate(
         { _id: vendorId, 'operations.module_roles_created': { $ne: key } },
@@ -86,8 +88,8 @@ class RoleService {
   }
 
   async list(kitchen) {
-    await this.ensureDefaults(kitchen.vendorId);
-    await this.ensureModuleRoles(kitchen.vendorId);
+    await this.ensureDefaults(kitchen.vendorId, kitchen.service);
+    await this.ensureModuleRoles(kitchen.vendorId, kitchen.service);
     const roles = await KitchenRole.find({ vendor_id: kitchen.vendorId, deleted_at: null }).sort({ created_at: 1 }).lean();
     const counts = await KitchenStaff.aggregate([
       { $match: { vendor_id: ObjectId(kitchen.vendorId), deleted_at: null } },
@@ -97,7 +99,7 @@ class RoleService {
     const byRole = new Map(counts.map((c) => [String(c._id), c.n]));
     return {
       roles: roles.map((role) => serializeRole(role, { staff_count: byRole.get(String(role._id)) || 0 })),
-      catalogue: access.catalogue(),
+      catalogue: access.catalogue(kitchen.service),
     };
   }
 
@@ -132,8 +134,35 @@ class RoleService {
     if (clash) throw ApiError.conflict(`There is already a role called "${clash.name}".`, 'ROLE_NAME_TAKEN');
   }
 
+  /**
+   * POST /vendor/roles/from-template — a grocery shop adds one of the role
+   * templates (Stock Auditor, Refund Officer...) as an ordinary role.
+   */
+  async createFromTemplate(kitchen, body = {}) {
+    const key = String(body.template_key || '');
+    const template = kitchen.service === 'grocery' ? access.GROCERY_ROLES.find((r) => r.key === key) : null;
+    if (!template) throw ApiError.badRequest('Pick one of the role templates.', { template_key: 'unknown template' });
+    await this.ensureDefaults(kitchen.vendorId, kitchen.service);
+    await this.#assertUniqueName(kitchen.vendorId, template.name);
+    const role = await KitchenRole.create({
+      vendor_id: kitchen.vendorId,
+      name: template.name,
+      description: template.description,
+      permissions: template.permissions.filter((p) => access.PERMISSIONS[p] && !access.PERMISSIONS[p].owner),
+      template_key: template.key,
+    });
+    await activity.record(kitchen, {
+      action: 'role.created',
+      target_type: 'role',
+      target_id: role._id,
+      summary: `Added the role ${role.name} from a template`,
+      details: { template_key: template.key, permissions: role.permissions },
+    });
+    return serializeRole(role.toObject(), { staff_count: 0 });
+  }
+
   async create(kitchen, body = {}) {
-    await this.ensureDefaults(kitchen.vendorId);
+    await this.ensureDefaults(kitchen.vendorId, kitchen.service);
     const update = await this.#parse(kitchen, body, { partial: false });
     await this.#assertUniqueName(kitchen.vendorId, update.name);
     const role = await KitchenRole.create({ ...update, vendor_id: kitchen.vendorId });

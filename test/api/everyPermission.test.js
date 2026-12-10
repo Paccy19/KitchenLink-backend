@@ -208,7 +208,11 @@ test('every permission that can go in a role is used by some route or rule', () 
     // Extra steps on top of a base permission (creating a promotion, closing a table, editing a booking).
     'menu.promotions', 'promotions.codes', 'promotions.campaigns', 'promotions.products', 'promotions.departments',
     'tables.session_override', 'reservations.preorders', 'notifications.preferences',
+    // Replacing an item that ran out (on top of reporting it).
+    'picking.propose_substitution',
   ]);
+  // Older broad permissions (store.products...) work through the finer ones they cover.
+  for (const [broad, finer] of Object.entries(access.IMPLIES)) if (finer.some((key) => accepted.has(key) || inService.has(key))) inService.add(broad);
   const unused = access.PERMISSION_KEYS.filter((key) => !access.PERMISSIONS[key].owner && !accepted.has(key) && !inService.has(key));
   assert.deepEqual(unused, [], `Permissions nothing checks: ${unused.join(', ')}`);
 });

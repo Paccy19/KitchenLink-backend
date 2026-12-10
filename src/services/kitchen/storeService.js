@@ -301,6 +301,14 @@ class StoreService {
   async updateProduct(kitchen, id, body = {}, file = null) {
     const p = await this.#product(kitchen, id);
     const data = await this.#parseProduct(kitchen, { ...body, __file: file }, { partial: true, current: p });
+    // Each kind of change has its own permission (a picker may sell out a product, not reprice it).
+    const changes = (keys) => keys.some((key) => data[key] !== undefined && JSON.stringify(data[key]) !== JSON.stringify(p[key]));
+    if (changes(['price_rwf'])) kitchen.assert('products.manage_selling_price');
+    if (changes(['status'])) kitchen.assert(data.status === 'archived' ? 'products.delete' : 'products.publish');
+    if (changes(['low_stock_threshold'])) kitchen.assert('stock.thresholds');
+    if (changes(['variants'])) kitchen.assert('products.manage_variants');
+    if (changes(['image_url'])) kitchen.assert('products.manage_images');
+    if (changes(['name', 'description', 'category_id', 'brand', 'sku', 'unit', 'unit_amount', 'track_stock', 'is_featured'])) kitchen.assert('products.update');
     await Product.updateOne({ _id: p._id }, { $set: data });
     await activity.record(kitchen, { action: 'store.product_updated', target_type: 'product', target_id: p._id, summary: `Updated product "${data.name || p.name}"`, details: data.price_rwf !== undefined && data.price_rwf !== p.price_rwf ? { price_from: p.price_rwf, price_to: data.price_rwf } : {} });
     return this.getProduct(kitchen, p._id);
@@ -345,6 +353,10 @@ class StoreService {
     if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1000000) throw ApiError.badRequest('delta must be a whole number other than 0.', { delta: 'expected a non-zero integer' });
     const reason = ['received', 'count', 'damaged', 'returned', 'other'].includes(body.reason) ? body.reason : null;
     if (!reason) throw ApiError.badRequest('Say why the stock changes.', { reason: 'expected received, count, damaged, returned or other' });
+    // Who may do which stock change: deliveries and returns in, a count corrected, damaged stock written off, anything else out.
+    kitchen.assert(
+      reason === 'count' ? 'stock.adjust' : reason === 'damaged' ? 'stock.write_off' : delta > 0 ? 'stock.add' : 'stock.remove'
+    );
     let updated;
     if (hasVariants(p)) {
       const vid = oid(body.variant_id, 'variant_id');
@@ -378,9 +390,35 @@ class StoreService {
       details: { delta, reason, variant_id: body.variant_id || null, note: text(body.note, 'note', { max: 200 }) || '' },
     });
     if (updated.track_stock && available(updated) <= (updated.low_stock_threshold || 0)) {
-      emit(kitchen.vendorId, 'store_stock', { title: `Low stock: ${p.name}`, body: `${available(updated)} left`, link: '/vendor-dashboard/store', permission: 'store.products' });
+      emit(kitchen.vendorId, 'store_stock', { title: `Low stock: ${p.name}`, body: `${available(updated)} left`, link: '/vendor-dashboard/store', permission: 'stock.thresholds' });
     }
     return this.getProduct(kitchen, p._id);
+  }
+
+  /**
+   * Stock that arrived on a purchase order (inventoryService.receivePurchaseOrder,
+   * which checked who may receive). Adds `quantity` steps to the product or its
+   * option and writes the stock history with the purchase order and supplier.
+   * false when the product or option is gone.
+   */
+  async receiveFromPurchase(kitchen, line, quantity, po) {
+    const updated = line.variant_id
+      ? await Product.findOneAndUpdate({ _id: line.product_id, vendor_id: kitchen.vendorId, deleted_at: null, 'variants._id': line.variant_id }, { $inc: { 'variants.$.stock': quantity } }, { returnDocument: 'after' }).lean()
+      : await Product.findOneAndUpdate({ _id: line.product_id, vendor_id: kitchen.vendorId, deleted_at: null }, { $inc: { stock: quantity } }, { returnDocument: 'after' }).lean();
+    if (!updated) return false;
+    await StockMovement.create({
+      vendor_id: kitchen.vendorId,
+      product_id: updated._id,
+      variant_id: line.variant_id || null,
+      delta: quantity,
+      quantity_after: line.variant_id ? (updated.variants.find((v) => String(v._id) === String(line.variant_id))?.stock ?? null) : updated.stock,
+      reason: 'purchase',
+      purchase_order_id: po._id,
+      supplier_id: po.supplier_id || null,
+      note: po.number,
+      actor: kitchen.actor || { type: 'system', id: null, name: '' },
+    });
+    return true;
   }
 
   /** GET /vendor/store/products/:id/stock-history — every stock change of a product. */
@@ -479,7 +517,7 @@ class StoreService {
   #serializeStoreOrder(kitchen, order, customer, vendor) {
     const ticket = order.tickets.find((t) => t.kind === 'store');
     const serialized = serializeTicket(ticket, order, null);
-    serialized.allowed_next_statuses = kitchen.can('store.orders') && !paymentBlocks(order, vendor, 'preparation') ? serialized.allowed_next_statuses : [];
+    serialized.allowed_next_statuses = (kitchen.can('picking.confirm_items') || kitchen.can('picking.complete')) && !paymentBlocks(order, vendor, 'preparation') ? serialized.allowed_next_statuses : [];
     const others = (order.items || []).filter((i) => i.item_type !== 'product' && i.service_status !== 'cancelled');
     return {
       id: String(order._id),
@@ -511,6 +549,11 @@ class StoreService {
     const order = await Order.findOne({ _id: oid(orderId, 'order_id'), vendor_id: kitchen.vendorId }).lean();
     const ticket = order?.tickets?.find((t) => t.kind === 'store');
     if (!ticket) throw ApiError.notFound('This order has no store products.', 'STORE_TICKET_NOT_FOUND');
+    // Not packed while the customer still has to answer about a replacement.
+    const waiting = body.status === 'ready' ? require('../groceryService').pendingQuestions(order) : [];
+    if (waiting.length) {
+      throw ApiError.conflict(`Waiting for the customer to answer about ${waiting.map((i) => i.name).join(', ')}. Or take ${waiting.length === 1 ? 'it' : 'them'} off the order.`, 'WAITING_FOR_CUSTOMER');
+    }
     const vendor = await Vendor.findById(kitchen.vendorId).lean();
     await require('./ticketService').advance(vendor, kitchen, order._id, ticket._id, body);
     const fresh = await Order.findById(order._id).lean();

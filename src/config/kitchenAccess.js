@@ -21,26 +21,30 @@ const GROUPS = [
   { id: 'staff', label: 'Staff & Employee Management' },
   { id: 'roles', label: 'Roles & Permissions' },
   { id: 'departments', label: 'Services & Departments' },
-  { id: 'menu', label: 'Menu & Product Management' },
+  { id: 'menu', label: 'Menu & Product Management', service: 'food' },
   { id: 'orders', label: 'Order Management' },
-  { id: 'kitchen', label: 'Preparation & Kitchen Operations' },
-  { id: 'tables', label: 'Table & QR Code Management' },
-  { id: 'service', label: 'Server & Customer Service' },
+  { id: 'kitchen', label: 'Preparation & Kitchen Operations', service: 'food' },
+  { id: 'tables', label: 'Table & QR Code Management', service: 'food' },
+  { id: 'service', label: 'Server & Customer Service', service: 'food' },
   { id: 'packing', label: 'Packing & Fulfillment' },
   { id: 'invoices', label: 'Cashier, Invoices & Payments' },
   { id: 'finance', label: 'Financial Management' },
   { id: 'inventory', label: 'Inventory & Stock Management' },
   { id: 'delivery', label: 'Delivery Management' },
   { id: 'customers', label: 'Customer Management' },
-  { id: 'reservations', label: 'Reservations & Customer Sessions' },
+  { id: 'reservations', label: 'Reservations & Customer Sessions', service: 'food' },
   { id: 'promotions', label: 'Discounts & Promotions' },
   { id: 'notifications', label: 'Notifications & Communication' },
   { id: 'reports', label: 'Reports & Analytics' },
   { id: 'audit', label: 'Audit Logs & Security' },
   // Optional modules (config/kitchenModules.js): the permissions only work while the module is on.
-  { id: 'store', label: 'Product Store (module)' },
-  { id: 'programmes', label: 'Programmes & Cohorts (module)' },
-  { id: 'events', label: 'Big Events (module)' },
+  { id: 'store', label: 'Product Store (module)', service: 'food' },
+  { id: 'programmes', label: 'Programmes & Cohorts (module)', service: 'food' },
+  { id: 'events', label: 'Big Events (module)', service: 'food' },
+  // Grocery shops (vendor service 'grocery'): their products, product stock and picking.
+  { id: 'products', label: 'Products & Catalogue', service: 'grocery' },
+  { id: 'stock', label: 'Product Stock', service: 'grocery' },
+  { id: 'picking', label: 'Picking, Packing & Substitutions', service: 'grocery' },
 ];
 
 /*
@@ -359,6 +363,37 @@ const LIST = {
     ['store.products', 'Create and edit store products, categories, variants and stock'],
     ['store.orders', 'Handle store orders (confirm, pack, hand over, cancel)'],
   ],
+  products: [
+    ['products.view', 'View products and prices'],
+    ['products.create', 'Create products'],
+    ['products.update', 'Edit products (name, description, brand, units)'],
+    ['products.delete', 'Archive products'],
+    ['products.publish', 'Publish and unpublish products'],
+    ['products.manage_images', 'Manage product images'],
+    ['products.manage_variants', 'Manage product variants (sizes, packs)'],
+    ['products.manage_selling_price', 'Change selling prices'],
+    ['products.manage_availability', 'Mark products available or sold out'],
+    ['categories.view', 'View product categories'],
+    ['categories.create', 'Create product categories'],
+    ['categories.update', 'Edit product categories'],
+    ['categories.delete', 'Delete product categories'],
+  ],
+  stock: [
+    ['stock.view', 'View product stock levels'],
+    ['stock.add', 'Add stock (deliveries, returns)'],
+    ['stock.remove', 'Remove stock'],
+    ['stock.adjust', 'Correct stock after a count'],
+    ['stock.write_off', 'Write off damaged or expired stock'],
+    ['stock.movements', 'View stock history (who changed what)'],
+    ['stock.thresholds', 'Set low-stock levels'],
+  ],
+  picking: [
+    ['picking.view_tasks', 'View shop orders to pick and pack'],
+    ['picking.confirm_items', 'Confirm orders and pack them'],
+    ['picking.report_unavailable', 'Report items that ran out'],
+    ['picking.propose_substitution', 'Replace items that ran out (when the customer allows it)'],
+    ['picking.complete', 'Mark orders ready for pickup or delivery'],
+  ],
   programmes: [
     ['programmes.view', 'View programmes, cohorts and participants'],
     ['programmes.manage', 'Create and edit programmes'],
@@ -387,6 +422,22 @@ PERMISSIONS['account.wallet'] = { group: null, label: 'Wallet, withdrawals and p
 const PERMISSION_KEYS = Object.keys(PERMISSIONS);
 const SCOPED = new Set(PERMISSION_KEYS.filter((key) => PERMISSIONS[key].scoped));
 const ROLE_ASSIGNABLE = PERMISSION_KEYS.filter((key) => !PERMISSIONS[key].owner);
+
+/**
+ * Older, broader permissions that cover the newer, finer ones, so roles made
+ * before the grocery permissions existed keep doing what they did.
+ */
+const IMPLIES = {
+  'store.view': ['products.view', 'categories.view', 'stock.view', 'stock.movements', 'picking.view_tasks'],
+  'store.products': [
+    'products.view', 'products.create', 'products.update', 'products.delete', 'products.publish', 'products.manage_images',
+    'products.manage_variants', 'products.manage_selling_price', 'products.manage_availability',
+    'categories.view', 'categories.create', 'categories.update', 'categories.delete',
+    'stock.view', 'stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off', 'stock.movements', 'stock.thresholds',
+  ],
+  'store.orders': ['products.view', 'picking.view_tasks', 'picking.confirm_items', 'picking.report_unavailable', 'picking.propose_substitution', 'picking.complete'],
+};
+const implied = (permission) => IMPLIES[permission] || [];
 
 /** What a department manager may do in the departments they manage. */
 const DEPARTMENT_MANAGER_PERMISSIONS = [
@@ -516,6 +567,72 @@ const DEFAULT_ROLES = [
     ],
   },
 ];
+
+const SHOP_VIEW = ['overview.dashboard', 'products.view', 'categories.view', 'stock.view'];
+const SHOP_PICK = ['orders.view', 'orders.details', 'picking.view_tasks', 'picking.confirm_items', 'picking.report_unavailable', 'picking.propose_substitution', 'picking.complete'];
+const SHOP_STOCK = ['stock.view', 'stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off', 'stock.movements', 'stock.thresholds'];
+const SHOP_CATALOGUE = [
+  'products.view', 'products.create', 'products.update', 'products.delete', 'products.publish', 'products.manage_images',
+  'products.manage_variants', 'products.manage_availability', 'categories.view', 'categories.create', 'categories.update', 'categories.delete',
+];
+const SHOP_TILL = [
+  'orders.view', 'orders.details', 'orders.handover', 'invoices.view', 'invoices.generate', 'invoices.receipts', 'invoices.print',
+  'invoices.process_payment', 'invoices.cash', 'invoices.digital', 'invoices.payment_history', 'invoices.cashier_reports',
+];
+const SHOP_DELIVERY = [
+  'orders.view', 'orders.details', 'orders.handover', 'delivery.view_orders', 'delivery.view_locations', 'delivery.track', 'delivery.history',
+  'delivery.confirm_completion', 'delivery.assign_workers', 'delivery.create_assignments', 'delivery.change_assignments', 'delivery.cancel_assignments',
+];
+const SHOP_REPORTS = ['reports.sales', 'reports.orders', 'reports.products', 'reports.inventory', 'reports.payments', 'reports.export'];
+
+/**
+ * Starting roles of a grocery shop (instead of the kitchen's Chef, Waiter...).
+ * The first ones are created for every shop; `library: true` ones are offered
+ * as templates to add (a small shop doesn't need twenty roles).
+ */
+const GROCERY_ROLES = [
+  {
+    key: 'shop_manager',
+    name: 'Store Manager',
+    description: 'Runs the shop day to day: orders, products, prices, stock, the team and reports.',
+    permissions: [
+      ...SHOP_VIEW, 'overview.statistics', 'overview.sales', 'overview.orders', 'overview.pending_orders', 'overview.active_employees',
+      'orders.receive', 'orders.accept', 'orders.reject', 'orders.cancel', 'orders.history', 'orders.refunds', ...SHOP_PICK,
+      ...SHOP_CATALOGUE, 'products.manage_selling_price', ...SHOP_STOCK, 'inventory.suppliers', 'inventory.purchase_orders', 'inventory.receive_deliveries',
+      ...SHOP_DELIVERY, 'staff.view', 'staff.view_activity', 'staff.schedules', 'staff.attendance', 'roles.view', 'customers.view', ...SHOP_REPORTS,
+    ],
+  },
+  { key: 'shop_cashier', name: 'Cashier', description: 'Takes payments at the till, prints receipts and hands over paid orders.', permissions: [...SHOP_TILL, 'products.view'] },
+  { key: 'shop_picker', name: 'Picker', description: 'Picks shop orders, reports items that ran out and replaces them when allowed.', permissions: ['products.view', 'stock.view', ...SHOP_PICK.filter((p) => p !== 'picking.complete')] },
+  { key: 'shop_packer', name: 'Packer', description: 'Packs picked orders and marks them ready for pickup or delivery.', permissions: ['products.view', 'orders.view', 'orders.details', 'orders.handover', 'picking.view_tasks', 'picking.confirm_items', 'picking.complete', 'packing.view', 'packing.pack', 'packing.handover'] },
+  { key: 'shop_stock_controller', name: 'Stock Controller', description: 'Keeps product stock right: deliveries in, counts, damaged and expired stock, low-stock levels.', permissions: [...SHOP_VIEW, ...SHOP_STOCK, 'reports.inventory'] },
+  { key: 'shop_product_manager', name: 'Product Manager', description: 'Looks after the catalogue: products, categories, images, variants and prices.', permissions: [...SHOP_VIEW, ...SHOP_CATALOGUE, 'products.manage_selling_price', 'reports.products'] },
+  { key: 'shop_delivery_coordinator', name: 'Delivery Coordinator', description: 'Sends ready orders out with the shop’s riders or KitchenLink couriers and follows them.', permissions: [...SHOP_DELIVERY, 'picking.view_tasks'] },
+  { key: 'shop_rider', name: 'Delivery Rider', description: 'Delivers the orders the shop sends with its own riders. Sees only their own deliveries.', permissions: ['delivery.drive'] },
+  // Templates to add when needed.
+  { key: 'shop_owner_admin', library: true, name: 'Business Administrator', description: 'Everything except the wallet and who is an administrator (make them an administrator for that).', permissions: null },
+  { key: 'shop_assistant_manager', library: true, name: 'Assistant Store Manager', description: 'Helps run the shop: orders, picking, stock and the team’s day, without price changes.', permissions: [...SHOP_VIEW, 'orders.receive', 'orders.accept', 'orders.reject', 'orders.history', ...SHOP_PICK, ...SHOP_STOCK, 'staff.view', 'staff.attendance', ...SHOP_DELIVERY] },
+  { key: 'shop_supervisor', library: true, name: 'Supervisor', description: 'Oversees the floor during a shift: orders, picking and the till.', permissions: [...SHOP_VIEW, 'orders.history', ...SHOP_PICK, ...SHOP_TILL, 'staff.view', 'staff.attendance'] },
+  { key: 'shop_pricing_manager', library: true, name: 'Pricing Manager', description: 'Changes selling prices and sees product sales.', permissions: [...SHOP_VIEW, 'products.update', 'products.manage_selling_price', 'reports.products', 'reports.sales'] },
+  { key: 'shop_category_manager', library: true, name: 'Category Manager', description: 'Arranges the catalogue into categories.', permissions: [...SHOP_VIEW, 'categories.create', 'categories.update', 'categories.delete', 'products.update'] },
+  { key: 'shop_promotion_manager', library: true, name: 'Promotion Manager', description: 'Runs discounts and promotions.', permissions: [...SHOP_VIEW, 'promotions.view', 'promotions.create', 'promotions.edit', 'promotions.products', 'reports.sales'] },
+  { key: 'shop_stock_receiver', library: true, name: 'Stock Receiver', description: 'Receives deliveries from suppliers into stock.', permissions: ['products.view', 'stock.view', 'stock.add', 'stock.movements', 'inventory.receive_deliveries'] },
+  { key: 'shop_stock_auditor', library: true, name: 'Stock Auditor', description: 'Counts stock and corrects it; reads the stock history.', permissions: ['products.view', 'stock.view', 'stock.adjust', 'stock.movements', 'reports.inventory'] },
+  { key: 'shop_expiry_manager', library: true, name: 'Expiry Manager', description: 'Takes damaged and expired products off the shelves and out of stock.', permissions: ['products.view', 'products.manage_availability', 'stock.view', 'stock.write_off', 'stock.movements'] },
+  { key: 'shop_purchasing_manager', library: true, name: 'Purchasing Manager', description: 'Manages suppliers and purchase orders and receives what arrives.', permissions: ['products.view', 'stock.view', 'inventory.suppliers', 'inventory.purchase_orders', 'inventory.receive_deliveries', 'stock.add', 'reports.inventory'] },
+  { key: 'shop_order_manager', library: true, name: 'Order Manager', description: 'Accepts, rejects and cancels orders and follows them to the customer.', permissions: [...SHOP_VIEW, 'orders.receive', 'orders.accept', 'orders.reject', 'orders.cancel', 'orders.history', ...SHOP_PICK, 'delivery.view_orders', 'delivery.track'] },
+  { key: 'shop_customer_service', library: true, name: 'Customer Service Agent', description: 'Answers customers: their orders, messages and complaints.', permissions: ['orders.view', 'orders.details', 'orders.history', 'customers.view', 'customers.complaints', 'customers.feedback', 'products.view'] },
+  { key: 'shop_refund_officer', library: true, name: 'Refund Officer', description: 'Refunds orders and payments.', permissions: ['orders.view', 'orders.details', 'orders.history', 'orders.refunds', 'invoices.view', 'invoices.refund', 'invoices.payment_history'] },
+  { key: 'shop_finance_manager', library: true, name: 'Finance Manager', description: 'Reads the money side: payments, refunds, expenses and financial reports.', permissions: ['overview.dashboard', 'overview.sales', 'overview.financial_summary', 'invoices.view', 'invoices.payment_history', 'invoices.cashier_reports', 'finance.revenue', 'finance.transactions', 'finance.expenses_view', 'finance.profit_loss', 'finance.export', 'reports.sales', 'reports.financial', 'reports.payments', 'reports.export'] },
+  { key: 'shop_till_supervisor', library: true, name: 'Till Supervisor', description: 'Oversees the tills: opening and closing, refunds and the cashier reports.', permissions: [...SHOP_TILL, 'invoices.refund', 'invoices.cashier_sessions'] },
+  { key: 'shop_report_viewer', library: true, name: 'Report Viewer', description: 'Reads the shop’s reports, changes nothing.', permissions: ['overview.dashboard', 'overview.statistics', 'overview.sales', ...SHOP_REPORTS] },
+  { key: 'shop_hr', library: true, name: 'Staff Administrator', description: 'Manages employees, their shifts and attendance (roles stay with administrators).', permissions: ['staff.view', 'staff.create', 'staff.edit', 'staff.deactivate', 'staff.invite', 'staff.view_activity', 'staff.schedules', 'staff.attendance', 'roles.view'] },
+];
+const ALL_SHOP_PERMISSIONS = () => PERMISSION_KEYS.filter((key) => !PERMISSIONS[key].owner && !PERMISSIONS[key].planned && GROUPS.find((g) => g.id === PERMISSIONS[key].group)?.service !== 'food');
+for (const role of GROCERY_ROLES) if (role.permissions === null) role.permissions = ALL_SHOP_PERMISSIONS();
+
+/** The starting roles for a vendor of this service ('food' or 'grocery'). */
+const defaultRolesFor = (service) => (service === 'grocery' ? GROCERY_ROLES.filter((r) => !r.library) : DEFAULT_ROLES);
 
 /**
  * Starting roles of an optional module, added to the kitchen's roles the
@@ -656,8 +773,9 @@ const IN_PERSON_METHODS = [
 /** Every permission of a group that can go in a role: anyone holding one may see that area's list. */
 const inGroup = (...groupIds) => PERMISSION_KEYS.filter((key) => groupIds.includes(PERMISSIONS[key].group) && !PERMISSIONS[key].owner);
 
-const catalogue = () => ({
-  groups: GROUPS.map((group) => ({
+const catalogue = (service = 'food') => ({
+  service,
+  groups: GROUPS.filter((group) => !group.service || group.service === service).map((group) => ({
     ...group,
     permissions: PERMISSION_KEYS.filter((key) => PERMISSIONS[key].group === group.id).map((key) => ({
       key,
@@ -675,7 +793,9 @@ const catalogue = () => ({
   payment_timings: PAYMENT_TIMINGS,
   in_person_payment_methods: IN_PERSON_METHODS,
   alert_types: ALERT_TYPES,
-  default_roles: DEFAULT_ROLES.map(({ key, name, description }) => ({ key, name, description })),
+  default_roles: defaultRolesFor(service).map(({ key, name, description }) => ({ key, name, description })),
+  // Templates a grocery shop may add as roles (POST /vendor/roles/from-template).
+  role_templates: service === 'grocery' ? GROCERY_ROLES.map(({ key, name, description, library }) => ({ key, name, description, starting: !library })) : [],
   module_roles: Object.fromEntries(Object.entries(MODULE_ROLES).map(([module, roles]) => [module, roles.map(({ key, name, description }) => ({ key, name, description }))])),
 });
 
@@ -688,6 +808,10 @@ module.exports = {
   ROLE_ASSIGNABLE,
   DEPARTMENT_MANAGER_PERMISSIONS,
   DEFAULT_ROLES,
+  GROCERY_ROLES,
+  defaultRolesFor,
+  IMPLIES,
+  implied,
   MODULE_ROLES,
   DEPARTMENT_CATEGORIES,
   ROLE_DEPARTMENT_CATEGORIES,

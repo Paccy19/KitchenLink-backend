@@ -3,7 +3,7 @@ const ApiError = require('../../utils/ApiError');
 const access = require('../../config/kitchenAccess');
 const parsePagination = require('../../utils/pagination');
 const { parseObjectId, parseOptionalText, parseRequiredText } = require('../../utils/vendorValidators');
-const { InventoryItem, StockMovement, Supplier, MenuItem, Order, PurchaseOrder, Counter } = require('../../models');
+const { InventoryItem, StockMovement, Supplier, MenuItem, Order, PurchaseOrder, Counter, Product } = require('../../models');
 const notificationService = require('../notificationService');
 const departmentService = require('./departmentService');
 const activity = require('./activityService');
@@ -407,7 +407,18 @@ class InventoryService {
       status: po.status,
       supplier_id: po.supplier_id ? String(po.supplier_id) : null,
       supplier_name: po.supplier_id ? suppliers.get(String(po.supplier_id))?.name || '' : '',
-      lines: po.lines.map((l) => ({ id: String(l._id), item_id: String(l.item_id), name: l.name, unit: l.unit, quantity: l.quantity, unit_cost_rwf: l.unit_cost_rwf, received_quantity: l.received_quantity })),
+      lines: po.lines.map((l) => ({
+        id: String(l._id),
+        kind: l.product_id ? 'product' : 'item',
+        item_id: l.item_id ? String(l.item_id) : null,
+        product_id: l.product_id ? String(l.product_id) : null,
+        variant_id: l.variant_id ? String(l.variant_id) : null,
+        name: l.name,
+        unit: l.unit,
+        quantity: l.quantity,
+        unit_cost_rwf: l.unit_cost_rwf,
+        received_quantity: l.received_quantity,
+      })),
       total_rwf: po.total_rwf,
       expected_at: po.expected_at,
       notes: po.notes || '',
@@ -428,9 +439,40 @@ class InventoryService {
 
   async #parsePoLines(kitchen, raw) {
     if (!Array.isArray(raw) || !raw.length || raw.length > 50) throw ApiError.badRequest('Add 1 to 50 items.', { lines: 'expected a list' });
-    const items = await InventoryItem.find({ _id: { $in: raw.map((l) => l?.item_id).filter((id) => mongoose.isValidObjectId(id)) }, vendor_id: kitchen.vendorId, deleted_at: null }).lean();
+    const validIds = (key) => raw.map((l) => l?.[key]).filter((id) => mongoose.isValidObjectId(id));
+    const [items, products] = await Promise.all([
+      InventoryItem.find({ _id: { $in: validIds('item_id') }, vendor_id: kitchen.vendorId, deleted_at: null }).lean(),
+      Product.find({ _id: { $in: validIds('product_id') }, vendor_id: kitchen.vendorId, deleted_at: null }).lean(),
+    ]);
     const byId = new Map(items.map((i) => [String(i._id), i]));
+    const productsById = new Map(products.map((p) => [String(p._id), p]));
+    const { quantityLabel } = require('../../utils/productUnits');
+    const productStepLabel = (p) => quantityLabel(1, p.unit || 'piece', p.unit_amount || 1);
     return raw.map((line, index) => {
+      if (line?.product_id) {
+        // A shop product: counted in its sale steps (whole numbers), like its stock.
+        const product = productsById.get(String(line.product_id));
+        if (!product) throw ApiError.badRequest('Some products are not in your shop.', { [`lines[${index}].product_id`]: 'unknown product' });
+        if (product.track_stock === false) throw ApiError.badRequest(`${product.name} does not count stock.`, { [`lines[${index}].product_id`]: 'stock not tracked' });
+        let variant = null;
+        if ((product.variants || []).length) {
+          variant = product.variants.find((v) => String(v._id) === String(line.variant_id));
+          if (!variant) throw ApiError.badRequest(`Choose which option of ${product.name}.`, { [`lines[${index}].variant_id`]: 'expected one of the product options' });
+        }
+        const quantity = Number(line.quantity);
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000) throw ApiError.badRequest('Product quantities are whole steps (1, 2, 3…).', { [`lines[${index}].quantity`]: 'expected a whole number >= 1' });
+        const cost = Number(line.unit_cost_rwf ?? 0);
+        if (!Number.isInteger(cost) || cost < 0) throw ApiError.badRequest('Costs are whole RWF.', { [`lines[${index}].unit_cost_rwf`]: 'expected an integer >= 0' });
+        return {
+          product_id: product._id,
+          variant_id: variant?._id || null,
+          name: variant ? `${product.name} (${variant.name})` : product.name,
+          unit: productStepLabel(product),
+          quantity,
+          unit_cost_rwf: cost,
+          received_quantity: 0,
+        };
+      }
       const item = byId.get(String(line?.item_id));
       if (!item) throw ApiError.badRequest('Some items are not in your stock list.', { [`lines[${index}].item_id`]: 'unknown stock item' });
       const cost = Number(line.unit_cost_rwf ?? item.cost_per_unit_rwf ?? 0);
@@ -496,6 +538,14 @@ class InventoryService {
       if (!line) continue;
       const quantity = Math.min(parseQuantity(entry.quantity, 'quantity', { allowZero: true }), round(line.quantity - line.received_quantity));
       if (quantity <= 0) continue;
+      if (line.product_id) {
+        if (!Number.isInteger(quantity)) throw ApiError.badRequest('Product quantities are whole steps (1, 2, 3…).', { quantity: 'expected a whole number' });
+        // Into the product's stock, with its stock history pointing at this order (only here: never also by hand).
+        if (!(await require('./storeService').receiveFromPurchase(kitchen, line, quantity, po))) continue;
+        line.received_quantity = round(line.received_quantity + quantity);
+        cost += quantity * line.unit_cost_rwf;
+        continue;
+      }
       const item = await InventoryItem.findOne({ _id: line.item_id, vendor_id: kitchen.vendorId, deleted_at: null }).lean();
       if (!item) continue;
       await this.#move(kitchen.vendorId, item, quantity, { reason: 'purchase', note: po.number, actor: kitchen.actor, supplierId: po.supplier_id });

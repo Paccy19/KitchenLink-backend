@@ -199,7 +199,10 @@ test('turning a module on gives the kitchen its starting roles; store orders ale
   const counts = ok(await h.api('GET', '/vendor/workspace', { token: packer })).counts;
   assert.equal(counts.new_store_orders, 1, 'the store’s dashboard rings for it');
   assert.equal(counts.store_to_pack, 1);
-  assert.ok(await models.StaffNotification.exists({ vendor_id: K.vendor._id, alert_type: 'store', title: `New store order: ${placed.order_number}`, 'recipients.permission': 'store.orders' }));
+  assert.ok(await models.StaffNotification.exists({ vendor_id: K.vendor._id, alert_type: 'store', title: `New store order: ${placed.order_number}`, 'recipients.permission': 'picking.view_tasks' }));
+  // …and it reaches the Store Staff role (store.orders covers picking.view_tasks).
+  const inbox = ok(await h.api('GET', '/vendor/inbox', { token: packer }));
+  assert.ok(JSON.stringify(inbox).includes(`New store order: ${placed.order_number}`), 'store staff get the alert');
 });
 
 test('a products-only delivery: the store accepting it opens it to couriers; the customer reads "products", not "food"', async () => {

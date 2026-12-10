@@ -183,7 +183,7 @@ class OperationsService {
     const { ProgrammeApplication } = require('../../models');
     const oid = new mongoose.Types.ObjectId(vendorId);
     const courierSide = kitchen.can('delivery.drive') || ['delivery.assign_workers', 'delivery.create_assignments', 'delivery.view_orders'].some((p) => kitchen.can(p));
-    const storeSide = kitchen.can('store.orders');
+    const storeSide = kitchen.can('picking.view_tasks');
     const paidOrders = { vendor_id: oid, status: { $nin: ['delivered', 'cancelled'] }, $or: [{ payment_method: 'in_person' }, { payment_status: 'paid' }] };
     const [deliveriesToTake, storeNew, storeOpen, applicationsNew] = await Promise.all([
       courierSide

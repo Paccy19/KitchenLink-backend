@@ -162,7 +162,7 @@ const CATEGORIES = [
   { key: 'staff', label: 'Staff performance', advanced: true, permissions: ['reports.employees', 'staff.view_performance'] },
   { key: 'bookings', label: 'Bookings', advanced: true, permissions: ['reservations.view'] },
   { key: 'programmes', label: 'Programmes & cohorts', advanced: true, module: 'programmes', permissions: ['programmes.view'] },
-  { key: 'products', label: 'Product sales', advanced: true, module: 'store', permissions: ['store.view', 'reports.products'] },
+  { key: 'products', label: 'Product sales', advanced: true, module: 'store', permissions: ['products.view', 'reports.products'] },
   { key: 'customers', label: 'Customer activity', advanced: true, permissions: ['reports.customers', 'customers.view'] },
 ];
 

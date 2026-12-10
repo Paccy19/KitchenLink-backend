@@ -26,6 +26,21 @@ const groceryItemFields = (item) => ({
   quantity_label: quantityLabel(item.quantity, item.unit || 'piece', item.unit_amount || 1),
   substitution: item.substitution || null,
   substituted_for: item.substituted_for || null,
+  // 'ask': the shop offers this instead and waits for the customer's answer.
+  proposed_substitute: item.proposed_substitute
+    ? {
+        name: item.proposed_substitute.name,
+        image_url: item.proposed_substitute.image_url || '',
+        price_rwf: item.proposed_substitute.price_rwf,
+        subtotal_rwf: item.proposed_substitute.subtotal_rwf,
+        quantity_label: quantityLabel(item.quantity, item.proposed_substitute.unit || 'piece', item.proposed_substitute.unit_amount || 1),
+        proposed_at: item.proposed_substitute.proposed_at || null,
+      }
+    : null,
+  // Sold by weight or volume and weighed by the shop.
+  actual_amount: item.actual_amount ?? null,
+  actual_label: item.actual_amount != null ? `${round(item.actual_amount)} ${item.unit}` : null,
+  weighed: item.actual_amount != null,
 });
 
 module.exports = { UNITS, WEIGHT_OR_VOLUME, quantityLabel, unitPrice, groceryItemFields };

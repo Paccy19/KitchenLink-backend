@@ -103,9 +103,36 @@ const orderSchema = new mongoose.Schema(
         // what the customer allows if it runs out: 'none' or 'similar'.
         unit: { type: String, default: 'piece' },
         unit_amount: { type: Number, default: 1 },
-        substitution: { type: String, enum: ['none', 'similar', null], default: null },
+        substitution: { type: String, enum: ['none', 'similar', 'ask', null], default: null },
         // The shop replaced it (what the customer ordered first).
         substituted_for: { type: String, default: '' },
+        // 'ask': the replacement the shop offers, waiting for the customer's yes or no
+        // (its stock is already set aside; given back on no, or if the order is cancelled).
+        proposed_substitute: {
+          type: new mongoose.Schema(
+            {
+              product_id: { type: ObjectId, ref: 'Product', required: true },
+              variant_id: { type: ObjectId, default: null },
+              variant_name: { type: String, default: '' },
+              sku: { type: String, default: '' },
+              name: { type: String, required: true },
+              image_url: { type: String, default: '' },
+              unit: { type: String, default: 'piece' },
+              unit_amount: { type: Number, default: 1 },
+              price_rwf: { type: Number, required: true },
+              subtotal_rwf: { type: Number, required: true },
+              stock_reserved: { type: Boolean, default: false },
+              proposed_at: { type: Date, default: Date.now },
+            },
+            { _id: false }
+          ),
+          default: null,
+        },
+        // Sold by weight or volume: what the picker actually weighed, in the product's unit (1.13 kg).
+        actual_amount: { type: Number, default: null },
+        weighed_at: { type: Date, default: null },
+        // Whole steps already put back on the shelf (weighed less than ordered): not given back again on cancel.
+        released_quantity: { type: Number, default: 0 },
         // Null on big-event orders: their one line is the kitchen's event plate.
         menu_item_id: {
           type: mongoose.Schema.Types.ObjectId,
@@ -577,7 +604,7 @@ orderSchema.post('findOneAndUpdate', function cancelTicketsAndBill(doc) {
       .catch((error) => console.error('[tickets] could not cancel the tickets of', doc.order_number, error.message));
   }
   // Store products in it go back on the shelf (once, whoever cancelled).
-  if ((doc.items || []).some((item) => item.stock_reserved) && !doc.product_stock_released_at) {
+  if ((doc.items || []).some((item) => item.stock_reserved || item.proposed_substitute?.stock_reserved) && !doc.product_stock_released_at) {
     require('../services/kitchen/storeStock')
       .releaseForOrder(doc._id)
       .catch((error) => console.error('[store] could not return the stock of', doc.order_number, error.message));

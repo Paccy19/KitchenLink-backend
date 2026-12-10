@@ -31,25 +31,27 @@ router.put('/modules/:key', ...act, can.admin, json((req) => moduleService.updat
 
 /* ------------------------------------------------------------ product store */
 const store = mod('store');
-router.get('/store/categories', ...auth, store, can('store.view', 'store.products'), json((req) => storeService.listCategories(k(req))));
-router.post('/store/categories', ...act, store, can('store.products'), json((req) => storeService.createCategory(k(req), req.body), 201));
-router.patch('/store/categories/:category_id', ...act, store, can('store.products'), json((req) => storeService.updateCategory(k(req), req.params.category_id, req.body)));
-router.delete('/store/categories/:category_id', ...act, store, can('store.products'), json((req) => storeService.removeCategory(k(req), req.params.category_id)));
-router.get('/store/products', ...auth, store, can('store.view', 'store.products', 'store.orders'), json((req) => storeService.listProducts(k(req), req.query)));
-router.post('/store/products', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.createProduct(k(req), req.body, req.file), 201));
-router.get('/store/products/:product_id', ...auth, store, can('store.view', 'store.products'), json((req) => storeService.getProduct(k(req), req.params.product_id)));
-router.patch('/store/products/:product_id', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.updateProduct(k(req), req.params.product_id, req.body, req.file)));
-router.delete('/store/products/:product_id', ...act, store, can('store.products'), json((req) => storeService.removeProduct(k(req), req.params.product_id)));
-router.post('/store/products/:product_id/images', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
-router.delete('/store/products/:product_id/images', ...act, store, can('store.products'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
-router.post('/store/products/:product_id/stock', ...act, store, can('store.products'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
-router.get('/store/products/:product_id/stock-history', ...auth, store, can('store.view', 'store.products'), json((req) => storeService.stockHistory(k(req), req.params.product_id)));
+router.get('/store/categories', ...auth, store, can('categories.view', 'products.view'), json((req) => storeService.listCategories(k(req))));
+router.post('/store/categories', ...act, store, can('categories.create'), json((req) => storeService.createCategory(k(req), req.body), 201));
+router.patch('/store/categories/:category_id', ...act, store, can('categories.update'), json((req) => storeService.updateCategory(k(req), req.params.category_id, req.body)));
+router.delete('/store/categories/:category_id', ...act, store, can('categories.delete'), json((req) => storeService.removeCategory(k(req), req.params.category_id)));
+router.get('/store/products', ...auth, store, can('products.view', 'picking.view_tasks', 'stock.view'), json((req) => storeService.listProducts(k(req), req.query)));
+router.post('/store/products', ...act, store, can('products.create'), upload.single('image'), json((req) => storeService.createProduct(k(req), req.body, req.file), 201));
+router.get('/store/products/:product_id', ...auth, store, can('products.view', 'stock.view'), json((req) => storeService.getProduct(k(req), req.params.product_id)));
+router.patch('/store/products/:product_id', ...act, store, can('products.update', 'products.publish', 'products.manage_selling_price', 'products.manage_availability', 'products.manage_variants', 'stock.thresholds'), upload.single('image'), json((req) => storeService.updateProduct(k(req), req.params.product_id, req.body, req.file)));
+router.delete('/store/products/:product_id', ...act, store, can('products.delete'), json((req) => storeService.removeProduct(k(req), req.params.product_id)));
+router.post('/store/products/:product_id/images', ...act, store, can('products.manage_images'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
+router.delete('/store/products/:product_id/images', ...act, store, can('products.manage_images'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
+router.post('/store/products/:product_id/stock', ...act, store, can('stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+router.get('/store/products/:product_id/stock-history', ...auth, store, can('stock.movements'), json((req) => storeService.stockHistory(k(req), req.params.product_id)));
 // Groceries: an item ran out after the order: replace it (if the customer allowed it) or take it off.
-router.post('/store/orders/:order_id/items/:item_id/unavailable', ...act, store, can('store.orders'), json((req) => require('../services/groceryService').itemUnavailable(k(req), req.params.order_id, req.params.item_id, req.body)));
-router.get('/store/orders', ...auth, store, can('store.view', 'store.orders'), json((req) => storeService.listOrders(k(req), req.query)));
+router.post('/store/orders/:order_id/items/:item_id/unavailable', ...act, store, can('picking.report_unavailable'), json((req) => require('../services/groceryService').itemUnavailable(k(req), req.params.order_id, req.params.item_id, req.body)));
+// Sold by weight or volume: the actual amount weighed while picking (the customer pays for that, never more).
+router.post('/store/orders/:order_id/items/:item_id/weight', ...act, store, can('picking.confirm_items'), json((req) => require('../services/groceryService').confirmWeight(k(req), req.params.order_id, req.params.item_id, req.body)));
+router.get('/store/orders', ...auth, store, can('picking.view_tasks'), json((req) => storeService.listOrders(k(req), req.query)));
 // Store orders are the kitchen's normal orders that have products: here their store ticket is confirmed, packed and made ready.
 // (Payment, the bill, pickup codes and delivery are the order's, as for any order.)
-router.patch('/store/orders/:order_id/status', ...act, store, can('store.orders'), json((req) => storeService.advance(k(req), req.params.order_id, req.body)));
+router.patch('/store/orders/:order_id/status', ...act, store, can('picking.confirm_items', 'picking.complete'), json((req) => storeService.advance(k(req), req.params.order_id, req.body)));
 
 /* ------------------------------------------------------------ programmes & cohorts */
 const prog = mod('programmes');

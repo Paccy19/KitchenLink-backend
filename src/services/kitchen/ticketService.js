@@ -293,7 +293,8 @@ class TicketService {
     }
     const ticketDepartment = ticket.department_id ? String(ticket.department_id) : null;
     // Store products are confirmed, packed and made ready by whoever handles store orders.
-    const needed = ticket.kind === 'store' ? ['store.orders'] : STAGE_PERMISSION[next];
+    // Store products: confirmed and packed by pickers, made ready by whoever completes orders (store.orders covers both).
+    const needed = ticket.kind === 'store' ? [next === 'ready' ? 'picking.complete' : 'picking.confirm_items'] : STAGE_PERMISSION[next];
     if (!needed.some((permission) => kitchen.can(permission, ticketDepartment))) kitchen.assert(needed[0], ticketDepartment);
     if (['cancelled', 'delivered'].includes(order.status)) {
       throw ApiError.conflict(`This order is already ${order.status === 'cancelled' ? 'cancelled' : 'completed'}.`, 'ORDER_CLOSED');

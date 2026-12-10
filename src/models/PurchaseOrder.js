@@ -3,7 +3,10 @@ const timestamps = require('./timestamps');
 
 const { ObjectId } = mongoose.Schema.Types;
 
-/** An order to a supplier for stock. Receiving it adds the stock and records the expense. */
+/**
+ * An order to a supplier for stock. Creating or sending it changes no stock:
+ * only receiving does (each line up to what was ordered), and records the expense.
+ */
 const purchaseOrderSchema = new mongoose.Schema(
   {
     vendor_id: { type: ObjectId, ref: 'Vendor', required: true },
@@ -12,7 +15,11 @@ const purchaseOrderSchema = new mongoose.Schema(
     status: { type: String, enum: ['draft', 'sent', 'partially_received', 'received', 'cancelled'], default: 'draft' },
     lines: [
       {
-        item_id: { type: ObjectId, ref: 'InventoryItem', required: true },
+        // A kitchen stock item (ingredient)…
+        item_id: { type: ObjectId, ref: 'InventoryItem', default: null, required() { return !this.product_id; } },
+        // …or a shop product (and its option): received into the product's stock, in sale steps.
+        product_id: { type: ObjectId, ref: 'Product', default: null },
+        variant_id: { type: ObjectId, default: null },
         name: { type: String, required: true },
         unit: { type: String, default: '' },
         quantity: { type: Number, required: true, min: 0 },

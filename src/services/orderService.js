@@ -766,7 +766,7 @@ class OrderService {
         title: `New store order: ${order.order_number}`,
         body: storeLines.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
         link: '/vendor-dashboard/store?tab=orders',
-        permission: 'store.orders',
+        permission: 'picking.view_tasks',
       });
     }
     // A big event: whoever handles event orders hears about it (the admins always do).

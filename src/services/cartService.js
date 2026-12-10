@@ -7,7 +7,8 @@ const menuItemRepository = require('../repositories/menuItemRepository');
 const vendorRepository = require('../repositories/vendorRepository');
 const deliveryPricingService = require('./deliveryPricingService');
 const { quantityLabel } = require('../utils/productUnits');
-const SUBSTITUTIONS = ['none', 'similar'];
+// What the customer allows if a product runs out: replace with something similar, ask first, or no replacement.
+const SUBSTITUTIONS = ['none', 'similar', 'ask'];
 
 /** Throws unless the seller is approved and active on the marketplace; returns it. */
 async function assertVendorListed(menuItem) {
@@ -194,7 +195,7 @@ class CartService {
       throw ApiError.notFound('Item not in cart.', 'CART_ITEM_NOT_FOUND');
     }
     if (substitution !== undefined) {
-      if (!SUBSTITUTIONS.includes(substitution)) throw ApiError.badRequest('substitution must be none or similar.', { substitution: 'none or similar' });
+      if (!SUBSTITUTIONS.includes(substitution)) throw ApiError.badRequest('substitution must be similar, ask or none.', { substitution: 'similar, ask or none' });
       const { CartItem } = require('../models');
       await CartItem.updateOne({ _id: existing._id, customer_id: customerId }, { $set: { substitution } });
       if (rawQuantity === undefined) return this.getCart(customerId, null, lineService(existing));
@@ -256,7 +257,7 @@ class CartService {
       throw ApiError.conflict(left > 0 ? `Only ${left} of ${product.name}${variant ? ` (${variant.name})` : ''} left.` : `${product.name} is sold out.`, 'OUT_OF_STOCK');
     }
     if (body.substitution !== undefined && !SUBSTITUTIONS.includes(body.substitution)) {
-      throw ApiError.badRequest('substitution must be none or similar.', { substitution: 'none or similar' });
+      throw ApiError.badRequest('substitution must be similar, ask or none.', { substitution: 'similar, ask or none' });
     }
     await cartRepository.upsertProduct(customerId, product._id, variantKey, product.vendor_id, quantity, service, body.substitution);
     return this.getCart(customerId, null, service);

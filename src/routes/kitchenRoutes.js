@@ -48,7 +48,7 @@ const act = [requireVendorAuth, requireApprovedVendor];
 
 // Who is signed in, what they may do, and their badge counts.
 router.get('/workspace', ...auth, json((req) => operationsService.workspace(k(req))));
-router.get('/permissions', ...auth, (req, res) => res.json({ ...access.catalogue(), routes: require('../config/routeAccess').all() }));
+router.get('/permissions', ...auth, (req, res) => res.json({ ...access.catalogue(k(req).service), routes: require('../config/routeAccess').all() }));
 router.get('/operations', ...auth, json((req) => operationsService.get(k(req))));
 router.put('/operations', ...act, can('settings.operational_rules', 'delivery.settings', 'finance.settings', 'settings.payment_preferences', 'settings.notifications', 'notifications.order_alerts', 'notifications.employee_alerts', 'customers.loyalty', 'reservations.edit', 'reservations.deposits'), json((req) => operationsService.update(k(req), req.body)));
 router.get('/activity', ...auth, can('audit.kitchen_logs', 'audit.employee_logs', 'audit.financial_logs', 'audit.permission_changes', 'audit.login_history', 'audit.security_events', 'overview.activity_logs', 'staff.view_activity', 'roles.history'), json((req) => activityService.list(k(req), req.query)));
@@ -66,6 +66,7 @@ router.put('/departments/:department_id/staff', ...act, can('departments.manage_
 router.get('/roles', ...auth, can('roles.view', ...access.inGroup('staff')), json((req) => roleService.list(k(req))));
 // Roles and the permissions in them: kitchen administrators only.
 router.post('/roles', ...act, can.admin, json((req) => roleService.create(k(req), req.body), 201));
+router.post('/roles/from-template', ...act, can.admin, json((req) => roleService.createFromTemplate(k(req), req.body), 201));
 router.patch('/roles/:role_id', ...act, can.admin, json((req) => roleService.update(k(req), req.params.role_id, req.body)));
 router.delete('/roles/:role_id', ...act, can.admin, json((req) => roleService.remove(k(req), req.params.role_id)));
 

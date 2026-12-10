@@ -35,7 +35,7 @@ const cartItemSchema = new mongoose.Schema(
     },
     quantity: { type: Number, required: true, min: 1, default: 1 },
     // Store products: if it runs out, may the shop replace it with something similar?
-    substitution: { type: String, enum: ['none', 'similar'], default: 'similar' },
+    substitution: { type: String, enum: ['none', 'similar', 'ask'], default: 'similar' },
     // The seller's service (config/vendorTypes.js serviceOf). Lines saved
     // before services existed have none and count as food.
     service: { type: String, enum: ['food', 'grocery'], default: 'food' },

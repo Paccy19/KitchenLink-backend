@@ -12,8 +12,10 @@ const ALL = null; // a grant that covers the whole kitchen
  * grants: permission -> ALL (whole kitchen) or a Set of department ids.
  */
 class KitchenAccess {
-  constructor({ vendorId, actor, isAdmin, isOwner, grants, staff = null, departmentIds = [], managedDepartmentIds = [] }) {
+  constructor({ vendorId, actor, isAdmin, isOwner, grants, staff = null, departmentIds = [], managedDepartmentIds = [], service = 'food' }) {
     this.vendorId = String(vendorId);
+    // 'food' (a kitchen) or 'grocery' (a shop): which starting roles and permission groups apply.
+    this.service = service;
     this.actor = actor;
     this.isAdmin = isAdmin;
     this.isOwner = isOwner;
@@ -51,7 +53,7 @@ class KitchenAccess {
     throw ApiError.forbidden(
       departmentId !== undefined
         ? `Your role doesn't allow this for that department (${label.toLowerCase()}).`
-        : `Your role doesn't allow this (${label.toLowerCase()}). Ask your kitchen administrator.`,
+        : `Your role doesn't allow this (${label.toLowerCase()}). Ask your ${this.service === 'grocery' ? 'shop' : 'kitchen'} administrator.`,
       'KITCHEN_PERMISSION_DENIED'
     );
   }
@@ -97,6 +99,8 @@ const toIds = (list = []) => list.map((id) => String(id));
 
 function addGrant(grants, permission, scope) {
   if (!access.PERMISSIONS[permission]) return;
+  // An older, broader permission also grants the finer ones it covers (store.products -> products.create...).
+  for (const finer of access.implied(permission)) addGrant(grants, finer, scope);
   // Non-department permissions are always kitchen-wide.
   const effective = access.SCOPED.has(permission) ? scope : ALL;
   const current = grants.get(permission);
@@ -111,8 +115,11 @@ function addGrant(grants, permission, scope) {
 }
 
 /** The kitchen account itself: everything. */
+const serviceOfVendor = (vendor) => require('../../config/vendorTypes').serviceOf(vendor.vendor_type);
+
 function forOwner(vendor) {
   return new KitchenAccess({
+    service: serviceOfVendor(vendor),
     vendorId: vendor._id,
     actor: { type: 'owner', id: String(vendor._id), name: vendor.owner_name || vendor.name || 'Kitchen owner' },
     isAdmin: true,
@@ -125,7 +132,7 @@ async function forStaff(vendor, staff) {
   const departmentIds = toIds(staff.department_ids);
   const actor = { type: 'staff', id: String(staff._id), name: staff.name };
   if (staff.is_admin) {
-    return new KitchenAccess({ vendorId: vendor._id, actor, isAdmin: true, isOwner: false, grants: new Map(), staff, departmentIds });
+    return new KitchenAccess({ service: serviceOfVendor(vendor), vendorId: vendor._id, actor, isAdmin: true, isOwner: false, grants: new Map(), staff, departmentIds });
   }
   const [roles, managed] = await Promise.all([
     KitchenRole.find({ _id: { $in: staff.role_ids || [] }, vendor_id: vendor._id, deleted_at: null }).lean(),
@@ -145,6 +152,7 @@ async function forStaff(vendor, staff) {
     for (const permission of access.DEPARTMENT_MANAGER_PERMISSIONS) addGrant(grants, permission, managedIds);
   }
   return new KitchenAccess({
+    service: serviceOfVendor(vendor),
     vendorId: vendor._id,
     actor,
     isAdmin: false,

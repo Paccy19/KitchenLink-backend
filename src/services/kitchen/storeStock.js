@@ -77,18 +77,31 @@ async function reserve(vendorId, wanted) {
   }
 }
 
-/** Gives back the stock of order lines that took it (an order that was never created). */
-const release = (lines) => putBack((lines || []).filter((l) => l.item_type === 'product' && l.stock_reserved));
+/**
+ * Gives back the stock order lines still hold: their quantity less what was
+ * already put back (weighed less than ordered).
+ */
+const release = (lines) => putBack(held(lines));
+const held = (lines) => (lines || [])
+  .filter((l) => l.item_type === 'product' && l.stock_reserved)
+  .map((l) => ({ ...l, quantity: l.quantity - (l.released_quantity || 0) }))
+  .filter((l) => l.quantity > 0);
+
+/** The stock set aside for replacements still waiting for the customer's answer, as lines. */
+const proposals = (items) => (items || [])
+  .filter((i) => i.proposed_substitute?.stock_reserved)
+  .map((i) => ({ ...i.proposed_substitute, item_type: 'product', quantity: i.quantity, released_quantity: 0 }));
 
 /** A cancelled order's products go back on the shelf, exactly once, however often this is called. */
 async function releaseForOrder(orderId) {
   const claimed = await Order.findOneAndUpdate(
-    { _id: orderId, product_stock_released_at: null, 'items.stock_reserved': true },
+    { _id: orderId, product_stock_released_at: null, $or: [{ 'items.stock_reserved': true }, { 'items.proposed_substitute.stock_reserved': true }] },
     { $set: { product_stock_released_at: new Date() } }
   ).lean();
   if (!claimed) return false;
-  await release(claimed.items);
-  await logMovements(claimed.vendor_id, claimed.items, { reason: 'order_cancelled', sign: 1, order: claimed, note: 'Order cancelled' });
+  const lines = [...held(claimed.items), ...proposals(claimed.items)];
+  await putBack(lines);
+  await logMovements(claimed.vendor_id, lines, { reason: 'order_cancelled', sign: 1, order: claimed, note: 'Order cancelled' });
   return true;
 }
 
@@ -114,4 +127,4 @@ async function logMovements(vendorId, lines, { reason, sign, order = null, note 
   if (rows.length) await StockMovement.insertMany(rows).catch((error) => console.error('[store] stock history:', error.message));
 }
 
-module.exports = { available, reserve, release, releaseForOrder, hasVariants, activeVariants, logMovements };
+module.exports = { available, reserve, release, releaseForOrder, hasVariants, activeVariants, logMovements, putBack };
