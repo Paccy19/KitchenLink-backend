@@ -1,7 +1,8 @@
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
-const { Vendor, KitchenStaff } = require('../models');
+const { Vendor, KitchenStaff, KitchenModuleState } = require('../models');
+const { parseSellerService, serviceOf, typeCodesFor, vendorTypeLabel } = require('../config/vendorTypes');
 const kitchenAccess = require('./kitchen/accessService');
 const kitchenActivity = require('./kitchen/activityService');
 const { signToken } = require('../utils/jwt');
@@ -53,6 +54,15 @@ class VendorAuthService {
       })
     );
     const vendorType = parseVendorType(body.vendor_type);
+    // The service the seller chose first (Food or Groceries) must match the type.
+    if (body.service !== undefined && body.service !== null && body.service !== '') {
+      const service = parseSellerService(body.service);
+      if (serviceOf(vendorType) !== service) {
+        throw ApiError.badRequest(`${vendorTypeLabel(vendorType)} is not a ${service === 'grocery' ? 'grocery' : 'food'} business.`, {
+          vendor_type: `expected one of: ${typeCodesFor(service).join(', ')}`,
+        });
+      }
+    }
     const phone = normalizePhone(body.phone);
     const description = parseRequiredText(body.description, {
       field: 'description',
@@ -127,6 +137,15 @@ class VendorAuthService {
       total_sales: 0,
       ...(bannerImageUrl ? { banner_image_url: bannerImageUrl } : {}),
     });
+
+    // A grocery shop sells through its store: switched on from the start.
+    if (serviceOf(vendorType) === 'grocery') {
+      await KitchenModuleState.updateOne(
+        { vendor_id: vendor._id },
+        { $addToSet: { enabled: 'store' }, $setOnInsert: { vendor_id: vendor._id } },
+        { upsert: true }
+      );
+    }
 
     notificationService
       .notifyAdmin({

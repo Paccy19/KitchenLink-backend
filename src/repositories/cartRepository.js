@@ -1,9 +1,13 @@
 const mongoose = require('mongoose');
 const { CartItem } = require('../models');
 
+/** Lines of one service: food also matches lines saved before services existed. */
+const inService = (service) => (service === 'grocery' ? { service: 'grocery' } : { service: { $ne: 'grocery' } });
+
 class CartRepository {
-  async list(customerId) {
-    return CartItem.find({ customer_id: customerId })
+  /** The customer's lines: one service's basket, or every line when `service` is null. */
+  async list(customerId, service = null) {
+    return CartItem.find({ customer_id: customerId, ...(service ? inService(service) : {}) })
       .sort({ created_at: 1 })
       .populate({
         path: 'menu_item_id',
@@ -23,11 +27,11 @@ class CartRepository {
     return CartItem.findOne({ customer_id: customerId, $or: [{ menu_item_id: key }, { _id: key }] }).lean();
   }
 
-  async upsertProduct(customerId, productId, variantKey, vendorId, quantity) {
+  async upsertProduct(customerId, productId, variantKey, vendorId, quantity, service = 'food', substitution = undefined) {
     return CartItem.findOneAndUpdate(
       { customer_id: customerId, product_id: productId, variant_key: variantKey },
       {
-        $set: { vendor_id: vendorId, item_type: 'product' },
+        $set: { vendor_id: vendorId, item_type: 'product', service, ...(substitution ? { substitution } : {}) },
         $inc: { quantity },
         $setOnInsert: { customer_id: customerId, product_id: productId, variant_key: variantKey },
       },
@@ -51,20 +55,22 @@ class CartRepository {
     }).lean();
   }
 
-  async findOtherVendorItems(customerId, vendorId) {
+  /** Lines from another seller of the same service (a basket holds one seller). */
+  async findOtherVendorItems(customerId, vendorId, service = 'food') {
     return CartItem.find({
       customer_id: customerId,
       vendor_id: { $ne: vendorId },
+      ...inService(service),
     })
       .populate('vendor_id', 'name')
       .lean();
   }
 
-  async upsertQuantity(customerId, menuItemId, vendorId, quantity) {
+  async upsertQuantity(customerId, menuItemId, vendorId, quantity, service = 'food') {
     const doc = await CartItem.findOneAndUpdate(
       { customer_id: customerId, menu_item_id: menuItemId },
       {
-        $set: { vendor_id: vendorId },
+        $set: { vendor_id: vendorId, service },
         $inc: { quantity: quantity },
         $setOnInsert: { customer_id: customerId, menu_item_id: menuItemId },
       },
@@ -89,9 +95,27 @@ class CartRepository {
     return result.deletedCount > 0;
   }
 
-  async clear(customerId) {
-    const result = await CartItem.deleteMany({ customer_id: customerId });
+  /** Empties one service's basket (every line when `service` is null). */
+  async clear(customerId, service = null) {
+    const result = await CartItem.deleteMany({ customer_id: customerId, ...(service ? inService(service) : {}) });
     return result.deletedCount;
+  }
+
+  /** Item count and seller of each service's basket, for the cart badge. */
+  async summary(customerId) {
+    const lines = await CartItem.find({ customer_id: customerId })
+      .select('service vendor_id quantity')
+      .populate('vendor_id', 'name')
+      .lean();
+    return ['food', 'grocery'].map((service) => {
+      const mine = lines.filter((line) => (line.service === 'grocery' ? 'grocery' : 'food') === service);
+      return {
+        service,
+        item_count: mine.reduce((sum, line) => sum + line.quantity, 0),
+        vendor_id: mine[0]?.vendor_id?._id ? String(mine[0].vendor_id._id) : null,
+        vendor_name: mine[0]?.vendor_id?.name ?? null,
+      };
+    });
   }
 
   /**
@@ -101,8 +125,10 @@ class CartRepository {
    */
   async replace(customerId, entries) {
     const vendorIds = [...new Set(entries.map((entry) => String(entry.vendor_id)))];
+    // Only the food basket: a grocery basket is left as it is.
     await CartItem.deleteMany({
       customer_id: customerId,
+      ...inService('food'),
       $or: [{ item_type: { $ne: 'product' } }, ...(vendorIds.length ? [{ vendor_id: { $nin: vendorIds } }] : [])],
     });
     if (entries.length === 0) return [];

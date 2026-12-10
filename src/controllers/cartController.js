@@ -3,7 +3,8 @@ const cartService = require('../services/cartService');
 const { parseOptionalCoords } = require('../utils/geo');
 
 const getCart = asyncHandler(async (req, res) => {
-  res.json(await cartService.getCart(req.customer._id, parseOptionalCoords(req.query)));
+  // ?service=grocery for the grocery basket; food otherwise (older apps).
+  res.json(await cartService.getCart(req.customer._id, parseOptionalCoords(req.query), cartService.parseService(req.query.service)));
 });
 
 const add = asyncHandler(async (req, res) => {
@@ -23,7 +24,8 @@ const update = asyncHandler(async (req, res) => {
     await cartService.updateQuantity(
       req.customer._id,
       req.params.menu_item_id,
-      req.body?.quantity
+      req.body?.quantity,
+      req.body?.substitution
     )
   );
 });
@@ -33,7 +35,7 @@ const remove = asyncHandler(async (req, res) => {
 });
 
 const clear = asyncHandler(async (req, res) => {
-  res.json(await cartService.clear(req.customer._id));
+  res.json(await cartService.clear(req.customer._id, cartService.parseService(req.query.service)));
 });
 
 const replace = asyncHandler(async (req, res) => {

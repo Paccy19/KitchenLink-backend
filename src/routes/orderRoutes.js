@@ -11,6 +11,21 @@ const router = Router();
 
 router.get('/payment-methods', orderController.paymentMethods);
 router.post('/checkout', requireAuth, orderController.checkout);
+/**
+ * POST /orders/:id/review { rating 1-5, comment } — the customer rates a
+ * finished order (food or groceries), once; the seller's rating follows.
+ */
+router.post('/:order_id/review', requireAuth, require('../utils/asyncHandler')(async (req, res) => {
+  const ApiError = require('../utils/ApiError');
+  const { Order, Feedback, Vendor } = require('../models');
+  const order = /^[a-f0-9]{24}$/i.test(req.params.order_id) ? await Order.findOne({ _id: req.params.order_id, customer_id: req.customer._id }).lean() : null;
+  if (!order) throw ApiError.notFound('Order not found.', 'ORDER_NOT_FOUND');
+  if (order.status !== 'delivered') throw ApiError.conflict('You can review an order once you have received it.', 'ORDER_NOT_FINISHED');
+  const result = await require('../services/kitchen/customerService').leaveFeedback(order, { ...req.body, is_public: req.body?.is_public !== false });
+  const [agg] = await Feedback.aggregate([{ $match: { vendor_id: order.vendor_id } }, { $group: { _id: null, avg: { $avg: '$rating' } } }]);
+  if (agg) await Vendor.updateOne({ _id: order.vendor_id }, { $set: { rating: Math.round(agg.avg * 10) / 10 } });
+  res.status(201).json(result);
+}));
 // Big events: the price for a kitchen's event offer, then the order itself.
 router.post('/event-quote', orderController.eventQuote);
 router.post('/event-checkout', requireAuth, orderController.eventCheckout);

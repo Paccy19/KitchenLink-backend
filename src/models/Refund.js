@@ -22,11 +22,14 @@ const REFUND_STATUSES = ['pending', 'completed', 'failed'];
  *                            when resolving a dispute: the part the customer
  *                            had already paid (the order stays active)
  */
-const REFUND_KINDS = ['order_cancelled', 'delivery_fee_adjustment', 'item_unavailable', 'order_change'];
+const REFUND_KINDS = ['order_cancelled', 'delivery_fee_adjustment', 'item_unavailable', 'order_change', 'taxi_booking'];
 
 const refundSchema = new mongoose.Schema(
   {
-    order_id: { type: ObjectId, ref: 'Order', required: true },
+    order_id: { type: ObjectId, ref: 'Order', required() { return !this.taxi_booking_id; }, default: null },
+    // TAXI: money back for a seat (cancelled, no-show remainder or a dispute).
+    // `order_number` then holds the booking reference.
+    taxi_booking_id: { type: ObjectId, ref: 'TaxiBooking', default: null, index: true },
     kind: { type: String, enum: REFUND_KINDS, default: 'order_cancelled' },
     special_delivery_request_id: { type: ObjectId, ref: 'SpecialDeliveryRequest', default: null },
     order_number: { type: String, default: '' },
@@ -62,7 +65,11 @@ const refundSchema = new mongoose.Schema(
 // Replaces the older unique { order_id } index (dropped at start-up by
 // scripts/migrateSpecialDelivery.js). Old refunds have no kind: they are
 // cancellations, and "missing" never clashes with a delivery adjustment.
-refundSchema.index({ order_id: 1, kind: 1 }, { unique: true, name: 'one_refund_per_order_and_kind' });
+// One refund per order and kind (orders only: taxi refunds have no order).
+refundSchema.index(
+  { order_id: 1, kind: 1 },
+  { unique: true, name: 'one_refund_per_order_and_kind_v2', partialFilterExpression: { order_id: { $type: 'objectId' } } }
+);
 refundSchema.index({ status: 1, created_at: -1 });
 refundSchema.index({ customer_id: 1, created_at: -1 });
 

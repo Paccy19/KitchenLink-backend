@@ -76,6 +76,54 @@ const config = {
   mongoUri:
     process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/online_food_kitchen',
   databaseProblems: databaseProblems(),
+  // The customer services (Food, Groceries, Taxi). Taxi stays closed until
+  // it is ready and allowed to run (TAXI_ENABLED=true opens it).
+  services: {
+    taxiEnabled: process.env.TAXI_ENABLED === 'true',
+  },
+  // TAXI (route-based ride sharing): limits and the route-matching thresholds.
+  taxi: {
+    seatsMax: numberFromEnv(process.env.TAXI_SEATS_MAX, 8),
+    contributionMaxRwf: numberFromEnv(process.env.TAXI_CONTRIBUTION_MAX_RWF, 200000),
+    // Journeys can be published up to this many days ahead.
+    maxDaysAhead: numberFromEnv(process.env.TAXI_MAX_DAYS_AHEAD, 30),
+    // A journey leaving within this many minutes is "leaving now".
+    immediateWithinMinutes: numberFromEnv(process.env.TAXI_IMMEDIATE_MINUTES, 30),
+    matching: {
+      // Farthest a pickup / drop-off may be from the driver's route (meters).
+      pickupRadiusM: numberFromEnv(process.env.TAXI_PICKUP_RADIUS_M, 2000),
+      dropoffRadiusM: numberFromEnv(process.env.TAXI_DROPOFF_RADIUS_M, 2000),
+      // Default flexibility around the passenger's time, and its maximum (minutes).
+      timeWindowMinutes: numberFromEnv(process.env.TAXI_TIME_WINDOW_MINUTES, 60),
+      timeWindowMaxMinutes: numberFromEnv(process.env.TAXI_TIME_WINDOW_MAX_MINUTES, 240),
+      // Share of the passenger's trip that must be on the driver's route.
+      minOverlapRatio: numberFromEnv(process.env.TAXI_MIN_OVERLAP, 0.6),
+      // Shortest shared stretch that counts as going the same way (meters).
+      minSharedM: numberFromEnv(process.env.TAXI_MIN_SHARED_M, 500),
+      // Detour limits: the driver's default, and the platform's maximum (meters).
+      defaultDetourM: numberFromEnv(process.env.TAXI_DEFAULT_DETOUR_M, 2000),
+      maxDetourM: numberFromEnv(process.env.TAXI_MAX_DETOUR_M, 10000),
+      // Average speed used for the extra time of a detour (km/h).
+      detourSpeedKmh: numberFromEnv(process.env.TAXI_DETOUR_SPEED_KMH, 25),
+      candidateLimit: numberFromEnv(process.env.TAXI_CANDIDATE_LIMIT, 60),
+      resultLimit: numberFromEnv(process.env.TAXI_RESULT_LIMIT, 20),
+    },
+    // Money and policies.
+    payments: {
+      // KitchenLink's share of each seat contribution.
+      platformFeePercent: numberFromEnvOrZero(process.env.TAXI_PLATFORM_FEE_PERCENT, 10),
+      // Cancelling a confirmed seat at least this long before departure is free.
+      freeCancelMinutes: numberFromEnv(process.env.TAXI_FREE_CANCEL_MINUTES, 60),
+      // Later than that: this share of the contribution goes to the driver.
+      lateCancelFeePercent: numberFromEnvOrZero(process.env.TAXI_LATE_CANCEL_FEE_PERCENT, 50),
+      // A passenger who does not show up: this share goes to the driver.
+      noShowFeePercent: numberFromEnvOrZero(process.env.TAXI_NO_SHOW_FEE_PERCENT, 50),
+      // How long after a ride either side may open a dispute (hours).
+      disputeWindowHours: numberFromEnv(process.env.TAXI_DISPUTE_WINDOW_HOURS, 72),
+      // Smallest payout a driver can ask for (RWF).
+      minPayoutRwf: numberFromEnv(process.env.TAXI_MIN_PAYOUT_RWF, 1000),
+    },
+  },
   geo: {
     defaultRadiusKm: numberFromEnv(process.env.DEFAULT_RADIUS_KM, 5),
     maxRadiusKm: numberFromEnv(process.env.MAX_RADIUS_KM, 50),

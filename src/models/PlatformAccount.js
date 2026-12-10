@@ -25,6 +25,12 @@ const platformAccountSchema = new mongoose.Schema(
     // The owner's money: commission + adjustments - withdrawn by the owner.
     commission_balance_rwf: { type: Number, default: 0 },
     unreconciled_rwf: { type: Number, default: 0 },
+    // TAXI: paid seats not yet settled, what taxi drivers are owed, platform fees.
+    taxi_held_rwf: { type: Number, default: 0 },
+    taxi_driver_payable_rwf: { type: Number, default: 0 },
+    total_taxi_collected_rwf: { type: Number, default: 0 },
+    total_taxi_fees_rwf: { type: Number, default: 0 },
+    total_taxi_payouts_rwf: { type: Number, default: 0 },
     total_adjustments_rwf: { type: Number, default: 0 },
     // Late-pickup penalties kept from riders' delivery fees (platform money).
     total_driver_penalties_rwf: { type: Number, default: 0 },

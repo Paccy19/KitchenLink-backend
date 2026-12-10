@@ -55,9 +55,9 @@ class VendorCategoryService {
   }
 
   /** Every vendor type with the categories it gets (registration preview). */
-  async typesWithDefaults() {
+  async typesWithDefaults(service = null) {
     return Promise.all(
-      VENDOR_TYPES.map(async (type) => ({
+      VENDOR_TYPES.filter((type) => !service || type.service === service).map(async (type) => ({
         ...type,
         default_categories: (await this.defaultsFor(type.code)).map((category) => ({ id: String(category._id), name: category.name })),
       }))

@@ -99,6 +99,13 @@ const orderSchema = new mongoose.Schema(
         sku: { type: String, default: '' },
         // Stock was taken for this line at checkout (given back once if the order is cancelled).
         stock_reserved: { type: Boolean, default: false },
+        // GROCERIES: one quantity is `unit_amount` `unit` (e.g. 0.5 kg), and
+        // what the customer allows if it runs out: 'none' or 'similar'.
+        unit: { type: String, default: 'piece' },
+        unit_amount: { type: Number, default: 1 },
+        substitution: { type: String, enum: ['none', 'similar', null], default: null },
+        // The shop replaced it (what the customer ordered first).
+        substituted_for: { type: String, default: '' },
         // Null on big-event orders: their one line is the kitchen's event plate.
         menu_item_id: {
           type: mongoose.Schema.Types.ObjectId,
@@ -427,6 +434,9 @@ const orderSchema = new mongoose.Schema(
       enum: config.orders.orderTypes,
       default: 'immediate',
     },
+    // Which service the order belongs to: food (a kitchen) or grocery (a
+    // shop). Older orders have none and are food.
+    service: { type: String, enum: ['food', 'grocery'], default: 'food' },
     scheduled_for: { type: Date, default: null },
     special_text: { type: String, default: '' },
     status: {

@@ -8,6 +8,11 @@ const customerSchema = new mongoose.Schema(
     // phone. Unique among customers. Absent for customers who signed up with
     // an email and have not verified a phone yet.
     phone_number: { type: String },
+    // TAXI: someone to tell in an emergency (the passenger can share their ride with them).
+    taxi_emergency_contact: {
+      name: { type: String, default: '', trim: true },
+      phone: { type: String, default: '', trim: true },
+    },
     // A phone given but not proven yet (email sign-up, or a change waiting for
     // its code). Never proof of ownership, never used to sign in, not unique.
     pending_phone_number: { type: String, default: undefined },

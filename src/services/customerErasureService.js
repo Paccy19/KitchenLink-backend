@@ -113,6 +113,25 @@ class CustomerErasureService {
     ).modifiedCount;
 
     summary.notifications = (await Notification.deleteMany({ customer_id: id })).deletedCount;
+    // TAXI: identity and documents of a driver go; open journeys and ride
+    // requests end; bookings keep their money records, not their messages or places.
+    {
+      const { TaxiDriver, TaxiJourney, TaxiBooking, TaxiRideRequest } = require('../models');
+      const driver = await TaxiDriver.findOne({ customer_id: id }).lean();
+      if (driver) {
+        for (const doc of driver.verification_documents || []) await Promise.resolve(deleteLocalUpload?.(doc.url)).catch(() => null);
+        await TaxiDriver.updateOne({ _id: driver._id }, {
+          $set: { full_name: ERASED_NAME, phone: '', national_id_number: '', licence_number: '', profile_photo_url: '', verification_documents: [], status: 'suspended', rejection_reason: 'Account erased', 'vehicle.plate_number': '' },
+        });
+        await TaxiJourney.updateMany({ driver_customer_id: id, status: { $in: ['draft', 'published'] } }, { $set: { status: 'cancelled', cancel_reason: 'Account closed', cancelled_at: new Date() } });
+      }
+      summary.taxi_ride_requests = (await TaxiRideRequest.deleteMany({ passenger_customer_id: id })).deletedCount;
+      await TaxiBooking.updateMany(
+        { $or: [{ passenger_customer_id: id }, { driver_customer_id: id }] },
+        { $set: { messages: [], 'pickup.label': '', 'dropoff.label': '', payment_phone: '' }, $unset: { share_token: 1 } }
+      );
+      await Customer.updateOne({ _id: id }, { $set: { taxi_emergency_contact: { name: '', phone: '' } } });
+    }
     await Promise.all([
       CartItem.deleteMany({ customer_id: id }),
       WishlistItem.deleteMany({ customer_id: id }),

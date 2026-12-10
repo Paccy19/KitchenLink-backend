@@ -417,7 +417,7 @@ const BUILDERS = {
   async inventory(vid, period, active) {
     const [items, movements, products] = await Promise.all([
       models.InventoryItem.find({ vendor_id: vid, deleted_at: null }).lean(),
-      models.StockMovement.find({ vendor_id: vid, ...inPeriod('created_at', period) }).sort({ created_at: -1 }).limit(RECORD_CAP).lean(),
+      models.StockMovement.find({ vendor_id: vid, item_id: { $type: 'objectId' }, ...inPeriod('created_at', period) }).sort({ created_at: -1 }).limit(RECORD_CAP).lean(),
       active.store ? models.Product.find({ vendor_id: vid, deleted_at: null, status: { $ne: 'archived' }, track_stock: true }).lean() : [],
     ]);
     const names = new Map(items.map((i) => [String(i._id), i]));

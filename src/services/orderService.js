@@ -1,5 +1,6 @@
 const crypto = require('crypto');
-const { vendorTypeLabel } = require('../config/vendorTypes');
+const { vendorTypeLabel, serviceOf, parseSellerService } = require('../config/vendorTypes');
+const { groceryItemFields } = require('../utils/productUnits');
 const vendorOrderingService = require('./vendorOrderingService');
 const mongoose = require('mongoose');
 const config = require('../config');
@@ -188,7 +189,11 @@ const fulfillmentFields = (order, vendor) => ({
 });
 
 /** Pickup orders are "collected", not "delivered"; neither they nor kitchen-delivered orders get a rider. */
+// Grocery orders are packed by a shop, not cooked.
+const GROCERY_STATUS_LABELS = { placed: 'Sent to the shop', confirmed: 'Accepted by the shop', preparing: 'Packing your groceries', ready: 'Packed and ready' };
+
 const customerStatusLabel = (order, status = order.status) =>
+  (order.service === 'grocery' && GROCERY_STATUS_LABELS[status]) ||
   // Products are packed, not cooked: the label follows what is in the order.
   (status === 'preparing' && order.fulfillment !== 'dine_in' && { products: 'Preparing your products', mixed: 'Preparing your order' }[contentsOf(order)]) ||
   (order.fulfillment === 'pickup' && orders.pickupStatusLabels[status]) ||
@@ -223,6 +228,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   order_number: order.order_number,
   ...fulfillmentFields(order, vendor),
   order_type: order.order_type || 'immediate',
+  service: order.service || 'food',
   order_type_label:
     orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
   scheduled_for: order.scheduled_for ?? null,
@@ -269,6 +275,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
     image_url: item.image_url || null,
     department_name: item.department_name || null,
     service_status: item.service_status || 'pending',
+    ...(item.item_type === 'product' ? groceryItemFields(item) : {}),
   })),
   // Each department's part of the order and how far it is.
   departments: ticketService.ticketProgress(order),
@@ -343,6 +350,7 @@ const serializeTracking = (order, vendor, payment, delivery) => {
     order_number: order.order_number,
     ...fulfillmentFields(order, vendor),
     order_type: order.order_type || 'immediate',
+    service: order.service || 'food',
     order_type_label:
       orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
     scheduled_for: order.scheduled_for ?? null,
@@ -528,8 +536,10 @@ class OrderService {
       });
     }
 
-    // One cart, one order: the kitchen's dishes and its store products together.
-    const cartLines = await cartRepository.list(customerId);
+    // One basket, one order: the seller's dishes and its store products
+    // together. `service` picks the basket (food unless the app says grocery).
+    const service = parseSellerService(body?.service);
+    const cartLines = await cartRepository.list(customerId, service);
     const entries = cartLines.filter((entry) => entry.item_type !== 'product' && entry.menu_item_id);
     const productEntries = cartLines.filter((entry) => entry.item_type === 'product' && entry.product_id);
     if (entries.length === 0 && productEntries.length === 0) {
@@ -559,7 +569,7 @@ class OrderService {
 
     const vendor = await vendorRepository.findById(vendorIds[0]);
     if (!vendor || !vendor.is_active) {
-      throw ApiError.conflict('This kitchen is currently closed.', 'VENDOR_UNAVAILABLE');
+      throw ApiError.conflict(`This ${service === 'grocery' ? 'shop' : 'kitchen'} is currently closed.`, 'VENDOR_UNAVAILABLE');
     }
     // Immediate orders need the kitchen open right now; scheduled orders and
     // pre-orders are for later, when the vendor will have opened again.
@@ -610,6 +620,7 @@ class OrderService {
       product_id: entry.product_id._id,
       variant_id: entry.variant_key && entry.variant_key !== 'none' ? entry.variant_key : null,
       quantity: entry.quantity,
+      substitution: entry.substitution || 'similar',
     }));
     const productPreview = productEntries.map((entry) => {
       const variant = entry.variant_key && entry.variant_key !== 'none' ? (entry.product_id.variants || []).find((v) => String(v._id) === entry.variant_key) : null;
@@ -696,6 +707,7 @@ class OrderService {
       payment_details: paymentDetails,
       payment_status: 'pending',
       order_type: orderType,
+      service: serviceOf(vendor.vendor_type),
       scheduled_for: scheduledFor,
       special_text: specialText,
       status: 'placed',
@@ -721,7 +733,11 @@ class OrderService {
 
     const { updatedOrder, payment } = await this.#payAndAnnounce(order, { vendor, paymentMethod, simulate });
 
-    await cartRepository.clear(customerId);
+    // Products sold: their stock history.
+    if (productLines.length) await storeStock.logMovements(vendor._id, order.items || productLines, { reason: 'order', sign: -1, order, note: 'Sold' });
+
+    // Only this basket: the other service's basket stays.
+    await cartRepository.clear(customerId, service);
 
     return serializeDetail({ ...order, ...updatedOrder }, vendor, payment);
   }
@@ -1160,6 +1176,8 @@ class OrderService {
 
     const { orders: list, total } = await orderRepository.listByCustomer(customerId, {
       status: query.status,
+      // Optional: one service's orders (food or grocery); every order otherwise.
+      service: query.service ? parseSellerService(query.service) : null,
       limit,
       offset,
     });
@@ -1170,10 +1188,17 @@ class OrderService {
         serializeRefund(refund),
       ])
     );
+    // The customer's own ratings of the delivered orders on this page (POST /orders/:id/review).
+    const delivered = list.filter((order) => order.status === 'delivered').map((order) => order._id);
+    const reviews = new Map(
+      (delivered.length ? await require('../models').Feedback.find({ order_id: { $in: delivered } }).select('order_id rating comment').lean() : [])
+        .map((f) => [String(f.order_id), { rating: f.rating, comment: f.comment || '' }])
+    );
     const detailed = await Promise.all(
       list.map(async (order) => {
         const { vendor, payment, delivery } = await this.#loadWithVendor(order);
-        return serializeDetail(order, vendor, payment, delivery, refunds.get(String(order._id)) || null);
+        const detail = serializeDetail(order, vendor, payment, delivery, refunds.get(String(order._id)) || null);
+        return { ...detail, my_review: order.status === 'delivered' ? reviews.get(String(order._id)) || null : null };
       })
     );
 
@@ -1207,7 +1232,10 @@ class OrderService {
     const order = await this.#withPickupCode(await this.#loadOrder(customerId, orderId));
     const { vendor, payment, delivery } = await this.#loadWithVendor(order);
     await this.#ensureDeliveryCodeNotification(order, delivery);
-    return serializeDetail(order, vendor, payment, delivery, await refundService.forOrder(order._id));
+    const detail = serializeDetail(order, vendor, payment, delivery, await refundService.forOrder(order._id));
+    // The customer's own rating of this order, once given (POST /orders/:id/review).
+    const review = order.status === 'delivered' ? await require('../models').Feedback.findOne({ order_id: order._id }).select('rating comment').lean() : null;
+    return { ...detail, my_review: review ? { rating: review.rating, comment: review.comment || '' } : null };
   }
 
   /** The customer answers the kitchen about a dish it can't make. */

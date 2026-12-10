@@ -33,6 +33,12 @@ const TRANSACTION_TYPES = [
   // Money actually sent out to a vendor/driver when an admin completes a
   // withdrawal (their earnings were booked as payouts at order completion).
   'withdrawal',
+  // TAXI: a passenger's seat payment (held), the driver's share and the
+  // platform's fee when a ride settles. Refunds and payouts use 'refund' and
+  // 'withdrawal' (with taxi_booking_id / taxi_driver_id).
+  'taxi_payment',
+  'taxi_driver_earning',
+  'taxi_platform_fee',
 ];
 
 const transactionSchema = new mongoose.Schema(
@@ -67,6 +73,8 @@ const transactionSchema = new mongoose.Schema(
       ref: 'Driver',
       default: null,
     },
+    taxi_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiBooking', default: null, index: true },
+    taxi_driver_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiDriver', default: null, index: true },
     reference: { type: String, default: '' },
     description: { type: String, default: '' },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },

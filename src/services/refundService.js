@@ -38,10 +38,12 @@ const serializeRefund = (refund, { admin = false } = {}) => {
   if (!refund) return null;
   const out = {
     id: String(refund._id),
-    order_id: String(refund.order_id?._id || refund.order_id),
+    order_id: refund.order_id ? String(refund.order_id?._id || refund.order_id) : null,
+    // TAXI refunds have a booking instead of an order (order_number = its reference).
+    taxi_booking_id: refund.taxi_booking_id ? String(refund.taxi_booking_id) : null,
     order_number: refund.order_number || '',
     kind: refund.kind || 'order_cancelled',
-    kind_label: refund.kind === 'delivery_fee_adjustment' ? 'Delivery fee reduced' : refund.kind === 'item_unavailable' ? 'Dish not available' : refund.kind === 'order_change' ? 'Order changed' : 'Order cancelled',
+    kind_label: refund.kind === 'delivery_fee_adjustment' ? 'Delivery fee reduced' : refund.kind === 'item_unavailable' ? 'Dish not available' : refund.kind === 'order_change' ? 'Order changed' : refund.kind === 'taxi_booking' ? 'Taxi ride' : 'Order cancelled',
     special_delivery_request_id: refund.special_delivery_request_id ? String(refund.special_delivery_request_id) : null,
     amount_rwf: refund.amount_rwf,
     status: refund.status,
@@ -183,6 +185,27 @@ class RefundService {
     return this.#dispatch(refund, `${what} on ${refund?.order_number}`);
   }
 
+  /**
+   * TAXI: money back for a seat (taxiMoneyService decides how much). Same
+   * queue as order refunds: sent automatically when a payout service is set
+   * up, otherwise an admin sends it and records the reference.
+   */
+  async openTaxiRefund({ booking, amount, by = 'system', reason = '' }) {
+    const { Refund } = require('../models');
+    const refund = await Refund.create({
+      taxi_booking_id: booking._id,
+      kind: 'taxi_booking',
+      order_number: booking.reference,
+      customer_id: booking.passenger_customer_id,
+      amount_rwf: amount,
+      payment_method: 'mobile_money',
+      destination: { type: 'mobile_money', phone: booking.payment_phone || '' },
+      cancelled_by: { passenger: 'customer', driver: 'vendor', admin: 'admin' }[by] || 'system',
+      reason: String(reason || '').slice(0, 300),
+    });
+    return this.#dispatch(refund.toObject(), `for taxi booking ${booking.reference}`);
+  }
+
   /** Sends a new refund automatically when possible, otherwise asks an admin. */
   async #dispatch(refund, what) {
     if (!refund || refund.status !== 'pending') return refund;
@@ -233,7 +256,8 @@ class RefundService {
       direction: 'debit',
       status: 'refunded',
       amount_rwf: done.amount_rwf,
-      order_id: done.order_id,
+      order_id: done.order_id || null,
+      taxi_booking_id: done.taxi_booking_id || null,
       customer_id: done.customer_id,
       reference: reference || done.order_number || '',
       description: `Refund for ${done.order_number} sent to ${destinationLabel(done.destination)}`,
@@ -241,7 +265,9 @@ class RefundService {
     });
     // Only a cancellation refunds the order; a reduced delivery fee gives part
     // of the money back and the order goes on.
-    if ((done.kind || 'order_cancelled') === 'order_cancelled') {
+    if (done.kind === 'taxi_booking') {
+      await require('./taxi/taxiMoneyService').onRefundSent(done);
+    } else if ((done.kind || 'order_cancelled') === 'order_cancelled') {
       await orderRepository.update(done.order_id, { payment_status: 'refunded' });
       const payment = await paymentRepository.findLatestByOrder(done.order_id);
       if (payment && payment.status === 'successful') await paymentRepository.update(payment._id, { status: 'refunded' });
@@ -272,7 +298,14 @@ class RefundService {
 
   #notifyCustomer(refund, title, body) {
     notificationService
-      .notifyCustomerOrder(refund.customer_id, { orderId: refund.order_id, orderNumber: refund.order_number, title, body, type: 'refund_update' })
+      .notifyCustomerOrder(refund.customer_id, {
+        orderId: refund.order_id,
+        orderNumber: refund.order_number,
+        title,
+        body,
+        type: 'refund_update',
+        ...(refund.taxi_booking_id ? { link: `/taxi/bookings/${refund.taxi_booking_id}` } : {}),
+      })
       .catch(() => null);
   }
 

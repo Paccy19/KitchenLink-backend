@@ -288,7 +288,10 @@ class VendorRepository {
 
   /** Active vendors with an orderable "Tomorrow's Special", soonest first. */
   async findActiveSpecials(limit = 30) {
+    const { typeCodesFor } = require('../config/vendorTypes');
     return Vendor.find({
+      // Tomorrow's Special is a food feature.
+      vendor_type: { $in: typeCodesFor('food') },
       is_active: true,
       deleted_at: null,
       'special.is_active': true,

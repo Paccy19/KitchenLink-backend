@@ -21,11 +21,12 @@ const {
   vendorTypeLabel,
   isTypeLocked,
   nationwideFor,
+  assertSameService,
 } = require('../config/vendorTypes');
 
 /** Every type with how many vendors have it (zero included), for grouping. */
 const typeBreakdown = (counts) =>
-  VENDOR_TYPES.map((type) => ({ code: type.code, label: type.label, count: counts[type.code] || 0 }));
+  VENDOR_TYPES.map((type) => ({ code: type.code, label: type.label, service: type.service, count: counts[type.code] || 0 }));
 
 const VENDOR_STATUSES = ['pending', 'approved', 'rejected', 'suspended'];
 
@@ -36,7 +37,14 @@ class AdminVendorService {
       maxLimit: config.admin.limits.listMax,
     });
     const status = parseEnum(query.status, VENDOR_STATUSES, 'status');
-    const vendorTypes = parseVendorTypeFilter(query);
+    // Admins see every seller unless they pick a service or a type.
+    // `?service=` scopes to one service; types alone may mix food and grocery.
+    const rawTypes = query.vendor_type ?? query.vendor_types;
+    const vendorTypes = query.service
+      ? parseVendorTypeFilter(query)
+      : rawTypes
+        ? [...new Set((Array.isArray(rawTypes) ? rawTypes : [rawTypes]).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean).map(parseVendorType))]
+        : null;
     const [{ vendors, total }, typeCounts] = await Promise.all([
       vendorRepository.adminList({
         status,
@@ -225,6 +233,7 @@ class AdminVendorService {
     const note = parseOptionalText(body.reason, { field: 'reason', max: 300 }) || '';
     const nextType =
       decision === 'reject' ? vendor.vendor_type : decision === 'approve' ? requested : parseVendorType(body.vendor_type);
+    assertSameService(vendor.vendor_type, nextType);
 
     let updated = await vendorRepository.update(vendorId, {
       vendor_type: nextType,

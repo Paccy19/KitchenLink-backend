@@ -43,6 +43,9 @@ router.delete('/store/products/:product_id', ...act, store, can('store.products'
 router.post('/store/products/:product_id/images', ...act, store, can('store.products'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
 router.delete('/store/products/:product_id/images', ...act, store, can('store.products'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
 router.post('/store/products/:product_id/stock', ...act, store, can('store.products'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+router.get('/store/products/:product_id/stock-history', ...auth, store, can('store.view', 'store.products'), json((req) => storeService.stockHistory(k(req), req.params.product_id)));
+// Groceries: an item ran out after the order: replace it (if the customer allowed it) or take it off.
+router.post('/store/orders/:order_id/items/:item_id/unavailable', ...act, store, can('store.orders'), json((req) => require('../services/groceryService').itemUnavailable(k(req), req.params.order_id, req.params.item_id, req.body)));
 router.get('/store/orders', ...auth, store, can('store.view', 'store.orders'), json((req) => storeService.listOrders(k(req), req.query)));
 // Store orders are the kitchen's normal orders that have products: here their store ticket is confirmed, packed and made ready.
 // (Payment, the bill, pickup codes and delivery are the order's, as for any order.)

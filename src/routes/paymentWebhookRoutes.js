@@ -18,7 +18,9 @@ router.post('/paypack/webhook', async (req, res) => {
     try {
       const status = paypackService.statusOf(data.status);
       const settledSeatPayment = await tablePaymentService.settleProviderPayment(String(data.ref), status);
-      if (!settledSeatPayment) await orderService.settleProviderPayment(String(data.ref), status);
+      // A taxi seat payment, else an order's.
+      const settledTaxi = settledSeatPayment ? null : await require('../services/taxi/taxiMoneyService').settleProviderPayment(String(data.ref), status);
+      if (!settledSeatPayment && !settledTaxi) await orderService.settleProviderPayment(String(data.ref), status);
     } catch (error) {
       console.error('[payments] Paypack webhook failed:', error.message);
       return res.status(500).json({ error: { code: 'WEBHOOK_FAILED', message: 'Try again.' } });

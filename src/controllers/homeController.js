@@ -71,4 +71,23 @@ const search = asyncHandler(async (req, res) => {
   res.json(await searchService.search({ q: req.query.q, coords, vendorTypes: parseVendorTypeFilter(req.query) }));
 });
 
-module.exports = { feed, categories, nearbyVendors, mapVendors, allVendors, dishes, search };
+/**
+ * GET /home/services — the three services on the home page, in order, with
+ * whether each is open. Grocery shops count only approved, active ones.
+ */
+const services = asyncHandler(async (req, res) => {
+  const config = require('../config');
+  const { SERVICES, typeCodesFor } = require('../config/vendorTypes');
+  const { Vendor } = require('../models');
+  const groceryShops = await Vendor.countDocuments({ vendor_type: { $in: typeCodesFor('grocery') }, is_active: true, deleted_at: null });
+  res.json({
+    services: SERVICES.map((service) => ({
+      ...service,
+      available: service.code === 'taxi' ? config.services.taxiEnabled : true,
+      status: service.code === 'taxi' && !config.services.taxiEnabled ? 'coming_soon' : 'open',
+      ...(service.code === 'grocery' ? { seller_count: groceryShops } : {}),
+    })),
+  });
+});
+
+module.exports = { feed, categories, nearbyVendors, mapVendors, allVendors, dishes, search, services };

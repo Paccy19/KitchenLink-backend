@@ -192,7 +192,7 @@ async function build(vendorId, period, { scope = null, financial = true, withCom
       .lean(),
     departmentService.listForVendor(vid),
     financial ? Invoice.find({ vendor_id: vid, $or: [{ created_at: range }, { 'payments.at': range }, { 'refunds.at': range }] }).lean() : [],
-    StockMovement.find({ vendor_id: vid, created_at: range, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
+    StockMovement.find({ vendor_id: vid, item_id: { $type: 'objectId' }, created_at: range, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
     InventoryItem.find({ vendor_id: vid, deleted_at: null, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
     MenuItem.find({ vendor_id: vid, deleted_at: null }).select('name department_id is_available').lean(),
     financial ? KitchenStaff.find({ vendor_id: vid }).select('name').lean() : [],

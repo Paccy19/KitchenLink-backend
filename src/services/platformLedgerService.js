@@ -69,11 +69,15 @@ class PlatformLedgerService {
       refundRepository.totalOwed(),
     ]);
 
-    const cash = collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut;
+    // TAXI: seat payments in, payouts out; paid seats not yet settled are
+    // held, taxi drivers' balances are owed, and the platform fees are the owner's.
+    const taxi = await require('./taxi/taxiMoneyService').ledgerTerms();
+
+    const cash = collected + taxi.collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut;
     const vendorPayable = vendorBalances + vendorProcessing;
     const driverPayable = driverBalances + driverProcessing;
-    const ownerBalance = commission + adjustments + driverPenalties - ownerPaidOut;
-    const accountedFor = held + vendorPayable + driverPayable + ownerBalance + refundsOwed;
+    const ownerBalance = commission + adjustments + driverPenalties + taxi.fees - ownerPaidOut;
+    const accountedFor = held + taxi.held + vendorPayable + driverPayable + taxi.payable + ownerBalance + refundsOwed;
 
     return platformAccountRepository.saveSnapshot({
       cash_balance_rwf: cash,
@@ -94,6 +98,11 @@ class PlatformLedgerService {
       total_driver_earnings_rwf: driverEarnings,
       total_vendor_payouts_rwf: vendorPaidOut,
       total_driver_payouts_rwf: driverPaidOut,
+      taxi_held_rwf: taxi.held,
+      taxi_driver_payable_rwf: taxi.payable,
+      total_taxi_collected_rwf: taxi.collected,
+      total_taxi_fees_rwf: taxi.fees,
+      total_taxi_payouts_rwf: taxi.paidOut,
       computed_at: new Date(),
     });
   }

@@ -186,6 +186,15 @@ class ModuleService {
     if (body.enabled !== undefined) {
       if (typeof body.enabled !== 'boolean') throw ApiError.badRequest('enabled must be true or false.', { enabled: 'expected true or false' });
       if (body.enabled !== states[key].active) {
+        // A grocery shop sells through its store: it can't switch it off.
+        if (key === 'store' && body.enabled === false) {
+          const { Vendor } = require('../../models');
+          const { serviceOf } = require('../../config/vendorTypes');
+          const vendor = await Vendor.findById(kitchen.vendorId).select('vendor_type').lean();
+          if (vendor && serviceOf(vendor.vendor_type) === 'grocery') {
+            throw ApiError.conflict('A grocery shop sells through its store, so the store stays on.', 'MODULE_REQUIRED');
+          }
+        }
         const refusal = checkChange(states, key, body.enabled);
         if (refusal) throw new ApiError(409, refusal.code, refusal.message, refusal.details);
         action = body.enabled ? 'on' : 'off';

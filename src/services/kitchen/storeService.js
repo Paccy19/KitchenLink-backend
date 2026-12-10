@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
 const { resolveImageUrl } = require('../../utils/uploads');
-const { Product, ProductCategory, Order, CartItem, Customer, Vendor } = require('../../models');
+const { Product, ProductCategory, Order, CartItem, Customer, Vendor, StockMovement } = require('../../models');
 const config = require('../../config');
 const { serializeTicket, paymentBlocks } = require('./ticketService');
 const activity = require('./activityService');
@@ -47,6 +47,8 @@ const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0
 
 const { available, hasVariants, activeVariants } = require('./storeStock');
 
+const { UNITS, WEIGHT_OR_VOLUME, quantityLabel, unitPrice } = require('../../utils/productUnits');
+
 function priceRange(p) {
   if (!hasVariants(p)) return { from: p.price_rwf, to: p.price_rwf };
   const prices = activeVariants(p).map((v) => v.price_rwf);
@@ -81,10 +83,17 @@ function serializeProduct(p, { categories = new Map(), forStaff = false } = {}) 
     sku: p.sku,
     price_rwf: p.price_rwf,
     price_range: priceRange(p),
+    // How it is sold: one quantity = unit_amount unit (e.g. 0.5 kg).
+    unit: p.unit || 'piece',
+    unit_amount: p.unit_amount || 1,
+    step_label: quantityLabel(1, p.unit || 'piece', p.unit_amount || 1),
+    unit_price_rwf: unitPrice(p.price_rwf, p.unit_amount || 1),
+    sold_by_measure: WEIGHT_OR_VOLUME.includes(p.unit),
     image_url: p.image_url || p.images?.[0] || '',
     images: [p.image_url, ...(p.images || [])].filter(Boolean).filter((u, i, a) => a.indexOf(u) === i),
     track_stock: p.track_stock !== false,
     stock: p.track_stock ? (hasVariants(p) ? left : p.stock) : null,
+    stock_label: p.track_stock && left !== null ? quantityLabel(left, p.unit || 'piece', p.unit_amount || 1) : null,
     in_stock: left === null || left > 0,
     has_variants: hasVariants(p),
     variants,
@@ -199,8 +208,23 @@ class StoreService {
       const v = text(body[field], field, { max });
       if (v !== undefined) out[field] = v;
     }
+    // How it is sold (groceries): a unit and the step one quantity buys.
+    if (body.unit !== undefined) {
+      if (!UNITS.includes(body.unit)) throw ApiError.badRequest(`unit must be one of: ${UNITS.join(', ')}.`, { unit: UNITS.join(', ') });
+      out.unit = body.unit;
+    }
+    if (body.unit_amount !== undefined && body.unit_amount !== '') {
+      const amount = Number(body.unit_amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw ApiError.badRequest('unit_amount must be a number above 0.', { unit_amount: 'e.g. 1, 0.5, 250' });
+      out.unit_amount = Math.round(amount * 1000) / 1000;
+    }
     // Price may be left empty (0) while it's a draft or when its options carry the prices.
     if (body.price_rwf !== undefined || !partial) out.price_rwf = wholeNumber(body.price_rwf === '' || body.price_rwf == null ? 0 : body.price_rwf, 'price_rwf');
+    // Or a price per unit (per kg, per litre): the price of one step follows.
+    if (body.unit_price_rwf !== undefined && body.unit_price_rwf !== '' && body.unit_price_rwf !== null) {
+      const perUnit = wholeNumber(body.unit_price_rwf, 'unit_price_rwf');
+      out.price_rwf = Math.round(perUnit * (out.unit_amount ?? current?.unit_amount ?? 1));
+    }
     if (body.category_id !== undefined) {
       if (body.category_id === null || body.category_id === '') out.category_id = null;
       else {
@@ -262,6 +286,14 @@ class StoreService {
   async createProduct(kitchen, body = {}, file = null) {
     const data = await this.#parseProduct(kitchen, { ...body, __file: file }, { partial: false });
     const p = await Product.create({ ...data, vendor_id: kitchen.vendorId });
+    // Opening stock starts the stock history.
+    const opening = [
+      ...(p.track_stock && !(p.variants || []).length && p.stock > 0 ? [{ variant_id: null, delta: p.stock }] : []),
+      ...(p.track_stock ? (p.variants || []).filter((v) => v.stock > 0).map((v) => ({ variant_id: v._id, delta: v.stock })) : []),
+    ];
+    if (opening.length) {
+      await StockMovement.insertMany(opening.map((o) => ({ vendor_id: kitchen.vendorId, product_id: p._id, variant_id: o.variant_id, delta: o.delta, quantity_after: o.delta, reason: 'initial', note: '', actor: kitchen.actor || { type: 'system', id: null, name: '' } })));
+    }
     await activity.record(kitchen, { action: 'store.product_created', target_type: 'product', target_id: p._id, summary: `Added product "${p.name}"` });
     return this.getProduct(kitchen, p._id);
   }
@@ -326,6 +358,18 @@ class StoreService {
     }
     if (!updated) throw ApiError.conflict('There is not that much in stock to remove.', 'NOT_ENOUGH_STOCK');
     const variant = body.variant_id ? (p.variants || []).find((v) => String(v._id) === String(body.variant_id)) : null;
+    // The stock history (GET /vendor/store/products/:id/stock-history).
+    const after = hasVariants(updated) ? (updated.variants.find((v) => String(v._id) === String(body.variant_id))?.stock ?? null) : updated.stock;
+    await StockMovement.create({
+      vendor_id: kitchen.vendorId,
+      product_id: p._id,
+      variant_id: hasVariants(p) ? body.variant_id : null,
+      delta,
+      quantity_after: after,
+      reason: { received: 'purchase', count: 'adjustment', damaged: 'waste', returned: 'return', other: 'adjustment' }[reason],
+      note: text(body.note, 'note', { max: 200 }) || reason,
+      actor: kitchen.actor || { type: 'system', id: null, name: '' },
+    });
     await activity.record(kitchen, {
       action: 'store.stock_adjusted',
       target_type: 'product',
@@ -339,11 +383,35 @@ class StoreService {
     return this.getProduct(kitchen, p._id);
   }
 
+  /** GET /vendor/store/products/:id/stock-history — every stock change of a product. */
+  async stockHistory(kitchen, id) {
+    const p = await this.#product(kitchen, id);
+    const rows = await StockMovement.find({ product_id: p._id }).sort({ created_at: -1 }).limit(200).lean();
+    const LABEL = { purchase: 'Received', adjustment: 'Counted / corrected', waste: 'Damaged or expired', return: 'Returned', order: 'Sold', order_cancelled: 'Order cancelled', substitution: 'Substitution', initial: 'Opening stock' };
+    const variants = new Map((p.variants || []).map((v) => [String(v._id), v.name]));
+    return {
+      product: { id: String(p._id), name: p.name, unit: p.unit || 'piece', unit_amount: p.unit_amount || 1 },
+      movements: rows.map((m) => ({
+        id: String(m._id),
+        at: m.created_at,
+        delta: m.delta,
+        delta_label: `${m.delta > 0 ? '+' : '-'}${quantityLabel(Math.abs(m.delta), p.unit || 'piece', p.unit_amount || 1)}`,
+        quantity_after: m.quantity_after,
+        reason: m.reason,
+        reason_label: LABEL[m.reason] || m.reason,
+        variant_name: m.variant_id ? variants.get(String(m.variant_id)) || '' : '',
+        order_number: m.order_number || '',
+        note: m.note || '',
+        by: m.actor?.name || (m.actor?.type === 'system' ? 'KitchenLink' : ''),
+      })),
+    };
+  }
+
   /* ---------------- storefront (public) ---------------- */
 
   async storefront(vendorId, query = {}) {
     await moduleService.assertActive(vendorId, 'store', { audience: 'public' });
-    const vendor = await Vendor.findById(vendorId).select('name logo_url image_url').lean();
+    const vendor = await Vendor.findById(vendorId).select('name logo_url image_url vendor_type').lean();
     if (!vendor) throw ApiError.notFound('Kitchen not found.', 'VENDOR_NOT_FOUND');
     const filter = { vendor_id: vendorId, deleted_at: null, status: 'published' };
     if (query.category_id) filter.category_id = oid(query.category_id, 'category_id');
@@ -359,7 +427,7 @@ class StoreService {
     const catMap = new Map(categories.map((c) => [String(c._id), c]));
     const used = new Set((await Product.distinct('category_id', { vendor_id: vendorId, deleted_at: null, status: 'published' })).map(String));
     return {
-      vendor: { id: String(vendor._id), name: vendor.name },
+      vendor: { id: String(vendor._id), name: vendor.name, vendor_type: vendor.vendor_type, service: require('../../config/vendorTypes').serviceOf(vendor.vendor_type) },
       categories: categories.filter((c) => used.has(String(c._id))).map((c) => ({ id: String(c._id), name: c.name })),
       products: products.map((p) => serializeProduct(p, { categories: catMap })),
     };
@@ -428,7 +496,13 @@ class StoreService {
       store_ticket: serialized,
       // The rest of the same order (dishes from the kitchen), for context.
       other_items: others.map((i) => ({ name: i.name, quantity: i.quantity, department_name: i.department_name })),
-      lines: (order.items || []).filter((i) => i.item_type === 'product').map((i) => ({ id: String(i._id), name: i.name, variant_name: i.variant_name, sku: i.sku, quantity: i.quantity, price_rwf: i.price_rwf, subtotal_rwf: i.subtotal_rwf, image_url: i.image_url })),
+      lines: (order.items || []).filter((i) => i.item_type === 'product').map((i) => ({
+        id: String(i._id), name: i.name, variant_name: i.variant_name, sku: i.sku, quantity: i.quantity, price_rwf: i.price_rwf, subtotal_rwf: i.subtotal_rwf, image_url: i.image_url,
+        product_id: i.product_id ? String(i.product_id) : null,
+        cancelled: i.service_status === 'cancelled',
+        ...require('../../utils/productUnits').groceryItemFields(i),
+      })),
+      service: order.service || 'food',
     };
   }
 

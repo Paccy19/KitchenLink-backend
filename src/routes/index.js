@@ -104,12 +104,15 @@ router.use('/notifications', notificationRoutes);
 router.use('/support', customerSupportRoutes);
 router.use('/chats', customerChatRoutes);
 router.use('/special-deliveries', customerSpecialDeliveryRoutes);
+router.use('/taxi', require('./taxiRoutes'));
 router.use('/driver/auth', driverAuthRoutes);
 router.use('/driver/support', driverSupportRoutes);
 router.use('/driver', driverRoutes);
 router.use('/internal/deliveries', internalDeliveryRoutes);
 router.use('/admin/auth', adminAuthRoutes);
 router.use('/admin/modules', require('./adminModuleRoutes'));
+router.use('/admin/taxi', require('./adminTaxiRoutes'));
+router.use('/admin/grocery', require('./adminGroceryRoutes'));
 router.use('/admin', adminRoutes);
 
 // Discovery routes remain public; customer routes apply authentication locally.

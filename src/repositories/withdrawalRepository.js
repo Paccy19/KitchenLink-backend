@@ -31,7 +31,7 @@ class WithdrawalRepository {
 
   /** Requested but not yet paid: still owed, just reserved. */
   async totalProcessing(payeeType) {
-    const owner = payeeType === 'driver' ? { payee_type: 'driver' } : { payee_type: { $ne: 'driver' } };
+    const owner = payeeType === 'driver' ? { payee_type: 'driver' } : { payee_type: { $nin: ['driver', 'taxi_driver'] } };
     return this.#sumByStatus(owner, ['processing']);
   }
 
@@ -58,7 +58,7 @@ class WithdrawalRepository {
     if (status) filter.status = status;
     if (payeeType === 'driver') filter.payee_type = 'driver';
     // Legacy vendor withdrawals predate `payee_type`.
-    if (payeeType === 'vendor') filter.payee_type = { $ne: 'driver' };
+    if (payeeType === 'vendor') filter.payee_type = { $nin: ['driver', 'taxi_driver'] };
     if (vendorId) filter.vendor_id = vendorId;
     if (driverId) filter.driver_id = driverId;
 
@@ -105,7 +105,7 @@ class WithdrawalRepository {
   async totalsByStatus({ payeeType } = {}) {
     const match = { deleted_at: null };
     if (payeeType === 'driver') match.payee_type = 'driver';
-    if (payeeType === 'vendor') match.payee_type = { $ne: 'driver' };
+    if (payeeType === 'vendor') match.payee_type = { $nin: ['driver', 'taxi_driver'] };
     const rows = await Withdrawal.aggregate([
       { $match: match },
       { $group: { _id: '$status', total: { $sum: '$amount_rwf' }, count: { $sum: 1 } } },

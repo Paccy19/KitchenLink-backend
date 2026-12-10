@@ -188,8 +188,11 @@ class OrderRepository {
     return result?.total ?? 0;
   }
 
-  async listByCustomer(customerId, { status, limit, offset }) {    const filter = { customer_id: customerId };
+  async listByCustomer(customerId, { status, service = null, limit, offset }) {
+    const filter = { customer_id: customerId };
     if (status) filter.status = status;
+    // Food also matches orders placed before services existed.
+    if (service) filter.service = service === 'grocery' ? 'grocery' : { $ne: 'grocery' };
 
     const [orders, total] = await Promise.all([
       Order.find(filter)

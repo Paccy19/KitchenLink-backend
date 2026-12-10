@@ -172,6 +172,20 @@ const start = async () => {
       console.error('Moving verification documents to private storage failed:', error.message);
     }
 
+    // Refunds: the old unique index counted every order-less (taxi) refund as
+    // the same order; it is replaced by one that only covers orders.
+    try {
+      const { Refund } = require('./models');
+      const indexes = await Refund.collection.indexes().catch(() => []);
+      if (indexes.some((i) => i.name === 'one_refund_per_order_and_kind')) {
+        await Refund.collection.dropIndex('one_refund_per_order_and_kind');
+        await Refund.syncIndexes();
+        console.log('Refund index updated: one refund per order and kind (orders only)');
+      }
+    } catch (error) {
+      console.error('Updating the refund index failed:', error.message);
+    }
+
     platformSweepService.start();
     // Orders nobody has accepted: an urgent alert (and an SMS) after a few minutes.
     require('./services/kitchen/newOrderWatchService').start();

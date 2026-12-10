@@ -8,6 +8,21 @@
  */
 const ApiError = require('../utils/ApiError');
 
+/**
+ * KitchenLink's customer services. Every seller belongs to exactly one,
+ * decided by its business type (`service` on each type below): FOOD kitchens
+ * sell dishes, GROCERY shops sell products. TAXI has no sellers (drivers are
+ * customers who switch on driver mode). Lists that don't name a service show
+ * FOOD, as they always have, so older apps keep working.
+ */
+const SERVICES = [
+  { code: 'food', label: 'Food', seller_label: 'Kitchen', description: 'Meals from kitchens, restaurants and home cooks.' },
+  { code: 'grocery', label: 'Groceries', seller_label: 'Grocery shop', description: 'Fresh food and everyday groceries from shops near you.' },
+  { code: 'taxi', label: 'Taxi', seller_label: 'Driver', description: 'Share a ride with drivers going your way.' },
+];
+const SERVICE_CODES = SERVICES.map((service) => service.code);
+const SELLER_SERVICES = ['food', 'grocery'];
+
 const VENDOR_TYPES = [
   { code: 'home_cook', label: 'Home Cook', description: 'Home-made meals cooked in a family kitchen.' },
   { code: 'restaurant', label: 'Restaurant', description: 'A sit-down or takeaway restaurant with a full menu.' },
@@ -27,7 +42,22 @@ const VENDOR_TYPES = [
     title: 'Other food business',
     description: 'Any food business that does not fit the types above (specialty, niche, or unique concept).',
   },
+  // ---- Groceries ----
+  { code: 'supermarket', service: 'grocery', label: 'Supermarket', description: 'A large shop with groceries and household goods.' },
+  { code: 'grocery_shop', service: 'grocery', label: 'Grocery Shop', description: 'A neighbourhood shop (alimentation) with everyday groceries.' },
+  { code: 'fresh_produce', service: 'grocery', label: 'Fruits & Vegetables', description: 'Fresh fruits and vegetables from a market stall or shop.' },
+  { code: 'butchery', service: 'grocery', label: 'Butchery', description: 'Meat, poultry and fish.' },
+  { code: 'dairy_shop', service: 'grocery', label: 'Dairy Shop', description: 'Milk, yoghurt, cheese and eggs.' },
+  {
+    code: 'other_grocery',
+    service: 'grocery',
+    label: 'Other',
+    title: 'Other grocery business',
+    description: 'Any grocery business that does not fit the types above.',
+  },
 ];
+// Every type above without a service is a FOOD kitchen.
+VENDOR_TYPES.forEach((type) => { type.service = type.service || 'food'; });
 
 /**
  * What each type does well, what it is less suited for, and a short note.
@@ -96,6 +126,42 @@ const PROFILES = {
     less_suited: [],
     note: 'Catch-all for unique businesses — fully open.',
     features: ['immediate', 'scheduled', 'preorder', 'offer_days'],
+  },
+  supermarket: {
+    strengths: ['Wide range of products', 'Household essentials', 'Delivery & pick-up'],
+    less_suited: [],
+    note: 'One shop for the whole shopping list.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
+  grocery_shop: {
+    strengths: ['Everyday groceries', 'Quick orders', 'Close to customers'],
+    less_suited: ['Very large orders'],
+    note: 'The neighbourhood shop, online.',
+    features: ['immediate', 'scheduled', 'pickup'],
+  },
+  fresh_produce: {
+    strengths: ['Fresh fruits', 'Vegetables', 'Sold by kilogram or piece'],
+    less_suited: ['Packaged and household products'],
+    note: 'Fresh produce every day.',
+    features: ['immediate', 'scheduled', 'pickup'],
+  },
+  butchery: {
+    strengths: ['Fresh meat', 'Poultry', 'Fish', 'Cut to order'],
+    less_suited: ['Dry groceries'],
+    note: 'Meat and fish, cut to order.',
+    features: ['immediate', 'scheduled', 'pickup'],
+  },
+  dairy_shop: {
+    strengths: ['Milk', 'Yoghurt', 'Cheese', 'Eggs'],
+    less_suited: ['Dry groceries'],
+    note: 'Fresh dairy every day.',
+    features: ['immediate', 'scheduled', 'pickup'],
+  },
+  other_grocery: {
+    strengths: ['Any grocery products'],
+    less_suited: [],
+    note: 'Catch-all for grocery businesses — fully open.',
+    features: ['immediate', 'scheduled', 'pickup'],
   },
 };
 /**
@@ -173,6 +239,14 @@ const RULES = {
     max_items_per_order: null,
   },
 };
+// Grocery shops: order now or for later (up to a week), no item maximum.
+const GROCERY_RULES = {
+  order_now: true, min_lead_minutes: 30, max_days_ahead: 7,
+  daily_order_limit: null, limit_range: null,
+  min_order_rwf: 0, min_order_range: [0, 50000],
+  max_items_per_order: null,
+};
+['supermarket', 'grocery_shop', 'fresh_produce', 'butchery', 'dairy_shop', 'other_grocery'].forEach((code) => { RULES[code] = { ...GROCERY_RULES }; });
 
 VENDOR_TYPES.forEach((type) => Object.assign(type, PROFILES[type.code], { rules: RULES[type.code] }));
 
@@ -210,6 +284,42 @@ function toVendorTypeCode(value) {
 
 function vendorTypeLabel(code) {
   return BY_CODE.get(toVendorTypeCode(code))?.label || 'Other';
+}
+
+/** The service ('food' | 'grocery') a vendor type belongs to; food when unknown. */
+function serviceOf(code) {
+  return BY_CODE.get(toVendorTypeCode(code))?.service || 'food';
+}
+
+const serviceLabel = (code) => SERVICES.find((service) => service.code === code)?.label || 'Food';
+
+/**
+ * A type change never moves a seller between services: a kitchen does not
+ * become a grocery shop (its menu, store and orders would not fit).
+ */
+function assertSameService(fromCode, toCode) {
+  if (serviceOf(fromCode) !== serviceOf(toCode)) {
+    throw ApiError.badRequest(
+      `A ${serviceLabel(serviceOf(fromCode)) === 'Food' ? 'kitchen' : 'grocery shop'} can't change to ${vendorTypeLabel(toCode)}. Register the other business separately.`,
+      { vendor_type: `expected one of: ${typeCodesFor(serviceOf(fromCode)).join(', ')}` }
+    );
+  }
+}
+
+/** The type codes of a seller service. */
+const typeCodesFor = (service) => VENDOR_TYPES.filter((type) => type.service === service).map((type) => type.code);
+
+/**
+ * Optional `?service=` on public lists: 'food' (the default) or 'grocery'.
+ * Throws on anything else, so a typo never silently shows the wrong shops.
+ */
+function parseSellerService(raw, { fallback = 'food' } = {}) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const value = String(raw).trim().toLowerCase();
+  if (!SELLER_SERVICES.includes(value)) {
+    throw ApiError.badRequest('service is invalid.', { service: `expected one of: ${SELLER_SERVICES.join(', ')}` });
+  }
+  return value;
 }
 
 /**
@@ -282,22 +392,34 @@ function parseVendorType(raw) {
 }
 
 /**
- * Optional list filter: `?vendor_type=home_cook`, `?vendor_type=home_cook,cafe`
- * or `?vendor_type=home_cook&vendor_type=cafe`. Returns null when absent.
+ * Public list filter, always scoped to one service: `?service=grocery` (the
+ * default is food), optionally narrowed by `?vendor_type=home_cook`,
+ * `?vendor_type=home_cook,cafe` or `?vendor_type=home_cook&vendor_type=cafe`.
+ * Returns the type codes to show. A type of another service is refused.
  */
 function parseVendorTypeFilter(query = {}) {
   const raw = query.vendor_type ?? query.vendor_types;
-  if (raw === undefined || raw === null || raw === '') return null;
-  const values = (Array.isArray(raw) ? raw : [raw])
-    .flatMap((entry) => String(entry).split(','))
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  if (values.length === 0) return null;
+  const values = raw === undefined || raw === null || raw === ''
+    ? []
+    : (Array.isArray(raw) ? raw : [raw])
+      .flatMap((entry) => String(entry).split(','))
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+  // Without ?service, the types asked for decide it (an old client asking for a type).
+  const explicit = query.service !== undefined && query.service !== null && query.service !== '';
+  const firstCode = values.length ? toVendorTypeCode(values[0]) : null;
+  const service = parseSellerService(query.service, { fallback: !explicit && firstCode ? serviceOf(firstCode) : 'food' });
+  if (values.length === 0) return typeCodesFor(service);
   const codes = values.map((value) => {
     const code = toVendorTypeCode(value);
     if (!code) {
       throw ApiError.badRequest(`vendor_type "${value}" is not a vendor type.`, {
         vendor_type: `expected one or more of: ${VENDOR_TYPE_CODES.join(', ')}`,
+      });
+    }
+    if (serviceOf(code) !== service) {
+      throw ApiError.badRequest(`vendor_type "${value}" is not a ${serviceLabel(service).toLowerCase()} business.`, {
+        vendor_type: `expected one or more of: ${typeCodesFor(service).join(', ')}`,
       });
     }
     return code;
@@ -334,6 +456,12 @@ const DEFAULT_FOOD_CATEGORIES = {
   meal_prep: ['Meal Prep', 'Prepared Meals'],
   juice_drinks: ['Juices', 'Smoothies', 'Beverages'],
   other: ['General Food'],
+  supermarket: ['Fruits', 'Vegetables', 'Dairy & Eggs', 'Grains & Cereals', 'Cooking Ingredients', 'Household Essentials'],
+  grocery_shop: ['Grains & Cereals', 'Rice & Flour', 'Cooking Ingredients', 'Snacks', 'Household Essentials'],
+  fresh_produce: ['Fruits', 'Vegetables'],
+  butchery: ['Meat & Poultry', 'Fish & Seafood'],
+  dairy_shop: ['Dairy & Eggs'],
+  other_grocery: ['Other Groceries'],
 };
 
 // An existing category that already means the same thing is reused instead
@@ -360,12 +488,30 @@ const DEFAULT_CATEGORY_DESCRIPTIONS = {
   Smoothies: 'Blended fruit smoothies and shakes.',
   Beverages: 'Soft drinks and other beverages.',
   'General Food': 'Food that fits no other category.',
+  Fruits: 'Fresh fruits.',
+  Vegetables: 'Fresh vegetables.',
+  'Meat & Poultry': 'Beef, goat, chicken and other meat.',
+  'Fish & Seafood': 'Fresh and dried fish and seafood.',
+  'Dairy & Eggs': 'Milk, yoghurt, cheese and eggs.',
+  'Grains & Cereals': 'Beans, maize, sorghum and other grains.',
+  'Rice & Flour': 'Rice, flour and pasta.',
+  'Cooking Ingredients': 'Oil, sugar, salt, spices and sauces.',
+  'Household Essentials': 'Cleaning products, soap and paper.',
+  'Other Groceries': 'Groceries that fit no other category.',
 };
 
 /** The default category names for a vendor type (empty for an unknown type). */
 const defaultCategoryNamesFor = (code) => DEFAULT_FOOD_CATEGORIES[toVendorTypeCode(code)] || [];
 
 module.exports = {
+  SERVICES,
+  SERVICE_CODES,
+  SELLER_SERVICES,
+  serviceOf,
+  serviceLabel,
+  typeCodesFor,
+  parseSellerService,
+  assertSameService,
   DEFAULT_FOOD_CATEGORIES,
   DEFAULT_CATEGORY_ALIASES,
   DEFAULT_CATEGORY_DESCRIPTIONS,

@@ -4,7 +4,8 @@ const { isKitchenReady } = require('./deliveryReady');
 const deliverySettings = require('../services/deliverySettingsService');
 const dispatchSettingsService = require('../services/dispatchSettingsService');
 const access = require('../config/adminAccess');
-const { vendorTypeLabel, orderingRulesFor, nationwideFor, isTypeLocked } = require('../config/vendorTypes');
+const { vendorTypeLabel, orderingRulesFor, nationwideFor, isTypeLocked, serviceOf } = require('../config/vendorTypes');
+const { groceryItemFields } = require('./productUnits');
 const { usesHandoverCode, isKitchenDelivered, balanceUnpaid } = require('./fulfillment');
 const { isPrivateRef } = require('./uploads');
 
@@ -60,6 +61,7 @@ function serializeVendorCard(vendor, { distanceKm } = {}) {
     name: vendor.name,
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
+    service: serviceOf(vendor.vendor_type),
     // Caterers, chefs and meal-prep kitchens take advance orders only.
     advance_only: !orderingRulesFor(vendor).order_now,
     // Takes orders anywhere in Rwanda (events), bringing far orders itself.
@@ -124,6 +126,7 @@ function serializeDishListing(dish, { nextOpening = null } = {}) {
       name: vendor.name ?? null,
       vendor_type: vendor.vendor_type ?? null,
       vendor_type_label: vendor.vendor_type ? vendorTypeLabel(vendor.vendor_type) : null,
+      service: vendor.vendor_type ? serviceOf(vendor.vendor_type) : null,
       is_open: isOpen,
       opens_at: isOpen ? null : nextOpening,
     },
@@ -197,6 +200,7 @@ function serializeVendorStorefront(vendor, { menu, distanceKm } = {}) {
     name: vendor.name,
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
+    service: serviceOf(vendor.vendor_type),
     rating: vendor.rating,
     estimated_prep_time: vendor.estimated_prep_time,
     delivery_available: Boolean(vendor.delivery_available),
@@ -223,6 +227,7 @@ function serializeVendorAccount(vendor) {
     name: vendor.name,
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
+    service: serviceOf(vendor.vendor_type),
     vendor_type_request: serializeVendorTypeRequest(vendor),
     ordering: orderingRulesFor(vendor),
     nationwide: nationwideFor(vendor),
@@ -420,6 +425,7 @@ function serializeVendorOrder(order, { customer } = {}) {
       subtotal_rwf: item.subtotal_rwf,
       image_url: item.image_url || null,
       id: item._id ? String(item._id) : null,
+      ...(item.item_type === 'product' ? groceryItemFields(item) : {}),
       department_id: item.department_id ? String(item.department_id) : null,
       department_name: item.department_name || null,
       ticket_id: item.ticket_id ? String(item.ticket_id) : null,
@@ -479,6 +485,7 @@ function serializeVendorOrder(order, { customer } = {}) {
     payment_method: order.payment_method,
     payment_status: order.payment_status,
     order_type: order.order_type || 'immediate',
+    service: order.service || 'food',
     order_type_label:
       config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
     scheduled_for: order.scheduled_for ?? null,
@@ -805,6 +812,7 @@ function serializeAdminVendor(vendor) {
     owner_name: vendor.owner_name || '',
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
+    service: serviceOf(vendor.vendor_type),
     vendor_type_request: serializeVendorTypeRequest(vendor),
     // Approved kitchens: the type only changes through the vendor's request.
     vendor_type_locked: isTypeLocked(vendor),
@@ -973,6 +981,7 @@ function serializeAdminOrder(order) {
       quantity: item.quantity,
       subtotal_rwf: item.subtotal_rwf,
       image_url: item.image_url || null,
+      ...(item.item_type === 'product' ? groceryItemFields(item) : {}),
     })),
     subtotal_rwf: order.subtotal_rwf,
     delivery_fee_rwf: order.delivery_fee_rwf,
@@ -1006,6 +1015,7 @@ function serializeAdminOrder(order) {
     payment_method: order.payment_method,
     payment_status: order.payment_status,
     order_type: order.order_type || 'immediate',
+    service: order.service || 'food',
     order_type_label:
       config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
     scheduled_for: order.scheduled_for ?? null,

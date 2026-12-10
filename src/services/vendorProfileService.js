@@ -14,7 +14,7 @@ const { resolveImageUrl } = require('../utils/uploads');
 const vendorRepository = require('../repositories/vendorRepository');
 const notificationService = require('./notificationService');
 const vendorOrderingService = require('./vendorOrderingService');
-const { parseVendorType, vendorTypeLabel, nationwideFor, TRAVEL_FEE_RANGES } = require('../config/vendorTypes');
+const { parseVendorType, vendorTypeLabel, nationwideFor, TRAVEL_FEE_RANGES, assertSameService } = require('../config/vendorTypes');
 const dispatchSettingsService = require('./dispatchSettingsService');
 const { SERVICE_STYLES, LIMITS: EVENT_LIMITS, parseEventPackage, eventPackageFor } = require('../config/eventPackages');
 
@@ -189,6 +189,7 @@ class VendorProfileService {
    */
   async requestTypeChange(vendor, body = {}) {
     const requested = parseVendorType(body.vendor_type);
+    assertSameService(vendor.vendor_type, requested);
     if (requested === vendor.vendor_type) {
       throw ApiError.badRequest('That is already your vendor type.', { vendor_type: 'choose a different type' });
     }

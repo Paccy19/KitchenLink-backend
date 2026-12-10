@@ -35,6 +35,11 @@ const RevokedToken = require('./RevokedToken');
 const SessionActivity = require('./SessionActivity');
 const BigEventDeliverySettings = require('./BigEventDeliverySettings');
 const SpecialDeliveryRequest = require('./SpecialDeliveryRequest');
+const TaxiDriver = require('./TaxiDriver');
+const TaxiJourney = require('./TaxiJourney');
+const TaxiBooking = require('./TaxiBooking');
+const TaxiRideRequest = require('./TaxiRideRequest');
+const TaxiReport = require('./TaxiReport');
 const DeliveryQuotation = require('./DeliveryQuotation');
 const Counter = require('./Counter');
 const AdminLoginChallenge = require('./AdminLoginChallenge');
@@ -112,6 +117,11 @@ module.exports = {
   AdminLoginChallenge,
   BigEventDeliverySettings,
   SpecialDeliveryRequest,
+  TaxiDriver,
+  TaxiJourney,
+  TaxiBooking,
+  TaxiRideRequest,
+  TaxiReport,
   DeliveryQuotation,
   Counter,
   VendorOffer,

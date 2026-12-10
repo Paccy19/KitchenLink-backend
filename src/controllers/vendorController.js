@@ -2,15 +2,21 @@ const asyncHandler = require('../utils/asyncHandler');
 const { parseOptionalCoords, parseRequiredCoords } = require('../utils/geo');
 const vendorService = require('../services/vendorService');
 const homeService = require('../services/homeService');
-const { parseVendorTypeFilter } = require('../config/vendorTypes');
+const { parseVendorTypeFilter, parseSellerService, SERVICES } = require('../config/vendorTypes');
 const vendorCategoryService = require('../services/vendorCategoryService');
 
 /**
  * GET /vendors/types — every vendor type with its label and description, and
  * the food categories a kitchen of that type gets automatically.
  */
+/**
+ * GET /vendors/types?service=food|grocery|all — the business types a seller
+ * can register as. Without ?service: food (what older apps expect).
+ */
 const getTypes = asyncHandler(async (req, res) => {
-  res.json({ vendor_types: await vendorCategoryService.typesWithDefaults() });
+  const all = String(req.query.service || '').toLowerCase() === 'all';
+  const service = all ? null : parseSellerService(req.query.service);
+  res.json({ vendor_types: await vendorCategoryService.typesWithDefaults(service), services: SERVICES });
 });
 
 /**

@@ -65,6 +65,9 @@ async function reserve(vendorId, wanted) {
         subtotal_rwf: price * w.quantity,
         image_url: p.image_url || '',
         stock_reserved: Boolean(p.track_stock),
+        unit: p.unit || 'piece',
+        unit_amount: p.unit_amount || 1,
+        substitution: w.substitution || null,
       });
     }
     return lines;
@@ -85,7 +88,30 @@ async function releaseForOrder(orderId) {
   ).lean();
   if (!claimed) return false;
   await release(claimed.items);
+  await logMovements(claimed.vendor_id, claimed.items, { reason: 'order_cancelled', sign: 1, order: claimed, note: 'Order cancelled' });
   return true;
 }
 
-module.exports = { available, reserve, release, releaseForOrder, hasVariants, activeVariants };
+/**
+ * Writes the stock history of product lines (sales, cancellations,
+ * substitutions): one movement per line that tracks stock.
+ */
+async function logMovements(vendorId, lines, { reason, sign, order = null, note = '', actor = null }) {
+  const { StockMovement } = require('../../models');
+  const rows = (lines || [])
+    .filter((l) => l.item_type === 'product' && l.stock_reserved)
+    .map((l) => ({
+      vendor_id: vendorId,
+      product_id: l.product_id,
+      variant_id: l.variant_id || null,
+      delta: sign * l.quantity,
+      reason,
+      order_id: order?._id || null,
+      order_number: order?.order_number || '',
+      note,
+      actor: actor || { type: 'system', id: null, name: '' },
+    }));
+  if (rows.length) await StockMovement.insertMany(rows).catch((error) => console.error('[store] stock history:', error.message));
+}
+
+module.exports = { available, reserve, release, releaseForOrder, hasVariants, activeVariants, logMovements };

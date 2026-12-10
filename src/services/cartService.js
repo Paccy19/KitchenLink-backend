@@ -1,19 +1,25 @@
 const ApiError = require('../utils/ApiError');
-const { vendorTypeLabel, orderingRulesFor, nationwideFor } = require('../config/vendorTypes');
+const { vendorTypeLabel, orderingRulesFor, nationwideFor, serviceOf, parseSellerService } = require('../config/vendorTypes');
 const config = require('../config');
 const { parseQuantity } = require('../utils/validators');
 const cartRepository = require('../repositories/cartRepository');
 const menuItemRepository = require('../repositories/menuItemRepository');
 const vendorRepository = require('../repositories/vendorRepository');
 const deliveryPricingService = require('./deliveryPricingService');
+const { quantityLabel } = require('../utils/productUnits');
+const SUBSTITUTIONS = ['none', 'similar'];
 
-/** Throws unless the dish's kitchen is approved and active on the marketplace. */
+/** Throws unless the seller is approved and active on the marketplace; returns it. */
 async function assertVendorListed(menuItem) {
   const vendor = await vendorRepository.findActiveById(menuItem.vendor_id);
   if (!vendor) {
     throw ApiError.conflict(`${menuItem.name} is not available yet.`, 'VENDOR_UNAVAILABLE');
   }
+  return vendor;
 }
+
+/** The basket a line belongs to (lines saved before services existed are food). */
+const lineService = (line) => (line?.service === 'grocery' ? 'grocery' : 'food');
 
 /** A store product's line: its variant, price, and whether it can still be bought in that quantity. */
 const serializeProductEntry = (entry) => {
@@ -44,6 +50,11 @@ const serializeProductEntry = (entry) => {
     stock_left: left,
     vendor_id: String(product.vendor_id),
     vendor_name: vendor?.name ?? null,
+    // Groceries: how much one quantity is, and what to do if it runs out.
+    unit: product.unit || 'piece',
+    unit_amount: product.unit_amount || 1,
+    quantity_label: quantityLabel(entry.quantity, product.unit || 'piece', product.unit_amount || 1),
+    substitution: entry.substitution || 'similar',
   };
 };
 
@@ -72,8 +83,8 @@ class CartService {
    * @param {{lat:number, lng:number}|null} coords drop-off point; when given,
    *   delivery is priced by distance, otherwise it is left for checkout.
    */
-  async getCart(customerId, coords = null) {
-    const entries = (await cartRepository.list(customerId)).filter(
+  async getCart(customerId, coords = null, service = 'food') {
+    const entries = (await cartRepository.list(customerId, service)).filter(
       (entry) => (entry.item_type === 'product' ? entry.product_id : entry.menu_item_id)
     );
 
@@ -91,12 +102,16 @@ class CartService {
     const fee = quote ? quote.delivery_fee_rwf : null;
 
     return {
+      // This basket's service; `services` gives every basket's count and seller.
+      service,
+      services: await cartRepository.summary(customerId),
       vendor: vendor
         ? {
             id: String(vendor._id),
             name: vendor.name,
             vendor_type: vendor.vendor_type,
             vendor_type_label: vendorTypeLabel(vendor.vendor_type),
+            service: serviceOf(vendor.vendor_type),
             ordering: orderingRulesFor(vendor),
             banner_image_url: vendor.banner_image_url || null,
             delivery_available: Boolean(vendor.delivery_available),
@@ -117,12 +132,16 @@ class CartService {
     };
   }
 
-  async assertVendorCompatible(customerId, vendorId) {
-    const others = await cartRepository.findOtherVendorItems(customerId, vendorId);
+  /** A basket holds one seller: refuses a second kitchen (or a second grocery shop). */
+  async assertVendorCompatible(customerId, vendorId, service = 'food') {
+    const others = await cartRepository.findOtherVendorItems(customerId, vendorId, service);
     if (others.length > 0) {
-      throw ApiError.conflict(
-        `Your cart already has items from ${others[0].vendor_id?.name ?? 'another kitchen'}. Clear it before adding items from a different kitchen.`,
-        'CART_VENDOR_CONFLICT'
+      const what = service === 'grocery' ? 'shop' : 'kitchen';
+      throw new ApiError(
+        409,
+        'CART_VENDOR_CONFLICT',
+        `Your ${service === 'grocery' ? 'grocery basket' : 'cart'} already has items from ${others[0].vendor_id?.name ?? `another ${what}`}. Clear it before adding items from a different ${what}.`,
+        { service }
       );
     }
   }
@@ -142,8 +161,9 @@ class CartService {
       );
     }
 
-    await assertVendorListed(menuItem);
-    await this.assertVendorCompatible(customerId, menuItem.vendor_id);
+    const vendor = await assertVendorListed(menuItem);
+    const service = serviceOf(vendor.vendor_type);
+    await this.assertVendorCompatible(customerId, menuItem.vendor_id, service);
     // Adding a dish already in the cart adds to its quantity: keep the total under the limit.
     const existing = await cartRepository.findByCustomerAndItem(customerId, menuItemId);
     if ((existing?.quantity ?? 0) + quantity > config.limits.cartMaxQuantity) {
@@ -156,20 +176,30 @@ class CartService {
       customerId,
       menuItemId,
       menuItem.vendor_id,
-      quantity
+      quantity,
+      service
     );
 
-    return this.getCart(customerId);
+    return this.getCart(customerId, null, service);
   }
 
   /** `key`: a dish's menu_item_id, or a cart line id (store products). */
-  async updateQuantity(customerId, key, rawQuantity) {
-    const quantity = parseQuantity(rawQuantity, { required: true });
-
+  /**
+   * PATCH /cart/:key { quantity } and/or { substitution } (store products:
+   * 'none' or 'similar').
+   */
+  async updateQuantity(customerId, key, rawQuantity, substitution) {
     const existing = await cartRepository.findLine(customerId, String(key));
     if (!existing) {
       throw ApiError.notFound('Item not in cart.', 'CART_ITEM_NOT_FOUND');
     }
+    if (substitution !== undefined) {
+      if (!SUBSTITUTIONS.includes(substitution)) throw ApiError.badRequest('substitution must be none or similar.', { substitution: 'none or similar' });
+      const { CartItem } = require('../models');
+      await CartItem.updateOne({ _id: existing._id, customer_id: customerId }, { $set: { substitution } });
+      if (rawQuantity === undefined) return this.getCart(customerId, null, lineService(existing));
+    }
+    const quantity = parseQuantity(rawQuantity, { required: true });
 
     if (quantity > config.limits.cartMaxQuantity) {
       throw ApiError.badRequest(
@@ -179,7 +209,7 @@ class CartService {
     }
 
     await cartRepository.setLineQuantity(customerId, existing._id, quantity);
-    return this.getCart(customerId);
+    return this.getCart(customerId, null, lineService(existing));
   }
 
   async removeItem(customerId, key) {
@@ -188,7 +218,7 @@ class CartService {
     if (!removed) {
       throw ApiError.notFound('Item not in cart.', 'CART_ITEM_NOT_FOUND');
     }
-    return this.getCart(customerId);
+    return this.getCart(customerId, null, lineService(existing));
   }
 
   /**
@@ -212,8 +242,9 @@ class CartService {
       if (!variant) throw ApiError.badRequest('Pick an option (size, colour …).', { variant_id: 'required for this product' });
       variantKey = String(variant._id);
     }
-    await assertVendorListed({ name: product.name, vendor_id: product.vendor_id });
-    await this.assertVendorCompatible(customerId, product.vendor_id);
+    const vendor = await assertVendorListed({ name: product.name, vendor_id: product.vendor_id });
+    const service = serviceOf(vendor.vendor_type);
+    await this.assertVendorCompatible(customerId, product.vendor_id, service);
     const { CartItem } = require('../models');
     const existing = await CartItem.findOne({ customer_id: customerId, product_id: product._id, variant_key: variantKey }).lean();
     const total = (existing?.quantity ?? 0) + quantity;
@@ -224,13 +255,22 @@ class CartService {
     if (left !== null && total > left) {
       throw ApiError.conflict(left > 0 ? `Only ${left} of ${product.name}${variant ? ` (${variant.name})` : ''} left.` : `${product.name} is sold out.`, 'OUT_OF_STOCK');
     }
-    await cartRepository.upsertProduct(customerId, product._id, variantKey, product.vendor_id, quantity);
-    return this.getCart(customerId);
+    if (body.substitution !== undefined && !SUBSTITUTIONS.includes(body.substitution)) {
+      throw ApiError.badRequest('substitution must be none or similar.', { substitution: 'none or similar' });
+    }
+    await cartRepository.upsertProduct(customerId, product._id, variantKey, product.vendor_id, quantity, service, body.substitution);
+    return this.getCart(customerId, null, service);
   }
 
-  async clear(customerId) {
-    await cartRepository.clear(customerId);
-    return this.getCart(customerId);
+  /** Empties one basket (food unless `service` says otherwise). */
+  async clear(customerId, service = 'food') {
+    await cartRepository.clear(customerId, service);
+    return this.getCart(customerId, null, service);
+  }
+
+  /** `?service=` on cart requests: food (the default) or grocery. */
+  parseService(raw) {
+    return parseSellerService(raw);
   }
 
   async replace(customerId, rawItems) {
@@ -251,7 +291,10 @@ class CartService {
       if (!menuItem.is_available) {
         throw ApiError.conflict(`${menuItem.name} is currently unavailable.`, 'ITEM_UNAVAILABLE');
       }
-      await assertVendorListed(menuItem);
+      const vendor = await assertVendorListed(menuItem);
+      if (serviceOf(vendor.vendor_type) !== 'food') {
+        throw ApiError.conflict(`${menuItem.name} is not sold by a kitchen.`, 'ITEM_UNAVAILABLE');
+      }
       const existing = aggregated.get(menuItemId);
       const nextQuantity = (existing?.quantity ?? 0) + quantity;
       if (nextQuantity > config.limits.cartMaxQuantity) {

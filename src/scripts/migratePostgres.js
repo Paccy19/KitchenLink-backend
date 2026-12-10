@@ -132,7 +132,7 @@ const SPECS = [
       delivery_distance_km: 'num', delivery_distance_source: 'text',
       delivery_pricing: 'json',
       total_rwf: 'num', delivery_location: 'json', payment_method: 'text',
-      payment_status: 'text', payment_details: 'json', order_type: 'text',
+      payment_status: 'text', payment_details: 'json', order_type: 'text', service: 'text',
       scheduled_for: 'date', special_text: 'text', status: 'text',
       status_history: 'json', rider: 'json', driver_id: 'oid',
       delivery_id: 'oid', eta_minutes: 'num', estimated_delivery_at: 'date',
@@ -288,7 +288,7 @@ const SPECS = [
     table: 'cartitems', collection: 'cartitems',
     fields: {
       customer_id: 'oid', menu_item_id: 'oid', vendor_id: 'oid',
-      quantity: 'int',
+      quantity: 'int', service: 'text',
     },
   },
   {
@@ -378,6 +378,10 @@ const SPECS = [
   },
   { table: 'staffnotifications', collection: 'staffnotifications', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'servicerequests', collection: 'servicerequests', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'taxidrivers', collection: 'taxidrivers', fields: { customer_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'taxijourneys', collection: 'taxijourneys', fields: { driver_customer_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'taxibookings', collection: 'taxibookings', fields: { passenger_customer_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'taxiriderequests', collection: 'taxiriderequests', fields: { passenger_customer_id: 'oid', doc: ['json', '$root'] } },
   { table: 'cashiersessions', collection: 'cashiersessions', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'expenses', collection: 'expenses', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'purchaseorders', collection: 'purchaseorders', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },

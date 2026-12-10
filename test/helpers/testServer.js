@@ -15,6 +15,7 @@ process.env.EMAIL_PROVIDER = '';
 process.env.SMTP_HOST = '';
 process.env.PAYOUT_PROVIDER = 'manual';
 process.env.API_RATE_MAX_PER_MINUTE = '100000';
+process.env.TAXI_WRITE_RATE_MAX = '100000';
 
 const mongoose = require('mongoose');
 const config = require('../../src/config');

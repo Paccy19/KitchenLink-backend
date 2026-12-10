@@ -101,6 +101,37 @@ const registrationUpload = multer({
 });
 
 /**
+ * TAXI driver application: licence, national ID, vehicle registration and
+ * insurance (private, images or PDF) and a profile photo (public, image).
+ */
+const TAXI_PRIVATE_FIELDS = ['licence', 'national_id', 'vehicle_registration', 'insurance'];
+const taxiDriverUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      try {
+        cb(null, TAXI_PRIVATE_FIELDS.includes(file.fieldname) ? ensurePrivateUploadsDir() : ensureUploadsDir());
+      } catch (error) {
+        cb(error);
+      }
+    },
+    filename: storage.getFilename ? storage.getFilename : (req, file, cb) => {
+      const ext = EXT_BY_MIME[file.mimetype] || '';
+      cb(null, `upload-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+    },
+  }),
+  limits: { fileSize: config.vendor.uploads.maxDocumentSizeBytes, files: 5, ...TEXT_LIMITS },
+  fileFilter: (req, file, cb) => {
+    if (file.fieldname === 'profile_photo') {
+      if (!config.vendor.uploads.allowedMimeTypes.includes(file.mimetype)) return reject(cb, config.vendor.uploads.allowedMimeTypes);
+      return cb(null, true);
+    }
+    if (!TAXI_PRIVATE_FIELDS.includes(file.fieldname)) return cb(ApiError.badRequest(`Unexpected file "${file.fieldname}".`, { [file.fieldname]: 'not accepted' }));
+    if (!config.vendor.uploads.documentMimeTypes.includes(file.mimetype)) return reject(cb, config.vendor.uploads.documentMimeTypes);
+    return cb(null, true);
+  },
+});
+
+/**
  * After multer saved the files: each file's real content (its first bytes)
  * must match the type the uploader claimed, so e.g. a script or web page
  * labelled "image/png" is refused. Every file of the request is deleted when
@@ -146,3 +177,5 @@ module.exports = withContentCheck(imageUpload);
 module.exports.uploadsDir = uploadsDir;
 module.exports.documents = withContentCheck(documentUpload);
 module.exports.registration = withContentCheck(registrationUpload);
+module.exports.taxiDriver = withContentCheck(taxiDriverUpload);
+module.exports.TAXI_PRIVATE_FIELDS = TAXI_PRIVATE_FIELDS;

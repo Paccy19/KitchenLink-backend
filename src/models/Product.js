@@ -31,6 +31,11 @@ const productSchema = new mongoose.Schema(
     brand: { type: String, default: '', trim: true },
     sku: { type: String, default: '', trim: true },
     price_rwf: { type: Number, min: 0, required: true },
+    // GROCERIES: how it is sold. One quantity (in the cart, the order and the
+    // stock) is `unit_amount` of `unit`: e.g. unit 'kg', unit_amount 0.5 sells
+    // in half kilograms; price_rwf is the price of one such quantity.
+    unit: { type: String, enum: ['piece', 'kg', 'g', 'litre', 'ml', 'pack', 'tray', 'bunch', 'dozen'], default: 'piece' },
+    unit_amount: { type: Number, min: 0.001, default: 1 },
     image_url: { type: String, default: '' },
     images: [{ type: String }],
     // false: sold without counting stock (made to order, unlimited).

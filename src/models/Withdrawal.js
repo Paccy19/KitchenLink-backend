@@ -11,10 +11,12 @@ const withdrawalSchema = new mongoose.Schema(
   {
     payee_type: {
       type: String,
-      enum: ['vendor', 'driver'],
+      enum: ['vendor', 'driver', 'taxi_driver'],
       default: 'vendor',
       index: true,
     },
+    // TAXI drivers are paid from their taxi balance (TaxiDriver.balance_rwf).
+    taxi_driver_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiDriver', default: null, index: true },
     vendor_id: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Vendor',
@@ -53,10 +55,10 @@ const withdrawalSchema = new mongoose.Schema(
 );
 
 withdrawalSchema.pre('validate', function requirePayee() {
-  const owner = this.payee_type === 'driver' ? this.driver_id : this.vendor_id;
+  const owner = this.payee_type === 'driver' ? this.driver_id : this.payee_type === 'taxi_driver' ? this.taxi_driver_id : this.vendor_id;
   if (!owner) {
     this.invalidate(
-      this.payee_type === 'driver' ? 'driver_id' : 'vendor_id',
+      this.payee_type === 'driver' ? 'driver_id' : this.payee_type === 'taxi_driver' ? 'taxi_driver_id' : 'vendor_id',
       `${this.payee_type}_id is required`
     );
   }

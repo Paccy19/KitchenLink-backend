@@ -62,6 +62,9 @@ const notificationSchema = new mongoose.Schema(
         'special_delivery_update',
         'special_delivery_message',
         'special_delivery_dispute',
+        // TAXI: seat requests and answers, journey changes, ride matches.
+        'taxi_update',
+        'taxi_request',
         // Delivery worker updates on an order they were offered or took.
         'delivery_update',
         'delivery_taken',

@@ -8,11 +8,13 @@ const paymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Order',
       required() {
-        return !this.table_session_id;
+        return !this.table_session_id && !this.taxi_booking_id;
       },
       default: null,
       index: true,
     },
+    // TAXI: a passenger's mobile money payment for their seats.
+    taxi_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiBooking', default: null, index: true },
     customer_id: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Customer',

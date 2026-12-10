@@ -275,7 +275,7 @@ class InventoryService {
   async movements(kitchen, query = {}) {
     if (!['inventory.movements', 'inventory.view'].some((p) => kitchen.can(p))) kitchen.assert('inventory.movements');
     const { limit, page, offset } = parsePagination(query, { defaultLimit: 50, maxLimit: 200 });
-    const filter = { vendor_id: kitchen.vendorId, ...kitchen.departmentFilter(kitchen.can('inventory.view') ? 'inventory.view' : 'inventory.movements') };
+    const filter = { vendor_id: kitchen.vendorId, item_id: { $type: 'objectId' }, ...kitchen.departmentFilter(kitchen.can('inventory.view') ? 'inventory.view' : 'inventory.movements') };
     if (query.item_id && mongoose.isValidObjectId(query.item_id)) filter.item_id = new ObjectId(query.item_id);
     if (REASONS.concat(['order', 'initial', 'transfer_in', 'transfer_out']).includes(query.reason)) filter.reason = query.reason;
     const [rows, total] = await Promise.all([

@@ -38,6 +38,7 @@ DROP TABLE IF EXISTS
   payoutdestinations, departments, kitchenroles, kitchenstaffs, diningtables,
   invoices, inventoryitems, stockmovements, suppliers, kitchenactivities,
   kitchenreports, staffnotifications, servicerequests, cashiersessions, expenses,
+  taxidrivers, taxijourneys, taxibookings, taxiriderequests,
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
   staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks,
   kitchenmodulestates, platformmodulesettings, programmes, cohorts, programmeapplications, participants,
@@ -150,7 +151,9 @@ CREATE TABLE vendors (
   -- Vendor type codes (see src/config/vendorTypes.js).
   vendor_type         TEXT        NOT NULL DEFAULT 'restaurant'
                       CHECK (vendor_type IN ('home_cook','restaurant','cafe','bakery','caterer',
-                                             'food_truck','chef','meal_prep','juice_drinks','other')),
+                                             'food_truck','chef','meal_prep','juice_drinks','other',
+                                             'supermarket','grocery_shop','fresh_produce','butchery',
+                                             'dairy_shop','other_grocery')),
   -- A type change the vendor asked for: {vendor_type, reason, requested_at}.
   vendor_type_request JSONB       NOT NULL DEFAULT '{"vendor_type": null, "reason": "", "requested_at": null}',
   -- The kitchen's own daily order limit / minimum order (null = type default).
@@ -364,6 +367,9 @@ CREATE TABLE orders (
   payment_details           JSONB       NOT NULL DEFAULT '{}',
   order_type                TEXT        NOT NULL DEFAULT 'immediate'
                             CHECK (order_type IN ('immediate','scheduled','preorder')),
+  -- The service: food (a kitchen) or grocery (a shop).
+  service                   TEXT        NOT NULL DEFAULT 'food'
+                            CHECK (service IN ('food','grocery')),
   scheduled_for             TIMESTAMPTZ,
   special_text              TEXT        NOT NULL DEFAULT '',
   status                    TEXT        NOT NULL DEFAULT 'placed'
@@ -813,6 +819,8 @@ CREATE TABLE cartitems (
   menu_item_id  CHAR(24)     NOT NULL,
   vendor_id     CHAR(24)     NOT NULL,
   quantity      INTEGER     NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+  -- The basket: food or grocery.
+  service       TEXT        NOT NULL DEFAULT 'food' CHECK (service IN ('food','grocery')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (customer_id, menu_item_id)
@@ -1066,6 +1074,35 @@ CREATE TABLE servicerequests (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX servicerequests_vendor_idx ON servicerequests (vendor_id, created_at DESC);
+-- TAXI (route-based ride sharing): whole documents, keyed by their customer.
+CREATE TABLE taxidrivers (
+  _id          CHAR(24) PRIMARY KEY,
+  customer_id  CHAR(24)    NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE taxijourneys (
+  _id                 CHAR(24) PRIMARY KEY,
+  driver_customer_id  CHAR(24)    NOT NULL,
+  doc                 JSONB       NOT NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE taxibookings (
+  _id                    CHAR(24) PRIMARY KEY,
+  passenger_customer_id  CHAR(24)    NOT NULL,
+  doc                    JSONB       NOT NULL,
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE taxiriderequests (
+  _id                    CHAR(24) PRIMARY KEY,
+  passenger_customer_id  CHAR(24)    NOT NULL,
+  doc                    JSONB       NOT NULL,
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 CREATE TABLE cashiersessions (
   _id         CHAR(24) PRIMARY KEY,
   vendor_id   CHAR(24)    NOT NULL,
