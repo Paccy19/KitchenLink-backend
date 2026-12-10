@@ -624,7 +624,8 @@ class OrderService {
     }));
     const productPreview = productEntries.map((entry) => {
       const variant = entry.variant_key && entry.variant_key !== 'none' ? (entry.product_id.variants || []).find((v) => String(v._id) === entry.variant_key) : null;
-      return (variant ? variant.price_rwf : entry.product_id.price_rwf) * entry.quantity;
+      // The price right now (a promotional price while its promotion is on), as storeStock.reserve charges it.
+      return require('./kitchen/storeStock').sellingPrice(entry.product_id, variant).price_rwf * entry.quantity;
     });
 
     const subtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productPreview.reduce((sum, n) => sum + n, 0);
