@@ -454,6 +454,11 @@ class StoreService {
     return map;
   }
 
+  /** Stock held by open orders, per "productId:variantId" (stocktakes count it as still in the shop). */
+  reservedFor(vendorId, productIds = null) {
+    return this.#reserved(vendorId, productIds);
+  }
+
   async createProduct(kitchen, body = {}, file = null) {
     const data = await this.#parseProduct(kitchen, { ...body, __file: file }, { partial: false });
     this.#assertFieldPermissions(kitchen, data);

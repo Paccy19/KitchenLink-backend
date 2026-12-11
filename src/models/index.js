@@ -59,6 +59,8 @@ const ServiceRequest = require('./ServiceRequest');
 const CashierSession = require('./CashierSession');
 const Expense = require('./Expense');
 const PurchaseOrder = require('./PurchaseOrder');
+const Stocktake = require('./Stocktake');
+const ProductReturn = require('./ProductReturn');
 const KitchenCustomer = require('./KitchenCustomer');
 const Feedback = require('./Feedback');
 const Reservation = require('./Reservation');
@@ -106,6 +108,8 @@ module.exports = {
   CashierSession,
   Expense,
   PurchaseOrder,
+  Stocktake,
+  ProductReturn,
   KitchenCustomer,
   Feedback,
   Reservation,
