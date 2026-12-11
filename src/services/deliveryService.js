@@ -18,7 +18,6 @@ const { Delivery } = require('../models');
 const driverRepository = require('../repositories/driverRepository');
 const orderRepository = require('../repositories/orderRepository');
 const vendorRepository = require('../repositories/vendorRepository');
-const customerRepository = require('../repositories/customerRepository');
 const notificationService = require('./notificationService');
 const deliveryCodeService = require('./deliveryCodeService');
 const settlementService = require('./settlementService');

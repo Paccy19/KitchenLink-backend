@@ -18,7 +18,6 @@ const orderRepository = require('../repositories/orderRepository');
 const paymentRepository = require('../repositories/paymentRepository');
 const Payment = require('../models/Payment');
 const cartRepository = require('../repositories/cartRepository');
-const cartService = require('./cartService');
 const vendorRepository = require('../repositories/vendorRepository');
 const deliveryRepository = require('../repositories/deliveryRepository');
 const notificationService = require('./notificationService');

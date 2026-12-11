@@ -106,7 +106,7 @@ class TablePaymentService {
   }
 
   async createAuthorization(token, customer, sessionKey) {
-    const { table, tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
+    const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const now = new Date();
     const authorizationId = new mongoose.Types.ObjectId();
     const code = crypto.randomBytes(24).toString('base64url');
@@ -144,7 +144,7 @@ class TablePaymentService {
   }
 
   async acceptAuthorization(token, customer, sessionKey, rawCode) {
-    const { table, tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
+    const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const code = typeof rawCode === 'string' ? rawCode.replace(/\s/g, '') : '';
     if (code.length < 24 || code.length > 80) {
       throw ApiError.badRequest('Enter a valid payment authorization code.', { code: 'invalid' });
@@ -220,7 +220,7 @@ class TablePaymentService {
   }
 
   async revokeAuthorization(token, customer, sessionKey, authorizationId) {
-    const { table, tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
+    const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const id = parseObjectId(authorizationId, 'authorization_id');
     const activePayment = await Payment.exists({
       table_session_id: tableSession._id,

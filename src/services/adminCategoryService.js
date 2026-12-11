@@ -1,4 +1,3 @@
-const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const {
   parseRequiredText,

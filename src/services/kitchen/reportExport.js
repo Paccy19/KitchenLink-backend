@@ -14,7 +14,6 @@ const MUTED = '#7a6f68';
 const LINE = '#e7dfd8';
 const SOFT = '#faf6f2';
 const BRAND = '#2b1206';
-const ACCENT = '#8a4b26';
 const BAR = '#c07a45';
 const MARGIN = 40;
 

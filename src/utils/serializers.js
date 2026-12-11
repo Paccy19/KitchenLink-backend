@@ -583,7 +583,6 @@ function serializeDriverAccount(driver) {
 function serializeDelivery(delivery, options = {}) {
   const {
     order,
-    driver: driverOverride,
     distanceFromDriverKm,
     revealCustomer = true,
   } = options;
@@ -598,9 +597,6 @@ function serializeDelivery(delivery, options = {}) {
     (delivery.customer_id && typeof delivery.customer_id === 'object'
       ? delivery.customer_id
       : null);
-  const driver = driverOverride || (delivery.driver_id && typeof delivery.driver_id === 'object'
-    ? delivery.driver_id
-    : null);
 
   const vendorVendor = vendor && vendor.name ? vendor : null;
   const vendorLocation = vendorVendor?.location?.coordinates;

@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const access = require('../../config/kitchenAccess');
-const { parseObjectId, parseOptionalText, parseRequiredText, parseBooleanValue } = require('../../utils/vendorValidators');
+const { parseObjectId, parseRequiredText, parseBooleanValue } = require('../../utils/vendorValidators');
 const { Promotion, Invoice, MenuItem } = require('../../models');
 const departmentService = require('./departmentService');
 const activity = require('./activityService');

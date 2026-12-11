@@ -8,7 +8,6 @@ const {
   parseObjectId,
 } = require('../utils/adminValidators');
 const {
-  serializeAdminCustomer,
   serializeAdminVendor,
   serializeAdminDriver,
 } = require('../utils/serializers');

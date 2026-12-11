@@ -20,7 +20,6 @@ const mongoose = require('mongoose');
 const config = require('../config');
 const { pool } = require('../db/postgres');
 
-const PG_URI = process.env.PG_URI || 'postgresql://postgres@127.0.0.1:5432/online_food_kitchen';
 const SCHEMA_PATH = path.join(__dirname, '..', '..', 'postgres', 'schema.sql');
 const CHUNK_SIZE = 200;
 
