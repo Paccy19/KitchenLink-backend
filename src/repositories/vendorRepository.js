@@ -137,9 +137,18 @@ class VendorRepository {
     sort = 'distance',
     limit,
     offset = 0,
+    // Browse category (?category=): { vendorTypes, departmentVendorIds } — a
+    // kitchen matches by its main type OR an active department of that kind.
+    browse = null,
   }) {
     const baseQuery = withVendorTypes({ is_active: true, deleted_at: null }, vendorTypes);
     if (categoryVendorIds) baseQuery._id = { $in: categoryVendorIds };
+    if (browse) {
+      baseQuery.$and = [
+        ...(baseQuery.$and || []),
+        { $or: [{ vendor_type: { $in: browse.vendorTypes } }, { _id: { $in: browse.departmentVendorIds } }] },
+      ];
+    }
     // Big Event: kitchens with an event offer covering `guests`.
     if (eventsOnly) {
       Object.assign(baseQuery, eventsMongoFilter(guests));
@@ -167,13 +176,17 @@ class VendorRepository {
         ]
       : [{ $match: baseQuery }, { $set: { is_nearby: false } }];
     pipeline.push({ $set: { is_live: liveVendorExpr() } });
+    // In a category only through a department (its main type is something else).
+    pipeline.push({ $set: { matched_by_department: browse ? { $not: [{ $in: ['$vendor_type', browse.vendorTypes] }] } : false } });
 
-    const sortSpec =
+    const baseSort =
       sort === 'rating'
         ? { is_live: -1, rating: -1, name: 1 }
         : coords
           ? { is_nearby: -1, is_live: -1, distance_km: 1 }
           : { is_live: -1, rating: -1, name: 1 };
+    // Kitchens whose main type is the category come first, then department matches.
+    const sortSpec = browse ? { matched_by_department: 1, ...baseSort } : baseSort;
 
     pipeline.push({
       $facet: {

@@ -77,6 +77,8 @@ class VendorService {
     return {
       ...serializeVendorStorefront(vendor, { menu, distanceKm }),
       departments: departments.map(require('./kitchen/departmentService').serializePublic),
+      // Browse categories it sells: its main type's, then its active departments' (config/browseCategories.js).
+      offerings: require('../config/browseCategories').offeringsFor(vendor.vendor_type, departments.map((d) => d.category)),
       // Guests' public reviews (rated after their order).
       reviews: await require('./kitchen/customerService').publicReviews(vendor._id),
       // Photos of the kitchen's own printed menu.

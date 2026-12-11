@@ -8,6 +8,7 @@ const router = Router();
 
 router.get('/vendors', vendorController.listVendors);
 router.get('/vendors/types', vendorController.getTypes);
+router.get('/vendors/categories', vendorController.getCategories);
 router.get('/vendors/specials', vendorController.getSpecials);
 router.get('/vendors/offers', vendorOfferController.listUpcoming);
 router.get('/vendors/:vendor_id', vendorController.getVendor);

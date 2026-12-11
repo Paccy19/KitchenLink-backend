@@ -29,6 +29,7 @@ const listVendors = asyncHandler(async (req, res) => {
     await homeService.getAllVendors({
       coords,
       categoryId: req.query.category_id,
+      category: req.query.category,
       vendorTypes: parseVendorTypeFilter(req.query),
       sort: req.query.sort === 'rating' ? 'rating' : 'distance',
       query: req.query,
@@ -53,4 +54,9 @@ const getDeliveryQuote = asyncHandler(async (req, res) => {
   res.json(await vendorService.getDeliveryQuote(req.params.vendor_id, coords));
 });
 
-module.exports = { getTypes, listVendors, getVendor, getSpecials, getDeliveryQuote };
+// GET /vendors/categories — what customers browse kitchens by, with how many kitchens each has.
+const getCategories = asyncHandler(async (req, res) => {
+  res.json(await require('../services/browseCategoryService').categoriesWithCounts());
+});
+
+module.exports = { getTypes, getCategories, listVendors, getVendor, getSpecials, getDeliveryQuote };

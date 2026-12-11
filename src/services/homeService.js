@@ -6,6 +6,8 @@ const categoryRepository = require('../repositories/categoryRepository');
 const menuItemRepository = require('../repositories/menuItemRepository');
 const parsePagination = require('../utils/pagination');
 const moduleService = require('./kitchen/moduleService');
+const browseCategoryService = require('./browseCategoryService');
+const { parseBrowseCategory } = require('../config/browseCategories');
 const { serializeEventOffer } = require('../config/eventPackages');
 const {
   serializeCategory,
@@ -127,7 +129,9 @@ class HomeService {
   }
 
   /** All kitchens in the system; nearby ones first when coordinates are given. */
-  async getAllVendors({ coords, categoryId, vendorTypes = null, eventsOnly = false, guests = null, sort, query }) {
+  async getAllVendors({ coords, categoryId, category = null, vendorTypes = null, eventsOnly = false, guests = null, sort, query }) {
+    // ?category=bakery: kitchens whose main type is a bakery OR with an active bakery department.
+    const browseCategory = parseBrowseCategory(category);
     const { limit, page, offset } = parsePagination(query, {
       defaultLimit: config.limits.nearbyDefault,
       maxLimit: config.limits.nearbyMax,
@@ -139,6 +143,7 @@ class HomeService {
       offset,
       sort,
       category_id: categoryId || null,
+      category: browseCategory?.code ?? null,
       vendor_types: vendorTypes,
       events_only: eventsOnly,
       guests,
@@ -166,11 +171,21 @@ class HomeService {
       sort,
       limit,
       offset,
+      browse: browseCategory
+        ? {
+            vendorTypes: browseCategory.vendor_types,
+            departmentVendorIds: await browseCategoryService.vendorIdsWithDepartment(browseCategory.department_kinds),
+          }
+        : null,
     });
+    const offerings = await browseCategoryService.offeringsByVendor(vendors);
 
     return {
       vendors: vendors.map((v) => ({
         ...serializeNearbyVendor(v, { distanceKm: v.distance_km }),
+        offerings: offerings.get(String(v._id)) || [],
+        // Listed in ?category only through a department (false without ?category).
+        matched_by_department: Boolean(v.matched_by_department),
         is_nearby: Boolean(v.is_nearby),
         ...(eventsOnly ? { event: serializeEventOffer(v, guests, v.distance_km) } : {}),
       })),

@@ -51,6 +51,8 @@ const allVendors = asyncHandler(async (req, res) => {
     await homeService.getAllVendors({
       coords,
       categoryId: req.query.category_id,
+      // ?category=bakery: by main type or an active bakery department.
+      category: req.query.category,
       vendorTypes: parseVendorTypeFilter(req.query),
       // ?events=1&guests=120 — kitchens whose event offer covers 120 guests (Big Event button).
       eventsOnly: ['1', 'true'].includes(String(req.query.events)),
