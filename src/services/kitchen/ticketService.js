@@ -302,6 +302,9 @@ class TicketService {
     if (ticket.paused) {
       throw ApiError.conflict('This ticket is paused. Resume it first.', 'TICKET_PAUSED');
     }
+    if (ticket.status === 'declined') {
+      throw ApiError.conflict('This ticket was declined. A manager has to reopen or reassign it first.', 'TICKET_DECLINED');
+    }
     if (paymentBlocks(order, vendor, 'preparation')) {
       throw ApiError.conflict(
         order.payment_method === 'in_person'
@@ -322,10 +325,16 @@ class TicketService {
     const now = new Date();
     const by = kitchen.actor;
     const set = { 'tickets.$[t].status': next };
-    if (next === 'accepted') set['tickets.$[t].accepted_at'] = now;
+    if (next === 'accepted') {
+      set['tickets.$[t].accepted_at'] = now;
+      set['tickets.$[t].accepted_by'] = by;
+    }
     if (next === 'preparing') {
       set['tickets.$[t].started_at'] = now;
-      if (!ticket.accepted_at) set['tickets.$[t].accepted_at'] = now;
+      if (!ticket.accepted_at) {
+        set['tickets.$[t].accepted_at'] = now;
+        set['tickets.$[t].accepted_by'] = by;
+      }
     }
     if (next === 'ready') {
       set['tickets.$[t].ready_at'] = now;

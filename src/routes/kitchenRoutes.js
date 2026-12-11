@@ -319,6 +319,24 @@ router.post('/inbox/read-all', ...auth, json((req) => inbox.markAllRead(k(req)))
 router.post('/inbox/:notification_id/read', ...auth, json((req) => inbox.markRead(k(req), req.params.notification_id)));
 router.get('/inbox/preferences', ...auth, json((req) => inbox.getPreferences(k(req))));
 router.put('/inbox/preferences', ...auth, json((req) => inbox.setPreferences(k(req), req.body)));
+// Team inbox as an action queue: this person's department tickets, with the actions their role allows.
+const teamQueue = require('../services/kitchen/teamQueueService');
+const ticketAction = (fn) => json((req) => fn(k(req), req.params.order_id, req.params.ticket_id, req.body));
+router.get('/team/queue', ...auth, json((req) => teamQueue.queue(k(req))));
+router.patch('/team/tickets/:order_id/:ticket_id/accept', ...act, ticketAction((kk, o, t) => teamQueue.accept(kk, o, t)));
+router.patch('/team/tickets/:order_id/:ticket_id/decline', ...act, ticketAction((kk, o, t, b) => teamQueue.decline(kk, o, t, b)));
+router.patch('/team/tickets/:order_id/:ticket_id/ready', ...act, ticketAction((kk, o, t) => teamQueue.ready(kk, o, t)));
+router.patch('/team/tickets/:order_id/:ticket_id/pick-up', ...act, ticketAction((kk, o, t) => teamQueue.pickUp(kk, o, t)));
+router.patch('/team/tickets/:order_id/:ticket_id/serve', ...act, ticketAction((kk, o, t) => teamQueue.serve(kk, o, t)));
+router.patch('/team/tickets/:order_id/:ticket_id/reassign', ...act, ticketAction((kk, o, t, b) => teamQueue.reassign(kk, o, t, b)));
+router.patch('/team/tickets/:order_id/:ticket_id/override', ...act, ticketAction((kk, o, t, b) => teamQueue.override(kk, o, t, b)));
+// The notification bell (messages and alerts; order tickets are the queue's).
+router.get('/team/notifications', ...auth, json((req) => inbox.feed(k(req), req.query)));
+router.get('/team/notifications/unread-count', ...auth, json((req) => inbox.unreadCount(k(req))));
+router.post('/team/notifications/read-all', ...auth, json((req) => inbox.markAllRead(k(req))));
+router.post('/team/notifications/:notification_id/read', ...auth, json((req) => inbox.markRead(k(req), req.params.notification_id)));
+// Live channel (server-sent events): what changed, so open screens refresh.
+router.get('/events', ...auth, (req, res) => require('../services/liveEvents').subscribe(req, res, k(req).vendorId));
 
 // Team: invitations, schedules, attendance.
 router.post('/staff/:staff_id/invite', ...act, can('staff.invite'), json((req) => teamService.invite(k(req), req.params.staff_id)));

@@ -37,7 +37,8 @@ const ticketSchema = new mongoose.Schema({
   department_id: { type: ObjectId, ref: 'Department', default: null },
   department_name: { type: String, default: '' },
   code: { type: String, required: true },
-  status: { type: String, enum: ['pending', 'accepted', 'preparing', 'ready', 'cancelled'], default: 'pending' },
+  // 'declined': the department can't make it (reason below); it waits for a manager, the order stays open.
+  status: { type: String, enum: ['pending', 'accepted', 'preparing', 'ready', 'declined', 'cancelled'], default: 'pending' },
   station_id: { type: String, default: null },
   assigned_staff_id: { type: ObjectId, ref: 'KitchenStaff', default: null },
   assigned_staff_name: { type: String, default: '' },
@@ -51,8 +52,19 @@ const ticketSchema = new mongoose.Schema({
     },
   ],
   accepted_at: { type: Date, default: null },
+  accepted_by: { type: actorSchema, default: null },
   started_at: { type: Date, default: null },
   ready_at: { type: Date, default: null },
+  // Team queue: the waiter took it from the counter, then put it on the table.
+  picked_up_at: { type: Date, default: null },
+  picked_up_by: { type: actorSchema, default: null },
+  served_at: { type: Date, default: null },
+  served_by: { type: actorSchema, default: null },
+  // Declined by the department: why (out_of_stock | too_busy | other), in words, who and when.
+  decline_reason: { type: String, enum: ['out_of_stock', 'too_busy', 'other', null], default: null },
+  decline_note: { type: String, default: '' },
+  declined_at: { type: Date, default: null },
+  declined_by: { type: actorSchema, default: null },
   cancelled_at: { type: Date, default: null },
   stock_deducted_at: { type: Date, default: null },
   // Paused by the department (waiting for an ingredient …); shown on the queue.
@@ -619,6 +631,26 @@ orderSchema.post('findOneAndUpdate', function cancelTicketsAndBill(doc) {
       .catch((error) => console.error('[invoice] could not update the bill of', doc.order_number, error.message));
   }
   /* eslint-enable global-require */
+});
+
+// Live dashboards (GET /vendor/events): every change to an order tells its
+// kitchen's open screens to refresh their tickets. Nothing runs when nobody listens.
+const liveEvents = require('../services/liveEvents');
+orderSchema.post('save', (doc) => liveEvents.publish(doc?.vendor_id, 'ticket', { orderId: doc?._id }));
+orderSchema.post('findOneAndUpdate', (doc) => {
+  if (doc) liveEvents.publish(doc.vendor_id, 'ticket', { orderId: doc._id });
+});
+orderSchema.post(['updateOne', 'updateMany'], async function publishChange() {
+  if (!liveEvents.anySubscribers()) return;
+  const filter = this.getFilter();
+  const id = filter?._id;
+  if (!id || typeof id === 'object' && !id._bsontype && !mongoose.isValidObjectId(id)) return;
+  try {
+    const order = await this.model.findById(id).select('vendor_id').lean();
+    if (order) liveEvents.publish(order.vendor_id, 'ticket', { orderId: id });
+  } catch {
+    /* a notice is best effort */
+  }
 });
 
 module.exports = mongoose.model('Order', orderSchema);

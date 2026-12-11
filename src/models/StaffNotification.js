@@ -42,4 +42,7 @@ const staffNotificationSchema = new mongoose.Schema(
 
 staffNotificationSchema.index({ vendor_id: 1, created_at: -1 });
 
+// Live dashboards: a new message or alert makes the bell re-read its count.
+staffNotificationSchema.post('save', (doc) => require('../services/liveEvents').publish(doc?.vendor_id, 'notification'));
+
 module.exports = mongoose.model('StaffNotification', staffNotificationSchema);

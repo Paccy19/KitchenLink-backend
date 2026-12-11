@@ -118,6 +118,23 @@ class InboxService {
     return StaffNotification.countDocuments({ ...filter, read_by: { $ne: meKey(kitchen) } });
   }
 
+  /**
+   * The notification bell: { filter: all | messages | alerts, page, limit }.
+   * Informational only — order tickets are the team queue's, not alerts.
+   */
+  async feed(kitchen, query = {}) {
+    const kind = { messages: 'message', alerts: 'alert' }[query.filter];
+    return this.list(kitchen, { ...query, kind });
+  }
+
+  /** How many of this person's messages and alerts are unread (the bell's badge). */
+  async unreadCount(kitchen) {
+    const filter = audienceFilter(kitchen);
+    const muted = await this.muted(kitchen);
+    if (muted.length) filter.alert_type = { $nin: muted };
+    return { unread_count: await StaffNotification.countDocuments({ ...filter, read_by: { $ne: meKey(kitchen) } }) };
+  }
+
   async markRead(kitchen, id) {
     const nid = parseObjectId(id, 'notification_id');
     await StaffNotification.updateOne({ _id: nid, ...audienceFilter(kitchen) }, { $addToSet: { read_by: meKey(kitchen) } });

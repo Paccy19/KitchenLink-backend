@@ -280,12 +280,16 @@ test('team inbox: a message to a role, automatic alerts, muting', async () => {
   ok(await api('POST', '/vendor/inbox', { token: owner, body: { title: 'Team meeting at 3', to: { role_ids: [chefRole.id] } } }), 201);
   let inbox = ok(await api('GET', '/vendor/inbox', { token: chefToken }));
   assert.ok(inbox.items.some((n) => n.title === 'Team meeting at 3'));
-  // A new order alerts whoever receives new orders (the kitchen manager role does).
+  // A new order is a ticket in the team queue now, not an inbox alert.
   const receiver = await employee('Rex Receiver', '0788600013', ['orders.receive', 'notifications.preferences']);
   await tableOrder('T3', [{ menu_item_id: dish.salad, quantity: 1 }]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   inbox = ok(await api('GET', '/vendor/inbox', { token: receiver.token }));
-  assert.ok(inbox.items.some((n) => n.alert_type === 'order_alerts' && n.title.startsWith('New order')));
+  assert.ok(!inbox.items.some((n) => n.title.startsWith('New order')));
+  // Automatic alerts still reach whoever holds the permission, and can be muted.
+  await require('../../src/services/kitchen/alertService').emit(K.vendor._id, 'order_alerts', { title: 'Urgent: table T3', permission: 'orders.receive' });
+  inbox = ok(await api('GET', '/vendor/inbox', { token: receiver.token }));
+  assert.ok(inbox.items.some((n) => n.alert_type === 'order_alerts' && n.title === 'Urgent: table T3'));
   ok(await api('PUT', '/vendor/inbox/preferences', { token: receiver.token, body: { muted: ['order_alerts'] } }));
   inbox = ok(await api('GET', '/vendor/inbox', { token: receiver.token }));
   assert.ok(!inbox.items.some((n) => n.alert_type === 'order_alerts'));
