@@ -541,7 +541,12 @@ class InventoryService {
       if (line.product_id) {
         if (!Number.isInteger(quantity)) throw ApiError.badRequest('Product quantities are whole steps (1, 2, 3…).', { quantity: 'expected a whole number' });
         // Into the product's stock, with its stock history pointing at this order (only here: never also by hand).
-        if (!(await require('./storeService').receiveFromPurchase(kitchen, line, quantity, po))) continue;
+        let expiry = null;
+        if (entry.expiry_date) {
+          expiry = new Date(entry.expiry_date);
+          if (Number.isNaN(expiry.getTime())) throw ApiError.badRequest('expiry_date must be a date.', { expiry_date: 'expected a date' });
+        }
+        if (!(await require('./storeService').receiveFromPurchase(kitchen, line, quantity, po, { batch_number: entry.batch_number || '', expiry_date: expiry }))) continue;
         line.received_quantity = round(line.received_quantity + quantity);
         cost += quantity * line.unit_cost_rwf;
         continue;

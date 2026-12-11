@@ -128,6 +128,10 @@ const orderSchema = new mongoose.Schema(
           ),
           default: null,
         },
+        // Snapshots at checkout for reports: the shop's cost of one step and the VAT included in the price.
+        cost_price_rwf: { type: Number, default: null },
+        tax_rate_percent: { type: Number, default: null },
+        regular_price_rwf: { type: Number, default: null }, // set when sold at a promotional price
         // Sold by weight or volume: what the picker actually weighed, in the product's unit (1.13 kg).
         actual_amount: { type: Number, default: null },
         weighed_at: { type: Date, default: null },

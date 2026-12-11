@@ -45,15 +45,21 @@ const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0
 
 /* ------------------------------------------------------------ products */
 
-const { available, hasVariants, activeVariants } = require('./storeStock');
+const { available, hasVariants, activeVariants, sellingPrice } = require('./storeStock');
 
 const { UNITS, WEIGHT_OR_VOLUME, quantityLabel, unitPrice } = require('../../utils/productUnits');
 
 function priceRange(p) {
-  if (!hasVariants(p)) return { from: p.price_rwf, to: p.price_rwf };
-  const prices = activeVariants(p).map((v) => v.price_rwf);
-  return prices.length ? { from: Math.min(...prices), to: Math.max(...prices) } : { from: p.price_rwf, to: p.price_rwf };
+  const now = sellingPrice(p).price_rwf;
+  if (!hasVariants(p)) return { from: now, to: now };
+  const prices = activeVariants(p).map((v) => sellingPrice(p, v).price_rwf);
+  return prices.length ? { from: Math.min(...prices), to: Math.max(...prices) } : { from: now, to: now };
 }
+
+const iso = (d) => (d ? new Date(d).toISOString() : null);
+const DAY = 86400000;
+/** Days until a date (negative once past); null without one. */
+const daysUntil = (d, now = Date.now()) => (d ? Math.floor((new Date(d).getTime() - now) / DAY) : null);
 
 function serializeVariant(p, v) {
   const left = available(p, v);
@@ -62,16 +68,26 @@ function serializeVariant(p, v) {
     name: v.name,
     attributes: v.attributes instanceof Map ? Object.fromEntries(v.attributes) : v.attributes || {},
     sku: v.sku,
-    price_rwf: v.price_rwf,
+    barcode: v.barcode || '',
+    ...(() => {
+      const sale = sellingPrice(p, v);
+      return { price_rwf: sale.price_rwf, regular_price_rwf: sale.regular_price_rwf, on_promotion: sale.on_promotion, promo_price_rwf: v.promo_price_rwf ?? null };
+    })(),
     stock: p.track_stock ? v.stock : null,
     is_active: v.is_active !== false,
     in_stock: left === null || left > 0,
   };
 }
 
-function serializeProduct(p, { categories = new Map(), forStaff = false } = {}) {
+function serializeProduct(p, { categories = new Map(), forStaff = false, showCost = false, reserved = null } = {}) {
   const left = available(p);
-  const variants = (forStaff ? p.variants || [] : activeVariants(p)).map((v) => serializeVariant(p, v));
+  const sale = sellingPrice(p);
+  const variants = (forStaff ? p.variants || [] : activeVariants(p)).map((v) => {
+    const out = serializeVariant(p, v);
+    if (showCost) out.cost_price_rwf = v.cost_price_rwf ?? null;
+    if (forStaff && reserved) out.reserved = reserved.get(`${p._id}:${v._id}`) || 0;
+    return out;
+  });
   const out = {
     id: String(p._id),
     vendor_id: String(p.vendor_id),
@@ -81,13 +97,18 @@ function serializeProduct(p, { categories = new Map(), forStaff = false } = {}) 
     category_name: p.category_id ? categories.get(String(p.category_id))?.name || '' : '',
     brand: p.brand,
     sku: p.sku,
-    price_rwf: p.price_rwf,
+    barcode: p.barcode || '',
+    // What one step sells for now (the promotional price while the promotion is on).
+    price_rwf: sale.price_rwf,
+    regular_price_rwf: sale.regular_price_rwf,
+    on_promotion: sale.on_promotion || (hasVariants(p) && activeVariants(p).some((v) => sellingPrice(p, v).on_promotion)),
+    promo_ends_at: sale.on_promotion || hasVariants(p) ? iso(p.promo_ends_at) : null,
     price_range: priceRange(p),
     // How it is sold: one quantity = unit_amount unit (e.g. 0.5 kg).
     unit: p.unit || 'piece',
     unit_amount: p.unit_amount || 1,
     step_label: quantityLabel(1, p.unit || 'piece', p.unit_amount || 1),
-    unit_price_rwf: unitPrice(p.price_rwf, p.unit_amount || 1),
+    unit_price_rwf: unitPrice(sale.price_rwf, p.unit_amount || 1),
     sold_by_measure: WEIGHT_OR_VOLUME.includes(p.unit),
     image_url: p.image_url || p.images?.[0] || '',
     images: [p.image_url, ...(p.images || [])].filter(Boolean).filter((u, i, a) => a.indexOf(u) === i),
@@ -102,7 +123,32 @@ function serializeProduct(p, { categories = new Map(), forStaff = false } = {}) 
     rating_count: p.rating_count || 0,
   };
   if (forStaff) {
+    // Stock: `stock` is what can still be sold; `reserved` is held by orders not yet handed over;
+    // on the shelf now = both (until the order leaves the shop).
+    const held = !p.track_stock ? null : reserved ? (hasVariants(p) ? (p.variants || []).reduce((n, v) => n + (reserved.get(`${p._id}:${v._id}`) || 0), 0) : reserved.get(`${p._id}:`) || 0) : null;
+    const batches = (p.batches || [])
+      .map((b) => ({
+        id: String(b._id),
+        variant_id: b.variant_id ? String(b.variant_id) : null,
+        batch_number: b.batch_number || '',
+        expiry_date: iso(b.expiry_date),
+        days_to_expiry: daysUntil(b.expiry_date),
+        quantity: b.quantity,
+        written_off: b.written_off || 0,
+        received_at: iso(b.received_at),
+        purchase_order_id: b.purchase_order_id ? String(b.purchase_order_id) : null,
+      }))
+      .sort((a, b) => (a.expiry_date || '9999').localeCompare(b.expiry_date || '9999'));
     Object.assign(out, {
+      reserved: held,
+      on_hand: held === null || left === null ? null : left + held,
+      tax_rate_percent: p.tax_rate_percent || 0,
+      promo_price_rwf: p.promo_price_rwf ?? null,
+      promo_starts_at: iso(p.promo_starts_at),
+      promo_ends_at: iso(p.promo_ends_at),
+      batches,
+      next_expiry: batches.find((b) => b.expiry_date && b.quantity > b.written_off)?.expiry_date || null,
+      ...(showCost ? { cost_price_rwf: p.cost_price_rwf ?? null } : {}),
       status: p.status,
       low_stock_threshold: p.low_stock_threshold || 0,
       low_stock: p.track_stock && left !== null && left <= (p.low_stock_threshold || 0),
@@ -136,7 +182,11 @@ function parseVariants(raw, existing = []) {
       name,
       attributes,
       sku: text(v.sku, `variants[${i}].sku`, { max: 60 }) || '',
+      barcode: v.barcode !== undefined ? text(v.barcode, `variants[${i}].barcode`, { max: 40 }) || '' : kept?.barcode || '',
       price_rwf: wholeNumber(v.price_rwf === '' || v.price_rwf == null ? 0 : v.price_rwf, `variants[${i}].price_rwf`),
+      // Kept as they were when the request leaves them out (someone who may not see costs edits the option).
+      cost_price_rwf: v.cost_price_rwf === undefined ? kept?.cost_price_rwf ?? null : v.cost_price_rwf === '' || v.cost_price_rwf === null ? null : wholeNumber(v.cost_price_rwf, `variants[${i}].cost_price_rwf`),
+      promo_price_rwf: v.promo_price_rwf === undefined ? kept?.promo_price_rwf ?? null : v.promo_price_rwf === '' || v.promo_price_rwf === null ? null : wholeNumber(v.promo_price_rwf, `variants[${i}].promo_price_rwf`),
       // Stock of an existing variant changes through stock adjustments (audited), not by editing it.
       stock: kept ? kept.stock : wholeNumber(v.stock ?? 0, `variants[${i}].stock`, { max: 1000000 }),
       is_active: v.is_active !== false,
@@ -233,6 +283,24 @@ class StoreService {
         out.category_id = cat._id;
       }
     }
+    if (body.barcode !== undefined) out.barcode = text(body.barcode, 'barcode', { max: 40 }) || '';
+    const money = (field) => (body[field] === '' || body[field] === null ? null : wholeNumber(body[field], field));
+    if (body.cost_price_rwf !== undefined) out.cost_price_rwf = money('cost_price_rwf');
+    if (body.promo_price_rwf !== undefined) out.promo_price_rwf = money('promo_price_rwf');
+    for (const field of ['promo_starts_at', 'promo_ends_at']) {
+      if (body[field] === undefined) continue;
+      if (body[field] === '' || body[field] === null) out[field] = null;
+      else {
+        const d = new Date(body[field]);
+        if (Number.isNaN(d.getTime())) throw ApiError.badRequest(`${field} must be a date.`, { [field]: 'expected a date' });
+        out[field] = d;
+      }
+    }
+    if (body.tax_rate_percent !== undefined && body.tax_rate_percent !== '') {
+      const rate = Number(body.tax_rate_percent);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw ApiError.badRequest('tax_rate_percent must be from 0 to 100.', { tax_rate_percent: '0-100' });
+      out.tax_rate_percent = Math.round(rate * 100) / 100;
+    }
     if (body.track_stock !== undefined) out.track_stock = bool(body.track_stock);
     // Opening stock only: after that, stock moves through adjustments.
     if (!current && body.stock !== undefined) out.stock = wholeNumber(body.stock, 'stock', { max: 1000000 });
@@ -253,6 +321,22 @@ class StoreService {
     const parsed = parseVariants(variants, current?.variants || []);
     if (parsed !== undefined) out.variants = parsed;
     const after = { ...(current || {}), ...out };
+    if (after.promo_price_rwf != null && after.promo_price_rwf >= (after.price_rwf || 0) && !(after.variants || []).length) {
+      throw ApiError.badRequest('The promotional price must be lower than the regular price.', { promo_price_rwf: 'lower than price_rwf' });
+    }
+    if (after.promo_starts_at && after.promo_ends_at && new Date(after.promo_ends_at) <= new Date(after.promo_starts_at)) {
+      throw ApiError.badRequest('The promotion must end after it starts.', { promo_ends_at: 'after promo_starts_at' });
+    }
+    for (const [i, v] of (after.variants || []).entries()) {
+      if (v.promo_price_rwf != null && v.promo_price_rwf >= v.price_rwf) throw ApiError.badRequest(`The promotional price of ${v.name} must be lower than its price.`, { [`variants[${i}].promo_price_rwf`]: 'lower than price_rwf' });
+    }
+    // One barcode, one product in a shop (scanning finds exactly one thing).
+    const codes = [after.barcode, ...(after.variants || []).map((v) => v.barcode)].filter(Boolean);
+    if (new Set(codes).size !== codes.length) throw ApiError.badRequest('Two options have the same barcode.', { barcode: 'duplicate' });
+    if (codes.length) {
+      const clash = await Product.findOne({ vendor_id: kitchen.vendorId, deleted_at: null, _id: { $ne: current?._id || null }, $or: [{ barcode: { $in: codes } }, { 'variants.barcode': { $in: codes } }] }).select('name').lean();
+      if (clash) throw ApiError.conflict(`That barcode is already on ${clash.name}.`, 'BARCODE_TAKEN');
+    }
     const priced = (after.price_rwf || 0) > 0 || (after.variants || []).some((v) => v.is_active !== false && v.price_rwf > 0);
     if (after.status === 'published' && !priced) {
       throw ApiError.badRequest('Give it a price (or price its options) before showing it in the store. You can save it as a draft without one.', { price_rwf: 'required to publish' });
@@ -269,22 +353,110 @@ class StoreService {
     if (query.category_id) filter.category_id = oid(query.category_id, 'category_id');
     if (query.search) {
       const re = { $regex: escapeRe(query.search), $options: 'i' };
-      filter.$or = [{ name: re }, { sku: re }, { brand: re }, { 'variants.sku': re }];
+      filter.$or = [{ name: re }, { sku: re }, { brand: re }, { 'variants.sku': re }, { barcode: String(query.search).trim() }, { 'variants.barcode': String(query.search).trim() }];
     }
     let rows = await Product.find(filter).sort({ is_featured: -1, created_at: -1 }).lean();
     if (query.stock === 'low') rows = rows.filter((p) => p.track_stock && available(p) <= (p.low_stock_threshold || 0));
     if (query.stock === 'out') rows = rows.filter((p) => p.track_stock && available(p) <= 0);
-    const categories = await this.#categoryMap(kitchen.vendorId);
-    return { products: rows.slice(offset, offset + limit).map((p) => serializeProduct(p, { categories, forStaff: true })), meta: { page, limit, total: rows.length } };
+    if (query.barcode) {
+      const code = String(query.barcode).trim();
+      rows = rows.filter((p) => p.barcode === code || (p.variants || []).some((v) => v.barcode === code));
+    }
+    if (query.expiring) {
+      const within = Date.now() + Math.min(365, Math.max(0, Number(query.expiring) || 0)) * DAY;
+      rows = rows.filter((p) => (p.batches || []).some((b) => b.expiry_date && new Date(b.expiry_date).getTime() <= within && b.quantity > (b.written_off || 0)));
+    }
+    if (query.promotion === 'on') rows = rows.filter((p) => sellingPrice(p).on_promotion || (p.variants || []).some((v) => sellingPrice(p, v).on_promotion));
+    const page_ = rows.slice(offset, offset + limit);
+    const [categories, reserved] = await Promise.all([this.#categoryMap(kitchen.vendorId), this.#reserved(kitchen.vendorId, page_.map((p) => p._id))]);
+    const showCost = kitchen.can('products.view_cost_price');
+    return { products: page_.map((p) => serializeProduct(p, { categories, forStaff: true, showCost, reserved })), meta: { page, limit, total: rows.length } };
   }
 
   async getProduct(kitchen, id) {
     const p = await this.#product(kitchen, id);
-    return serializeProduct(p, { categories: await this.#categoryMap(kitchen.vendorId), forStaff: true });
+    const [categories, reserved] = await Promise.all([this.#categoryMap(kitchen.vendorId), this.#reserved(kitchen.vendorId, [p._id])]);
+    return serializeProduct(p, { categories, forStaff: true, showCost: kitchen.can('products.view_cost_price'), reserved });
+  }
+
+  /**
+   * GET /vendor/store/expiring?days=30 — batches that expire within `days`
+   * (or already did) and were not all thrown away, soonest first.
+   */
+  async expiring(kitchen, query = {}) {
+    const days = Math.min(365, Math.max(0, Number(query.days ?? 30) || 0));
+    const until = new Date(Date.now() + days * DAY);
+    const rows = await Product.find({ vendor_id: kitchen.vendorId, deleted_at: null, status: { $ne: 'archived' }, 'batches.expiry_date': { $lte: until } }).lean();
+    const out = [];
+    for (const p of rows) {
+      for (const b of p.batches || []) {
+        if (!b.expiry_date || new Date(b.expiry_date) > until || b.quantity <= (b.written_off || 0)) continue;
+        const variant = b.variant_id ? (p.variants || []).find((v) => String(v._id) === String(b.variant_id)) : null;
+        const left = b.quantity - (b.written_off || 0);
+        out.push({
+          product_id: String(p._id),
+          product_name: variant ? `${p.name} (${variant.name})` : p.name,
+          batch_id: String(b._id),
+          variant_id: b.variant_id ? String(b.variant_id) : null,
+          batch_number: b.batch_number || '',
+          expiry_date: iso(b.expiry_date),
+          days_to_expiry: daysUntil(b.expiry_date),
+          expired: new Date(b.expiry_date) <= new Date(),
+          received: b.quantity,
+          not_written_off: left,
+          not_written_off_label: quantityLabel(left, p.unit || 'piece', p.unit_amount || 1),
+          in_stock_now: variant ? (p.track_stock ? variant.stock : null) : available(p),
+        });
+      }
+    }
+    out.sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
+    return { days, batches: out };
+  }
+
+  /** Cost, barcodes, VAT and promotions each need their own permission, on create and on edit. */
+  #assertFieldPermissions(kitchen, data, current = {}) {
+    const differs = (a, b) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+    const changed = (key) => data[key] !== undefined && differs(data[key], current[key]);
+    const variantChanged = (key) => data.variants !== undefined && data.variants.some((v) => {
+      const before = (current.variants || []).find((x) => String(x._id) === String(v._id));
+      return differs(v[key], before?.[key] ?? (key === 'barcode' ? '' : null));
+    });
+    if (changed('cost_price_rwf') || variantChanged('cost_price_rwf')) kitchen.assert('products.manage_cost_price');
+    if (changed('barcode') || changed('sku') || variantChanged('barcode')) kitchen.assert('products.manage_barcodes');
+    if (changed('tax_rate_percent')) kitchen.assert('products.manage_tax');
+    if (['promo_price_rwf', 'promo_starts_at', 'promo_ends_at'].some(changed) || variantChanged('promo_price_rwf')) kitchen.assert('products.manage_promotions');
+  }
+
+  /** Stock held by orders not yet handed over, per "productId:variantId" (and offers waiting for a customer). */
+  async #reserved(vendorId, productIds = null) {
+    const match = { vendor_id: new ObjectId(vendorId), status: { $nin: ['delivered', 'cancelled'] } };
+    const items = { 'items.item_type': 'product', 'items.service_status': { $ne: 'cancelled' } };
+    const only = productIds ? { $in: productIds.map((id) => new ObjectId(String(id))) } : null;
+    const [held, offered] = await Promise.all([
+      Order.aggregate([
+        { $match: { ...match, 'items.stock_reserved': true } },
+        { $unwind: '$items' },
+        { $match: { ...items, 'items.stock_reserved': true, ...(only ? { 'items.product_id': only } : {}) } },
+        { $group: { _id: { p: '$items.product_id', v: '$items.variant_id' }, n: { $sum: { $subtract: ['$items.quantity', { $ifNull: ['$items.released_quantity', 0] }] } } } },
+      ]),
+      Order.aggregate([
+        { $match: { ...match, 'items.proposed_substitute.stock_reserved': true } },
+        { $unwind: '$items' },
+        { $match: { ...items, 'items.proposed_substitute.stock_reserved': true, ...(only ? { 'items.proposed_substitute.product_id': only } : {}) } },
+        { $group: { _id: { p: '$items.proposed_substitute.product_id', v: '$items.proposed_substitute.variant_id' }, n: { $sum: '$items.quantity' } } },
+      ]),
+    ]);
+    const map = new Map();
+    for (const row of [...held, ...offered]) {
+      const key = `${row._id.p}:${row._id.v || ''}`;
+      map.set(key, (map.get(key) || 0) + row.n);
+    }
+    return map;
   }
 
   async createProduct(kitchen, body = {}, file = null) {
     const data = await this.#parseProduct(kitchen, { ...body, __file: file }, { partial: false });
+    this.#assertFieldPermissions(kitchen, data);
     const p = await Product.create({ ...data, vendor_id: kitchen.vendorId });
     // Opening stock starts the stock history.
     const opening = [
@@ -308,7 +480,8 @@ class StoreService {
     if (changes(['low_stock_threshold'])) kitchen.assert('stock.thresholds');
     if (changes(['variants'])) kitchen.assert('products.manage_variants');
     if (changes(['image_url'])) kitchen.assert('products.manage_images');
-    if (changes(['name', 'description', 'category_id', 'brand', 'sku', 'unit', 'unit_amount', 'track_stock', 'is_featured'])) kitchen.assert('products.update');
+    if (changes(['name', 'description', 'category_id', 'brand', 'unit', 'unit_amount', 'track_stock', 'is_featured'])) kitchen.assert('products.update');
+    this.#assertFieldPermissions(kitchen, data, p);
     await Product.updateOne({ _id: p._id }, { $set: data });
     await activity.record(kitchen, { action: 'store.product_updated', target_type: 'product', target_id: p._id, summary: `Updated product "${data.name || p.name}"`, details: data.price_rwf !== undefined && data.price_rwf !== p.price_rwf ? { price_from: p.price_rwf, price_to: data.price_rwf } : {} });
     return this.getProduct(kitchen, p._id);
@@ -357,6 +530,20 @@ class StoreService {
     kitchen.assert(
       reason === 'count' ? 'stock.adjust' : reason === 'damaged' ? 'stock.write_off' : delta > 0 ? 'stock.add' : 'stock.remove'
     );
+    // A delivery may carry a batch number and expiry date; a write-off may name the batch it comes from.
+    let batch = null;
+    if (reason === 'received' && delta > 0 && (body.batch_number || body.expiry_date)) {
+      const expiry = body.expiry_date ? new Date(body.expiry_date) : null;
+      if (expiry && Number.isNaN(expiry.getTime())) throw ApiError.badRequest('expiry_date must be a date.', { expiry_date: 'expected a date' });
+      batch = { variant_id: hasVariants(p) ? oid(body.variant_id, 'variant_id') : null, batch_number: text(body.batch_number, 'batch_number', { max: 60 }) || '', expiry_date: expiry, quantity: delta };
+    }
+    let fromBatch = null;
+    if (body.batch_id) {
+      if (reason !== 'damaged' || delta >= 0) throw ApiError.badRequest('A batch is named only when writing off damaged or expired stock.', { batch_id: 'only for write-offs' });
+      fromBatch = (p.batches || []).find((b) => String(b._id) === String(body.batch_id));
+      if (!fromBatch) throw ApiError.badRequest('That batch is not on this product.', { batch_id: 'unknown batch' });
+      if (-delta > fromBatch.quantity - (fromBatch.written_off || 0)) throw ApiError.badRequest(`Only ${fromBatch.quantity - (fromBatch.written_off || 0)} of that batch are left to write off.`, { delta: 'more than the batch' });
+    }
     let updated;
     if (hasVariants(p)) {
       const vid = oid(body.variant_id, 'variant_id');
@@ -369,6 +556,8 @@ class StoreService {
       updated = await Product.findOneAndUpdate({ _id: p._id, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) }, { $inc: { stock: delta } }, { returnDocument: 'after' }).lean();
     }
     if (!updated) throw ApiError.conflict('There is not that much in stock to remove.', 'NOT_ENOUGH_STOCK');
+    if (batch) await Product.updateOne({ _id: p._id }, { $push: { batches: batch } });
+    if (fromBatch) await Product.updateOne({ _id: p._id, 'batches._id': fromBatch._id }, { $inc: { 'batches.$.written_off': -delta } });
     const variant = body.variant_id ? (p.variants || []).find((v) => String(v._id) === String(body.variant_id)) : null;
     // The stock history (GET /vendor/store/products/:id/stock-history).
     const after = hasVariants(updated) ? (updated.variants.find((v) => String(v._id) === String(body.variant_id))?.stock ?? null) : updated.stock;
@@ -401,11 +590,14 @@ class StoreService {
    * option and writes the stock history with the purchase order and supplier.
    * false when the product or option is gone.
    */
-  async receiveFromPurchase(kitchen, line, quantity, po) {
+  async receiveFromPurchase(kitchen, line, quantity, po, { batch_number = '', expiry_date = null } = {}) {
     const updated = line.variant_id
       ? await Product.findOneAndUpdate({ _id: line.product_id, vendor_id: kitchen.vendorId, deleted_at: null, 'variants._id': line.variant_id }, { $inc: { 'variants.$.stock': quantity } }, { returnDocument: 'after' }).lean()
       : await Product.findOneAndUpdate({ _id: line.product_id, vendor_id: kitchen.vendorId, deleted_at: null }, { $inc: { stock: quantity } }, { returnDocument: 'after' }).lean();
     if (!updated) return false;
+    if (batch_number || expiry_date) {
+      await Product.updateOne({ _id: updated._id }, { $push: { batches: { variant_id: line.variant_id || null, batch_number: String(batch_number).slice(0, 60), expiry_date, quantity, purchase_order_id: po._id } } });
+    }
     await StockMovement.create({
       vendor_id: kitchen.vendorId,
       product_id: updated._id,

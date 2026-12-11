@@ -278,16 +278,19 @@ class GroceryService {
         .map((p) => {
           const shop = byShop.get(String(p.vendor_id));
           const left = storeStock.available(p);
+          const sale = storeStock.sellingPrice(p);
           return {
             id: String(p._id),
             name: p.name,
             brand: p.brand || '',
             image_url: p.image_url || p.images?.[0] || '',
-            price_rwf: p.price_rwf,
+            price_rwf: sale.price_rwf,
+            regular_price_rwf: sale.regular_price_rwf,
+            on_promotion: sale.on_promotion,
             unit: p.unit || 'piece',
             unit_amount: p.unit_amount || 1,
             step_label: quantityLabel(1, p.unit || 'piece', p.unit_amount || 1),
-            unit_price_rwf: Math.round(p.price_rwf / (p.unit_amount || 1)),
+            unit_price_rwf: Math.round(sale.price_rwf / (p.unit_amount || 1)),
             has_variants: (p.variants || []).length > 0,
             in_stock: left === null || left > 0,
             shop: { id: String(shop._id), name: shop.name, is_open: shop.is_open !== false, service: serviceOf(shop.vendor_type) },

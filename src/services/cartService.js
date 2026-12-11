@@ -31,7 +31,7 @@ const serializeProductEntry = (entry) => {
     : null;
   const missingVariant = entry.variant_key && entry.variant_key !== 'none' && !variant;
   const listed = product.status === 'published' && !product.deleted_at && !missingVariant;
-  const price = variant ? variant.price_rwf : product.price_rwf;
+  const { price_rwf: price, regular_price_rwf: regularPrice, on_promotion: onPromotion } = require('./kitchen/storeStock').sellingPrice(product, variant);
   const left = !product.track_stock ? null : variant ? variant.stock || 0 : product.stock || 0;
   return {
     id: String(entry._id),
@@ -44,6 +44,8 @@ const serializeProductEntry = (entry) => {
     name: product.name,
     description: product.description || '',
     price_rwf: price,
+    regular_price_rwf: onPromotion ? regularPrice : null,
+    on_promotion: onPromotion,
     quantity: entry.quantity,
     subtotal_rwf: price * entry.quantity,
     image_url: product.image_url || null,

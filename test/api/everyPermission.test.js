@@ -210,6 +210,8 @@ test('every permission that can go in a role is used by some route or rule', () 
     'tables.session_override', 'reservations.preorders', 'notifications.preferences',
     // Replacing an item that ran out (on top of reporting it).
     'picking.propose_substitution',
+    // Cost prices are shown only to those who may see them.
+    'products.view_cost_price',
   ]);
   // Older broad permissions (store.products...) work through the finer ones they cover.
   for (const [broad, finer] of Object.entries(access.IMPLIES)) if (finer.some((key) => accepted.has(key) || inService.has(key))) inService.add(broad);

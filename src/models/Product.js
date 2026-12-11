@@ -20,6 +20,26 @@ const variantSchema = new mongoose.Schema({
   price_rwf: { type: Number, min: 0, required: true },
   stock: { type: Number, min: 0, default: 0 },
   is_active: { type: Boolean, default: true },
+  // What one step costs the shop (staff with products.view_cost_price only), the barcode on its pack,
+  // and a promotional price used while the product's promotion dates are on.
+  cost_price_rwf: { type: Number, min: 0, default: null },
+  barcode: { type: String, default: '', trim: true },
+  promo_price_rwf: { type: Number, min: 0, default: null },
+});
+
+/**
+ * A delivery of a product with its batch number and expiry date (received
+ * through "Add stock" or a purchase order). `quantity` is what arrived, in
+ * sale steps; `written_off` what was thrown away from it.
+ */
+const batchSchema = new mongoose.Schema({
+  variant_id: { type: ObjectId, default: null },
+  batch_number: { type: String, default: '', trim: true },
+  expiry_date: { type: Date, default: null },
+  quantity: { type: Number, min: 0, required: true },
+  written_off: { type: Number, min: 0, default: 0 },
+  received_at: { type: Date, default: Date.now },
+  purchase_order_id: { type: ObjectId, ref: 'PurchaseOrder', default: null },
 });
 
 const productSchema = new mongoose.Schema(
@@ -31,6 +51,17 @@ const productSchema = new mongoose.Schema(
     brand: { type: String, default: '', trim: true },
     sku: { type: String, default: '', trim: true },
     price_rwf: { type: Number, min: 0, required: true },
+    // What one step costs the shop (for profit and stock value; never shown to customers).
+    cost_price_rwf: { type: Number, min: 0, default: null },
+    barcode: { type: String, default: '', trim: true },
+    // VAT included in the price, as a percentage (18 in Rwanda for most goods; 0 exempt). Reports split it out.
+    tax_rate_percent: { type: Number, min: 0, max: 100, default: 0 },
+    // A promotion: this lower price from promo_starts_at to promo_ends_at (either may be open).
+    // Options carry their own promo_price_rwf on the same dates.
+    promo_price_rwf: { type: Number, min: 0, default: null },
+    promo_starts_at: { type: Date, default: null },
+    promo_ends_at: { type: Date, default: null },
+    batches: { type: [batchSchema], default: [] },
     // GROCERIES: how it is sold. One quantity (in the cart, the order and the
     // stock) is `unit_amount` of `unit`: e.g. unit 'kg', unit_amount 0.5 sells
     // in half kilograms; price_rwf is the price of one such quantity.
@@ -55,5 +86,7 @@ const productSchema = new mongoose.Schema(
 
 productSchema.index({ vendor_id: 1, status: 1, is_featured: -1, created_at: -1 });
 productSchema.index({ vendor_id: 1, category_id: 1 });
+productSchema.index({ vendor_id: 1, barcode: 1 });
+productSchema.index({ vendor_id: 1, 'batches.expiry_date': 1 });
 
 module.exports = mongoose.model('Product', productSchema);

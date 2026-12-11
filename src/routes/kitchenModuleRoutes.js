@@ -38,11 +38,13 @@ router.delete('/store/categories/:category_id', ...act, store, can('categories.d
 router.get('/store/products', ...auth, store, can('products.view', 'picking.view_tasks', 'stock.view'), json((req) => storeService.listProducts(k(req), req.query)));
 router.post('/store/products', ...act, store, can('products.create'), upload.single('image'), json((req) => storeService.createProduct(k(req), req.body, req.file), 201));
 router.get('/store/products/:product_id', ...auth, store, can('products.view', 'stock.view'), json((req) => storeService.getProduct(k(req), req.params.product_id)));
-router.patch('/store/products/:product_id', ...act, store, can('products.update', 'products.publish', 'products.manage_selling_price', 'products.manage_availability', 'products.manage_variants', 'stock.thresholds'), upload.single('image'), json((req) => storeService.updateProduct(k(req), req.params.product_id, req.body, req.file)));
+router.patch('/store/products/:product_id', ...act, store, can('products.update', 'products.publish', 'products.manage_selling_price', 'products.manage_availability', 'products.manage_variants', 'stock.thresholds', 'products.manage_cost_price', 'products.manage_barcodes', 'products.manage_tax', 'products.manage_promotions'), upload.single('image'), json((req) => storeService.updateProduct(k(req), req.params.product_id, req.body, req.file)));
 router.delete('/store/products/:product_id', ...act, store, can('products.delete'), json((req) => storeService.removeProduct(k(req), req.params.product_id)));
 router.post('/store/products/:product_id/images', ...act, store, can('products.manage_images'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
 router.delete('/store/products/:product_id/images', ...act, store, can('products.manage_images'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
 router.post('/store/products/:product_id/stock', ...act, store, can('stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+// Batches expiring within ?days= (default 30) or already expired, not all written off.
+router.get('/store/expiring', ...auth, store, can('stock.view'), json((req) => storeService.expiring(k(req), req.query)));
 router.get('/store/products/:product_id/stock-history', ...auth, store, can('stock.movements'), json((req) => storeService.stockHistory(k(req), req.params.product_id)));
 // Groceries: an item ran out after the order: replace it (if the customer allowed it) or take it off.
 router.post('/store/orders/:order_id/items/:item_id/unavailable', ...act, store, can('picking.report_unavailable'), json((req) => require('../services/groceryService').itemUnavailable(k(req), req.params.order_id, req.params.item_id, req.body)));

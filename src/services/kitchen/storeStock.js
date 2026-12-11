@@ -9,6 +9,21 @@ const { Product, Order } = require('../../models');
  */
 
 const hasVariants = (p) => (p.variants || []).length > 0;
+
+/** Whether a product's promotion dates are on now (either end may be open). */
+const promoOn = (p, now = new Date()) => (!p.promo_starts_at || new Date(p.promo_starts_at) <= now) && (!p.promo_ends_at || new Date(p.promo_ends_at) > now);
+
+/**
+ * What one step sells for right now: the promotional price while the
+ * promotion is on (and lower than the regular price), else the regular one.
+ * The cart, checkout, storefront and search all price through this.
+ */
+function sellingPrice(p, variant = null, now = new Date()) {
+  const regular = variant ? variant.price_rwf : p.price_rwf;
+  const promo = variant ? variant.promo_price_rwf : p.promo_price_rwf;
+  const on = promo != null && promo > 0 && promo < regular && promoOn(p, now);
+  return { price_rwf: on ? promo : regular, regular_price_rwf: regular, on_promotion: on };
+}
 const activeVariants = (p) => (p.variants || []).filter((v) => v.is_active !== false);
 
 /** What can still be bought: null = unlimited (stock not counted). */
@@ -52,7 +67,7 @@ async function reserve(vendorId, wanted) {
       } else {
         await Product.updateOne({ _id: p._id }, { $inc: { sold_count: w.quantity } });
       }
-      const price = variant ? variant.price_rwf : p.price_rwf;
+      const { price_rwf: price, regular_price_rwf: regular, on_promotion: onPromotion } = sellingPrice(p, variant);
       lines.push({
         item_type: 'product',
         product_id: p._id,
@@ -68,6 +83,10 @@ async function reserve(vendorId, wanted) {
         unit: p.unit || 'piece',
         unit_amount: p.unit_amount || 1,
         substitution: w.substitution || null,
+        // For reports: what it cost the shop, the VAT in the price, and the regular price if sold on promotion.
+        cost_price_rwf: (variant ? variant.cost_price_rwf : p.cost_price_rwf) ?? null,
+        tax_rate_percent: p.tax_rate_percent || 0,
+        regular_price_rwf: onPromotion ? regular : null,
       });
     }
     return lines;
@@ -127,4 +146,4 @@ async function logMovements(vendorId, lines, { reason, sign, order = null, note 
   if (rows.length) await StockMovement.insertMany(rows).catch((error) => console.error('[store] stock history:', error.message));
 }
 
-module.exports = { available, reserve, release, releaseForOrder, hasVariants, activeVariants, logMovements, putBack };
+module.exports = { available, reserve, release, releaseForOrder, hasVariants, activeVariants, logMovements, putBack, sellingPrice, promoOn };
