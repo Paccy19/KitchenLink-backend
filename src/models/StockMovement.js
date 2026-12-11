@@ -20,10 +20,12 @@ const stockMovementSchema = new mongoose.Schema(
     quantity_after: { type: Number, default: null },
     reason: {
       type: String,
-      enum: ['purchase', 'adjustment', 'waste', 'usage', 'order', 'initial', 'return', 'transfer_in', 'transfer_out', 'order_cancelled', 'substitution'],
+      enum: ['purchase', 'adjustment', 'waste', 'usage', 'order', 'initial', 'return', 'transfer_in', 'transfer_out', 'order_cancelled', 'substitution', 'stocktake'],
       required: true,
     },
     purchase_order_id: { type: ObjectId, ref: 'PurchaseOrder', default: null },
+    stocktake_id: { type: ObjectId, ref: 'Stocktake', default: null },
+    return_id: { type: ObjectId, ref: 'ProductReturn', default: null },
     note: { type: String, default: '' },
     order_id: { type: ObjectId, ref: 'Order', default: null },
     order_number: { type: String, default: '' },

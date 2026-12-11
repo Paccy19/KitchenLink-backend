@@ -45,6 +45,7 @@ const GROUPS = [
   { id: 'products', label: 'Products & Catalogue', service: 'grocery' },
   { id: 'stock', label: 'Product Stock', service: 'grocery' },
   { id: 'picking', label: 'Picking, Packing & Substitutions', service: 'grocery' },
+  { id: 'returns', label: 'Returns', service: 'grocery' },
 ];
 
 /*
@@ -391,6 +392,8 @@ const LIST = {
     ['stock.write_off', 'Write off damaged or expired stock'],
     ['stock.movements', 'View stock history (who changed what)'],
     ['stock.thresholds', 'Set low-stock levels'],
+    ['stock.count', 'Count stock (stocktakes)'],
+    ['stock.approve_counts', 'Approve stocktakes (the counted stock replaces the system stock)'],
   ],
   picking: [
     ['picking.view_tasks', 'View shop orders to pick and pack'],
@@ -398,6 +401,11 @@ const LIST = {
     ['picking.report_unavailable', 'Report items that ran out'],
     ['picking.propose_substitution', 'Replace items that ran out (when the customer allows it)'],
     ['picking.complete', 'Mark orders ready for pickup or delivery'],
+  ],
+  returns: [
+    ['returns.view', 'View returns'],
+    ['returns.create', 'Record products a customer brought back'],
+    ['returns.approve', 'Approve or reject returns (stock back, money back)'],
   ],
   programmes: [
     ['programmes.view', 'View programmes, cohorts and participants'],
@@ -439,9 +447,9 @@ const IMPLIES = {
     'products.manage_variants', 'products.manage_selling_price', 'products.manage_availability',
     'products.view_cost_price', 'products.manage_cost_price', 'products.manage_barcodes', 'products.manage_tax', 'products.manage_promotions',
     'categories.view', 'categories.create', 'categories.update', 'categories.delete',
-    'stock.view', 'stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off', 'stock.movements', 'stock.thresholds',
+    'stock.view', 'stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off', 'stock.movements', 'stock.thresholds', 'stock.count', 'stock.approve_counts',
   ],
-  'store.orders': ['products.view', 'picking.view_tasks', 'picking.confirm_items', 'picking.report_unavailable', 'picking.propose_substitution', 'picking.complete'],
+  'store.orders': ['products.view', 'picking.view_tasks', 'picking.confirm_items', 'picking.report_unavailable', 'picking.propose_substitution', 'picking.complete', 'returns.view', 'returns.create'],
 };
 const implied = (permission) => IMPLIES[permission] || [];
 
@@ -576,7 +584,7 @@ const DEFAULT_ROLES = [
 
 const SHOP_VIEW = ['overview.dashboard', 'products.view', 'categories.view', 'stock.view'];
 const SHOP_PICK = ['orders.view', 'orders.details', 'picking.view_tasks', 'picking.confirm_items', 'picking.report_unavailable', 'picking.propose_substitution', 'picking.complete'];
-const SHOP_STOCK = ['stock.view', 'stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off', 'stock.movements', 'stock.thresholds'];
+const SHOP_STOCK = ['stock.view', 'stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off', 'stock.movements', 'stock.thresholds', 'stock.count'];
 const SHOP_CATALOGUE = [
   'products.view', 'products.create', 'products.update', 'products.delete', 'products.publish', 'products.manage_images',
   'products.manage_variants', 'products.manage_availability', 'categories.view', 'categories.create', 'categories.update', 'categories.delete',
@@ -605,7 +613,7 @@ const GROCERY_ROLES = [
       ...SHOP_VIEW, 'overview.statistics', 'overview.sales', 'overview.orders', 'overview.pending_orders', 'overview.active_employees',
       'orders.receive', 'orders.accept', 'orders.reject', 'orders.cancel', 'orders.history', 'orders.refunds', ...SHOP_PICK,
       ...SHOP_CATALOGUE, 'products.manage_selling_price', 'products.view_cost_price', 'products.manage_cost_price', 'products.manage_barcodes', 'products.manage_tax', 'products.manage_promotions',
-      ...SHOP_STOCK, 'inventory.suppliers', 'inventory.purchase_orders', 'inventory.receive_deliveries',
+      ...SHOP_STOCK, 'stock.approve_counts', 'returns.view', 'returns.create', 'returns.approve', 'inventory.suppliers', 'inventory.purchase_orders', 'inventory.receive_deliveries',
       ...SHOP_DELIVERY, 'staff.view', 'staff.view_activity', 'staff.schedules', 'staff.attendance', 'roles.view', 'customers.view', ...SHOP_REPORTS,
     ],
   },
@@ -624,14 +632,15 @@ const GROCERY_ROLES = [
   { key: 'shop_category_manager', library: true, name: 'Category Manager', description: 'Arranges the catalogue into categories.', permissions: [...SHOP_VIEW, 'categories.create', 'categories.update', 'categories.delete', 'products.update'] },
   { key: 'shop_promotion_manager', library: true, name: 'Promotion Manager', description: 'Runs discounts and promotions.', permissions: [...SHOP_VIEW, 'products.manage_promotions', 'promotions.view', 'promotions.create', 'promotions.edit', 'promotions.products', 'reports.sales'] },
   { key: 'shop_stock_receiver', library: true, name: 'Stock Receiver', description: 'Receives deliveries from suppliers into stock.', permissions: ['products.view', 'stock.view', 'stock.add', 'stock.movements', 'inventory.receive_deliveries'] },
-  { key: 'shop_stock_auditor', library: true, name: 'Stock Auditor', description: 'Counts stock and corrects it; reads the stock history.', permissions: ['products.view', 'stock.view', 'stock.adjust', 'stock.movements', 'reports.inventory'] },
+  { key: 'shop_stock_auditor', library: true, name: 'Stock Auditor', description: 'Counts stock and corrects it; reads the stock history.', permissions: ['products.view', 'stock.view', 'stock.adjust', 'stock.count', 'stock.approve_counts', 'stock.movements', 'reports.inventory'] },
   { key: 'shop_expiry_manager', library: true, name: 'Expiry Manager', description: 'Takes damaged and expired products off the shelves and out of stock.', permissions: ['products.view', 'products.manage_availability', 'stock.view', 'stock.write_off', 'stock.movements'] },
   { key: 'shop_purchasing_manager', library: true, name: 'Purchasing Manager', description: 'Manages suppliers and purchase orders and receives what arrives.', permissions: ['products.view', 'stock.view', 'inventory.suppliers', 'inventory.purchase_orders', 'inventory.receive_deliveries', 'stock.add', 'products.view_cost_price', 'reports.inventory'] },
   { key: 'shop_order_manager', library: true, name: 'Order Manager', description: 'Accepts, rejects and cancels orders and follows them to the customer.', permissions: [...SHOP_VIEW, 'orders.receive', 'orders.accept', 'orders.reject', 'orders.cancel', 'orders.history', ...SHOP_PICK, 'delivery.view_orders', 'delivery.track'] },
-  { key: 'shop_customer_service', library: true, name: 'Customer Service Agent', description: 'Answers customers: their orders, messages and complaints.', permissions: ['orders.view', 'orders.details', 'orders.history', 'customers.view', 'customers.complaints', 'customers.feedback', 'products.view'] },
-  { key: 'shop_refund_officer', library: true, name: 'Refund Officer', description: 'Refunds orders and payments.', permissions: ['orders.view', 'orders.details', 'orders.history', 'orders.refunds', 'invoices.view', 'invoices.refund', 'invoices.payment_history'] },
+  { key: 'shop_returns_officer', library: true, name: 'Returns Officer', description: 'Records products customers bring back; someone else approves them.', permissions: ['orders.view', 'orders.details', 'orders.history', 'products.view', 'returns.view', 'returns.create'] },
+  { key: 'shop_customer_service', library: true, name: 'Customer Service Agent', description: 'Answers customers: their orders, messages and complaints.', permissions: ['orders.view', 'orders.details', 'orders.history', 'customers.view', 'customers.complaints', 'customers.feedback', 'products.view', 'returns.view', 'returns.create'] },
+  { key: 'shop_refund_officer', library: true, name: 'Refund Officer', description: 'Refunds orders and payments.', permissions: ['orders.view', 'orders.details', 'orders.history', 'orders.refunds', 'invoices.view', 'invoices.refund', 'invoices.payment_history', 'returns.view', 'returns.approve'] },
   { key: 'shop_finance_manager', library: true, name: 'Finance Manager', description: 'Reads the money side: payments, refunds, expenses and financial reports.', permissions: ['overview.dashboard', 'overview.sales', 'overview.financial_summary', 'invoices.view', 'invoices.payment_history', 'invoices.cashier_reports', 'finance.revenue', 'finance.transactions', 'finance.expenses_view', 'finance.profit_loss', 'finance.export', 'products.view_cost_price', 'reports.sales', 'reports.financial', 'reports.payments', 'reports.export'] },
-  { key: 'shop_till_supervisor', library: true, name: 'Till Supervisor', description: 'Oversees the tills: opening and closing, refunds and the cashier reports.', permissions: [...SHOP_TILL, 'invoices.refund', 'invoices.cashier_sessions'] },
+  { key: 'shop_till_supervisor', library: true, name: 'Till Supervisor', description: 'Oversees the tills: opening and closing, refunds and the cashier reports.', permissions: [...SHOP_TILL, 'invoices.refund', 'invoices.cashier_sessions', 'returns.view', 'returns.create'] },
   { key: 'shop_report_viewer', library: true, name: 'Report Viewer', description: 'Reads the shop’s reports, changes nothing.', permissions: ['overview.dashboard', 'overview.statistics', 'overview.sales', ...SHOP_REPORTS] },
   { key: 'shop_hr', library: true, name: 'Staff Administrator', description: 'Manages employees, their shifts and attendance (roles stay with administrators).', permissions: ['staff.view', 'staff.create', 'staff.edit', 'staff.deactivate', 'staff.invite', 'staff.view_activity', 'staff.schedules', 'staff.attendance', 'roles.view'] },
 ];

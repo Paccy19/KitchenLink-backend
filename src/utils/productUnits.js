@@ -41,6 +41,8 @@ const groceryItemFields = (item) => ({
   actual_amount: item.actual_amount ?? null,
   actual_label: item.actual_amount != null ? `${round(item.actual_amount)} ${item.unit}` : null,
   weighed: item.actual_amount != null,
+  // Brought back after the order was finished (approved returns).
+  returned_quantity: item.returned_quantity || 0,
 });
 
 module.exports = { UNITS, WEIGHT_OR_VOLUME, quantityLabel, unitPrice, groceryItemFields };

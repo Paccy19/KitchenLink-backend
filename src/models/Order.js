@@ -137,6 +137,8 @@ const orderSchema = new mongoose.Schema(
         weighed_at: { type: Date, default: null },
         // Whole steps already put back on the shelf (weighed less than ordered): not given back again on cancel.
         released_quantity: { type: Number, default: 0 },
+        // Brought back after the order was finished (approved returns).
+        returned_quantity: { type: Number, default: 0 },
         // Null on big-event orders: their one line is the kitchen's event plate.
         menu_item_id: {
           type: mongoose.Schema.Types.ObjectId,

@@ -43,6 +43,25 @@ router.delete('/store/products/:product_id', ...act, store, can('products.delete
 router.post('/store/products/:product_id/images', ...act, store, can('products.manage_images'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
 router.delete('/store/products/:product_id/images', ...act, store, can('products.manage_images'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
 router.post('/store/products/:product_id/stock', ...act, store, can('stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+// Stocktakes: count, submit, then someone else (or an administrator) approves.
+const stocktakes = () => require('../services/kitchen/stocktakeService');
+router.get('/store/stocktakes', ...auth, store, can('stock.count', 'stock.approve_counts'), json((req) => stocktakes().list(k(req))));
+router.post('/store/stocktakes', ...act, store, can('stock.count'), json((req) => stocktakes().start(k(req), req.body), 201));
+router.get('/store/stocktakes/:stocktake_id', ...auth, store, can('stock.count', 'stock.approve_counts'), json((req) => stocktakes().get(k(req), req.params.stocktake_id)));
+router.patch('/store/stocktakes/:stocktake_id/counts', ...act, store, can('stock.count'), json((req) => stocktakes().count(k(req), req.params.stocktake_id, req.body)));
+router.post('/store/stocktakes/:stocktake_id/submit', ...act, store, can('stock.count'), json((req) => stocktakes().submit(k(req), req.params.stocktake_id)));
+router.post('/store/stocktakes/:stocktake_id/send-back', ...act, store, can('stock.approve_counts'), json((req) => stocktakes().sendBack(k(req), req.params.stocktake_id, req.body)));
+router.post('/store/stocktakes/:stocktake_id/approve', ...act, store, can('stock.approve_counts'), json((req) => stocktakes().approve(k(req), req.params.stocktake_id)));
+router.post('/store/stocktakes/:stocktake_id/cancel', ...act, store, can('stock.count', 'stock.approve_counts'), json((req) => stocktakes().cancel(k(req), req.params.stocktake_id)));
+
+// Returns: products brought back from a finished order; someone else (or an administrator) approves.
+const returns = () => require('../services/kitchen/returnService');
+router.get('/store/returns', ...auth, store, can('returns.view'), json((req) => returns().list(k(req), req.query)));
+router.get('/store/orders/:order_id/returnable', ...auth, store, can('returns.create'), json((req) => returns().returnable(k(req), req.params.order_id)));
+router.post('/store/returns', ...act, store, can('returns.create'), json((req) => returns().create(k(req), req.body), 201));
+router.post('/store/returns/:return_id/approve', ...act, store, can('returns.approve'), json((req) => returns().approve(k(req), req.params.return_id)));
+router.post('/store/returns/:return_id/reject', ...act, store, can('returns.approve'), json((req) => returns().reject(k(req), req.params.return_id, req.body)));
+
 // Batches expiring within ?days= (default 30) or already expired, not all written off.
 router.get('/store/expiring', ...auth, store, can('stock.view'), json((req) => storeService.expiring(k(req), req.query)));
 router.get('/store/products/:product_id/stock-history', ...auth, store, can('stock.movements'), json((req) => storeService.stockHistory(k(req), req.params.product_id)));

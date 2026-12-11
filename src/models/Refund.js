@@ -22,7 +22,8 @@ const REFUND_STATUSES = ['pending', 'completed', 'failed'];
  *                            when resolving a dispute: the part the customer
  *                            had already paid (the order stays active)
  */
-const REFUND_KINDS = ['order_cancelled', 'delivery_fee_adjustment', 'item_unavailable', 'order_change', 'taxi_booking'];
+// 'return': products brought back from a finished shop order (one per order; returns add to it while it waits).
+const REFUND_KINDS = ['order_cancelled', 'delivery_fee_adjustment', 'item_unavailable', 'order_change', 'taxi_booking', 'return'];
 
 const refundSchema = new mongoose.Schema(
   {
