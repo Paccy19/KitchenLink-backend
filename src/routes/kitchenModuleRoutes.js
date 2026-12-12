@@ -43,6 +43,12 @@ router.delete('/store/products/:product_id', ...act, store, can('products.delete
 router.post('/store/products/:product_id/images', ...act, store, can('products.manage_images'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
 router.delete('/store/products/:product_id/images', ...act, store, can('products.manage_images'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
 router.post('/store/products/:product_id/stock', ...act, store, can('stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+// Selling shop products at the till: an ordinary order and a counter bill paid with the till's payments.
+const till = () => require('../services/kitchen/tillService');
+const TILL = ['invoices.process_payment', 'invoices.cash', 'invoices.digital'];
+router.get('/store/till/lookup', ...auth, store, can(...TILL), json((req) => till().lookup(k(req), req.query)));
+router.post('/store/till/sales', ...act, store, can(...TILL), json((req) => till().sell(k(req), req.body), 201));
+
 // Stocktakes: count, submit, then someone else (or an administrator) approves.
 const stocktakes = () => require('../services/kitchen/stocktakeService');
 router.get('/store/stocktakes', ...auth, store, can('stock.count', 'stock.approve_counts'), json((req) => stocktakes().list(k(req))));

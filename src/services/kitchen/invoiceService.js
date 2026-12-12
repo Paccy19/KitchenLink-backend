@@ -18,7 +18,8 @@ const methodLabel = (id) =>
   id;
 
 // Bills paid in person at the till (dine-in tables and programme fees).
-const TILL_KINDS = ['table', 'programme'];
+// Bills paid at the till: table bills, programme fees and shop counter sales.
+const TILL_KINDS = ['table', 'programme', 'counter'];
 const nextNumber = async (vendorId) => `INV-${String(await Counter.next(`invoice:${vendorId}`)).padStart(5, '0')}`;
 
 const linesFrom = (order) =>
@@ -939,3 +940,6 @@ ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoi
 module.exports = new InvoiceService();
 module.exports.serialize = serialize;
 module.exports.recalc = recalc;
+module.exports.nextNumber = nextNumber;
+module.exports.linesFrom = linesFrom;
+module.exports.markOrdersPaid = markOrdersPaid;
