@@ -137,6 +137,15 @@ class DeliveryPricingService {
     return { ...measured, fulfillment: 'delivery', delivery_fee_rwf: fee, pricing };
   }
 
+  /**
+   * The standard fee for a road distance, with the admin's delivery prices:
+   * `{ fee, pricing }`. TAXI fares use it too (per seat, for the stretch of the
+   * driver's road route the passenger rides). `route`: { distance_m, distance_km, source }.
+   */
+  feeForRoute(route) {
+    return this.#standardFee(route);
+  }
+
   /** The standard platform fee for a measured route (see class comment). */
   #standardFee(route) {
     const perMeter = deliveryFeeSettingsService.perMeterFeeFor(route.distance_m);

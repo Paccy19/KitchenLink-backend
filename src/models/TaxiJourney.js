@@ -42,13 +42,13 @@ const taxiJourneySchema = new mongoose.Schema(
       colour: String,
       plate_number: String,
     },
+    // Older journeys only (before fares were priced by distance): stops, a detour
+    // allowance and the driver's own price per seat. New journeys leave them empty.
     pickup_points: { type: [stop], default: [] },
     dropoff_points: { type: [stop], default: [] },
-    // The most extra distance the driver accepts for all passengers together.
-    max_detour_m: { type: Number, min: 0, required: true },
+    max_detour_m: { type: Number, min: 0, default: 0 },
     detour_used_m: { type: Number, min: 0, default: 0 },
-    // Per seat, the whole way: the passenger pays seats x this.
-    contribution_rwf: { type: Number, min: 0, required: true },
+    contribution_rwf: { type: Number, min: 0, default: null },
     notes: { type: String, default: '', trim: true },
     status: { type: String, enum: ['draft', 'published', 'in_progress', 'completed', 'cancelled'], default: 'draft' },
     published_at: { type: Date, default: null },

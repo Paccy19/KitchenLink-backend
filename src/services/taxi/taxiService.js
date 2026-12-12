@@ -2,10 +2,12 @@ const config = require('../../config');
 const ApiError = require('../../utils/ApiError');
 const { parseCoords } = require('../../utils/deliveryValidators');
 const { privateRef, buildPublicUrl } = require('../../utils/uploads');
-const { TaxiDriver, TaxiJourney, TaxiBooking, TaxiRideRequest, Customer, Counter } = require('../../models');
+const { TaxiDriver, TaxiJourney, TaxiBooking, Customer, Counter } = require('../../models');
 const routeNavigationService = require('../routeNavigationService');
 const notificationService = require('../notificationService');
-const { matchTrip, simplifyRoute, distanceM } = require('./routeMatching');
+const { simplifyRoute, distanceM, projectOnRoute, routeLengthM } = require('./routeMatching');
+const deliveryPricing = require('../deliveryPricingService');
+const routeDistanceService = require('../routeDistanceService');
 const taxiRules = require('./taxiRules');
 const taxiMoney = require('./taxiMoneyService');
 const crypto = require('crypto');
@@ -13,16 +15,18 @@ const { normalizePhone } = require('../../utils/validators');
 const { sendSms } = require('../../utils/sms');
 
 /**
- * TAXI: route-based ride sharing. Drivers publish journeys they are already
- * making; passengers find journeys on their way and ask for seats (or post a
- * ride request that drivers can answer). One customer account, both modes.
+ * TAXI, kept simple: a driver posts a ride they are already making (from,
+ * to, when, seats); every upcoming ride is listed on the taxi home screen; a
+ * passenger picks one and books instantly. One customer account, both modes.
  *
- * Money is shown, not collected yet: the passenger's contribution is the
- * journey's price per seat x seats, set when they ask and fixed from then on.
+ * The fare is the server's: the road distance the passenger rides on the
+ * driver's route (the whole way, or from their pickup to their drop-off on
+ * it), priced with the delivery fee settings (deliveryPricingService), per
+ * seat. It is paid in the app like any order (mobile money), held until the
+ * ride ends, then shared driver / platform fee (taxiMoneyService).
  */
 
 const T = () => config.taxi;
-const rulesForMatching = () => ({ ...T().matching, roadFactor: config.delivery.roadFactor });
 
 const isObjectId = (id) => /^[a-f0-9]{24}$/i.test(String(id || ''));
 const text = (raw, { field, max = 200, required = false, min = 0 } = {}) => {
@@ -122,11 +126,8 @@ function serializeJourney(journey, { driver = null, viewer = 'public', bookings 
     arrival_at: new Date(new Date(journey.departure_at).getTime() + (journey.route_duration_s || 0) * 1000),
     seats_total: journey.seats_total,
     seats_available: journey.seats_available,
-    contribution_rwf: journey.contribution_rwf,
-    max_detour_m: journey.max_detour_m,
-    detour_left_m: Math.max(0, journey.max_detour_m - (journey.detour_used_m || 0)),
-    pickup_points: (journey.pickup_points || []).map(stopView),
-    dropoff_points: (journey.dropoff_points || []).map(stopView),
+    // One seat, the whole way (a shorter trip on the route costs less).
+    price_per_seat_rwf: wholeRouteFare(journey),
     notes: journey.notes || '',
     vehicle: journey.vehicle || null,
     driver: driver ? serializeDriver(driver) : undefined,
@@ -167,15 +168,12 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
     journey_id: String(booking.journey_id?._id || booking.journey_id),
     status: booking.status,
     status_label: taxiRules.LABELS[booking.status] || booking.status,
-    initiated_by: booking.initiated_by,
     seats: booking.seats,
     pickup: stopView(booking.pickup),
     dropoff: stopView(booking.dropoff),
-    suggested_pickup: stopView(booking.suggested_pickup),
-    contribution_per_seat_rwf: booking.contribution_per_seat_rwf,
-    contribution_rwf: booking.contribution_rwf,
-    detour_m: booking.detour_m,
-    detour_s: booking.detour_s,
+    price_per_seat_rwf: booking.contribution_per_seat_rwf,
+    total_rwf: booking.contribution_rwf,
+    distance_m: booking.distance_m || null,
     payment_status: booking.payment_status,
     payment_method: booking.payment_method || null,
     paid_rwf: booking.paid_rwf || 0,
@@ -198,7 +196,6 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
     driver_location: role === 'passenger' && live && journey?.status === 'in_progress' && journey.driver_location?.at
       ? { latitude: journey.driver_location.lat, longitude: journey.driver_location.lng, at: journey.driver_location.at }
       : undefined,
-    decline_reason: booking.decline_reason || '',
     cancel_reason: booking.cancel_reason || '',
     cancelled_by: booking.cancelled_by,
     allowed_actions: taxiRules.allowedActions(booking, role, { journeyStatus: journey?.status, canDispute: canDispute(booking) }),
@@ -207,23 +204,6 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
     journey: journey ? serializeJourney(journey, { driver }) : undefined,
     history: (booking.history || []).map((h) => ({ status: h.status, at: h.at, by: h.by, note: h.note })),
     created_at: booking.created_at,
-  };
-}
-
-function serializeRideRequest(request) {
-  return {
-    id: String(request._id),
-    status: request.status,
-    origin: placeView(request.origin),
-    destination: placeView(request.destination),
-    earliest_at: request.earliest_at,
-    latest_at: request.latest_at,
-    seats: request.seats,
-    pickup_flex_m: request.pickup_flex_m,
-    dropoff_flex_m: request.dropoff_flex_m,
-    note: request.note || '',
-    booking_id: request.booking_id ? String(request.booking_id) : null,
-    created_at: request.created_at,
   };
 }
 
@@ -269,16 +249,11 @@ async function roadRoute(origin, destination) {
   };
 }
 
-/** Takes seats (and detour) on a journey only if both still fit: never overbooks. */
-async function holdSeats(journeyId, seats, detourM) {
+/** Takes seats on a journey only if they are still free: never overbooks. */
+async function holdSeats(journeyId, seats) {
   const result = await TaxiJourney.updateOne(
-    {
-      _id: journeyId,
-      status: 'published',
-      seats_available: { $gte: seats },
-      $expr: { $lte: [{ $add: ['$detour_used_m', detourM] }, '$max_detour_m'] },
-    },
-    { $inc: { seats_available: -seats, detour_used_m: detourM } }
+    { _id: journeyId, status: 'published', seats_available: { $gte: seats } },
+    { $inc: { seats_available: -seats } }
   );
   return result.modifiedCount === 1;
 }
@@ -304,45 +279,71 @@ async function moveBooking(booking, to, who, { note = '', set = {} } = {}) {
   return updated;
 }
 
-/** The passenger's trip, from search or booking input. */
-function parseTrip(input = {}) {
-  const pickup = parseCoords({ lat: input.from_lat ?? input.pickup?.latitude ?? input.pickup?.lat, lng: input.from_lng ?? input.pickup?.longitude ?? input.pickup?.lng }, { field: 'pickup', inRwanda: true });
-  const dropoff = parseCoords({ lat: input.to_lat ?? input.dropoff?.latitude ?? input.dropoff?.lat, lng: input.to_lng ?? input.dropoff?.longitude ?? input.dropoff?.lng }, { field: 'dropoff', inRwanda: true });
-  const m = T().matching;
+// A booking left unpaid this long ends and gives its seats back.
+const UNPAID_MINUTES = 15;
+
+/**
+ * The fare for `meters` of a journey's road route, one seat: the delivery fee
+ * formula and the admin's delivery prices. Null when it can't be priced (the
+ * per-meter prices need a real road distance and this route has none).
+ */
+function fareFor(journey, meters) {
+  const road = routeDistanceService.isRoadDistance({ source: journey.route_source });
+  try {
+    return deliveryPricing.feeForRoute({ distance_m: meters, distance_km: meters / 1000, source: road ? journey.route_source : 'straight' }).fee;
+  } catch {
+    return null;
+  }
+}
+const wholeRouteFare = (journey) => fareFor(journey, journey.route_distance_m || 0);
+
+/**
+ * Where the passenger gets on and off: the start and the end of the ride
+ * unless they choose points on (or near) its route. Returns the points, the
+ * road meters between them on the route and when the driver should be at the
+ * pickup.
+ */
+function tripOnRoute(journey, body = {}) {
+  const coords = journey.route_line?.coordinates || [];
+  const total = routeLengthM(coords) || 1;
+  const radius = T().matching.pickupRadiusM;
+  const place = (raw, field, fallback, end) => {
+    if (!raw) return { point: { lat: fallback.lat, lng: fallback.lng, label: fallback.address || '' }, along: end ? total : 0 };
+    const { lat, lng } = parseCoords({ lat: raw.latitude ?? raw.lat, lng: raw.longitude ?? raw.lng }, { field, inRwanda: true });
+    const on = projectOnRoute({ lat, lng }, coords);
+    if (!on || on.distanceM > radius) {
+      throw ApiError.badRequest(`Your ${field === 'pickup' ? 'pickup' : 'drop-off'} is too far from this ride's route. Choose a place along it.`, { [field]: `within ${radius} m of the route` });
+    }
+    return { point: { lat, lng, label: text(raw.label ?? raw.address, { field: `${field}.label`, max: 120 }) }, along: on.alongM };
+  };
+  const from = place(body.pickup, 'pickup', journey.origin, false);
+  const to = place(body.dropoff, 'dropoff', journey.destination, true);
+  if (to.along - from.along < T().matching.minSharedM) {
+    throw ApiError.badRequest('Your drop-off must come after your pickup, in the direction this ride is going.', { dropoff: 'after the pickup on the route' });
+  }
+  const share = (to.along - from.along) / total;
   return {
-    pickup: { ...pickup, label: text(input.pickup?.label ?? input.pickup?.address ?? input.from_label, { field: 'pickup.label', max: 120 }) },
-    dropoff: { ...dropoff, label: text(input.dropoff?.label ?? input.dropoff?.address ?? input.to_label, { field: 'dropoff.label', max: 120 }) },
-    at: input.at ? parseDate(input.at, 'at') : new Date(),
-    seats: wholeNumber(input.seats, { field: 'seats', min: 1, max: T().seatsMax, fallback: 1 }),
-    pickupFlexM: wholeNumber(input.pickup_flex_m, { field: 'pickup_flex_m', min: 0, max: m.pickupRadiusM, fallback: m.pickupRadiusM }),
-    dropoffFlexM: wholeNumber(input.dropoff_flex_m, { field: 'dropoff_flex_m', min: 0, max: m.dropoffRadiusM, fallback: m.dropoffRadiusM }),
-    timeFlexMin: wholeNumber(input.time_flex_minutes, { field: 'time_flex_minutes', min: 0, max: m.timeWindowMaxMinutes, fallback: m.timeWindowMinutes }),
+    pickup: from.point,
+    dropoff: to.point,
+    meters: Math.round(share * (journey.route_distance_m || 0)),
+    eta_pickup: new Date(new Date(journey.departure_at).getTime() + Math.round((from.along / total) * (journey.route_duration_s || 0)) * 1000),
   };
 }
 
-/** A journey's match for a trip, as the passenger sees it. */
-const matchView = (journey, match, driver) => ({
-  journey: serializeJourney(journey, { driver }),
-  suggested_pickup: stopView(match.suggested_pickup),
-  suggested_dropoff: stopView(match.suggested_dropoff),
-  walk_to_pickup_m: match.walk_to_pickup_m,
-  walk_from_dropoff_m: match.walk_from_dropoff_m,
-  pickup_distance_from_route_m: Math.round(match.pickup.distanceM),
-  dropoff_distance_from_route_m: Math.round(match.dropoff.distanceM),
-  shared_distance_m: match.shared_m,
-  overlap: match.overlap,
-  detour_m: match.detour_m,
-  detour_s: match.detour_s,
-  driver_at_pickup: match.eta_pickup,
-  time_difference_min: match.time_diff_min,
-  score: match.score,
-});
+/** Bookings never paid within UNPAID_MINUTES end, and their seats come back. */
+async function expireUnpaid(filter = {}) {
+  const stale = await TaxiBooking.find({ ...filter, status: 'pending_payment', payment_status: { $ne: 'pending' }, created_at: { $lt: new Date(Date.now() - UNPAID_MINUTES * 60000) } }).lean();
+  for (const b of stale) {
+    const moved = await moveBooking(b, 'cancelled', 'system', { note: 'Not paid in time', set: { cancel_reason: 'Not paid in time.', cancelled_by: 'system' } }).catch(() => null);
+    if (moved) await releaseSeats(b);
+  }
+}
 
 /* -------------------------------- service -------------------------------- */
 
 class TaxiService {
   status() {
-    return { open: config.services.taxiEnabled, seats_max: T().seatsMax, contribution_max_rwf: T().contributionMaxRwf, matching: T().matching };
+    return { open: config.services.taxiEnabled, seats_max: T().seatsMax, payment_methods: ['mobile_money'], unpaid_minutes: UNPAID_MINUTES };
   }
 
   /* ---------------------------- driver mode ---------------------------- */
@@ -458,14 +459,6 @@ class TaxiService {
     if (!partial || has('seats')) {
       out.seats_total = wholeNumber(body.seats, { field: 'seats', min: 1, max: driver.vehicle.seats });
     }
-    if (!partial || has('contribution_rwf')) {
-      out.contribution_rwf = wholeNumber(body.contribution_rwf, { field: 'contribution_rwf', min: 0, max: T().contributionMaxRwf });
-    }
-    if (!partial || has('max_detour_m')) {
-      out.max_detour_m = wholeNumber(body.max_detour_m, { field: 'max_detour_m', min: 0, max: T().matching.maxDetourM, fallback: T().matching.defaultDetourM });
-    }
-    if (!partial || has('pickup_points')) out.pickup_points = parseStops(body.pickup_points, 'pickup_points');
-    if (!partial || has('dropoff_points')) out.dropoff_points = parseStops(body.dropoff_points, 'dropoff_points');
     if (!partial || has('notes')) out.notes = text(body.notes, { field: 'notes', max: 500 });
     // A new start or end: the road route again.
     if (out.origin || out.destination) {
@@ -501,7 +494,6 @@ class TaxiService {
       published_at: publish ? now : null,
       history: [{ status: publish ? 'published' : 'draft', at: now }],
     });
-    if (publish) this.#tellDriverAboutDemand(journey.toObject()).catch(() => null);
     return serializeJourney(journey.toObject(), { driver, viewer: 'driver', bookings: [] });
   }
 
@@ -546,8 +538,8 @@ class TaxiService {
     return {
       journeys: journeys.map((j) => ({
         ...serializeJourney(j, { viewer: 'driver' }),
-        requests_waiting: countOf(j._id, 'requested'),
-        passengers_confirmed: countOf(j._id, 'confirmed'),
+        passengers_booked: countOf(j._id, 'confirmed') + countOf(j._id, 'driver_arriving'),
+        passengers_paying: countOf(j._id, 'pending_payment'),
       })),
     };
   }
@@ -576,20 +568,12 @@ class TaxiService {
     const journey = await this.#ownJourney(customer, journeyId);
     if (!['draft', 'published'].includes(journey.status)) throw ApiError.conflict('This journey can no longer be changed.', 'JOURNEY_LOCKED');
     const holding = await TaxiBooking.countDocuments({ journey_id: journey._id, status: { $in: taxiRules.HOLDING } });
-    if (holding) throw ApiError.conflict('Passengers already have seats on this journey: cancel it instead of changing it.', 'JOURNEY_HAS_PASSENGERS');
+    if (holding) throw ApiError.conflict('Passengers already booked this ride: cancel it instead of changing it.', 'JOURNEY_HAS_PASSENGERS');
     const driver = await approvedDriver(customer);
     const fields = await this.#journeyFields(body, driver, { partial: true, current: journey });
     if (fields.seats_total !== undefined) fields.seats_available = fields.seats_total;
-    const changedTrip = Boolean(fields.route_line || fields.departure_at);
     const updated = await TaxiJourney.findOneAndUpdate({ _id: journey._id, status: journey.status }, { $set: fields }, { returnDocument: 'after' }).lean();
     if (!updated) throw ApiError.conflict('This journey just changed. Refresh and try again.', 'JOURNEY_CHANGED');
-    if (changedTrip) {
-      const waiting = await TaxiBooking.find({ journey_id: journey._id, status: 'requested' }).lean();
-      for (const b of waiting) {
-        await moveBooking(b, 'declined', 'driver', { note: 'The driver changed the trip', set: { decline_reason: 'The driver changed the trip. Search again for a ride.' } }).catch(() => null);
-      }
-      notify(waiting.map((b) => b.passenger_customer_id), { title: 'Your seat request ended', body: `The driver changed journey ${journey.reference}. Search again for a ride.`, link: '/taxi/bookings' });
-    }
     return this.#driverJourneyView(updated);
   }
 
@@ -605,7 +589,6 @@ class TaxiService {
       { returnDocument: 'after' }
     ).lean();
     if (!updated) throw ApiError.conflict('This journey just changed. Refresh and try again.', 'JOURNEY_CHANGED');
-    this.#tellDriverAboutDemand(updated).catch(() => null);
     return this.#driverJourneyView(updated);
   }
 
@@ -639,101 +622,126 @@ class TaxiService {
     return this.#driverJourneyView(updated);
   }
 
-  /* -------------------------------- search -------------------------------- */
+  /* --------------------------------- rides -------------------------------- */
 
   /**
-   * GET /taxi/search — published journeys a trip fits, best first. Candidates
-   * come from the route index (routes passing near the pickup); each is then
-   * checked against the whole route (direction, drop-off, overlap, detour,
-   * time) by routeMatching.matchTrip.
+   * GET /taxi/rides?q= — every upcoming ride with a free seat, soonest first,
+   * for the taxi home screen. `q` keeps rides whose start or destination
+   * mentions it ("Musanze").
    */
-  async search(customer, query = {}) {
+  async rides(customer, query = {}) {
     assertOpen();
-    const trip = parseTrip(query);
-    const results = await this.#matchingJourneys(trip, { excludeDriverCustomerId: customer?._id });
+    await expireUnpaid();
+    const filter = {
+      status: 'published',
+      seats_available: { $gte: 1 },
+      departure_at: { $gte: new Date(Date.now() - 15 * 60000) },
+    };
+    if (customer) filter.driver_customer_id = { $ne: customer._id };
+    const q = typeof query.q === 'string' ? query.q.trim().slice(0, 60) : '';
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ 'destination.address': re }, { 'origin.address': re }];
+    }
+    const journeys = await TaxiJourney.find(filter).sort({ departure_at: 1 }).limit(100).lean();
+    const drivers = new Map((await TaxiDriver.find({ _id: { $in: journeys.map((j) => j.driver_id) }, status: 'approved' }).lean()).map((d) => [String(d._id), d]));
     return {
-      trip: {
-        pickup: stopView(trip.pickup),
-        dropoff: stopView(trip.dropoff),
-        at: trip.at,
-        seats: trip.seats,
-        time_flex_minutes: trip.timeFlexMin,
-      },
-      results,
+      rides: journeys.filter((j) => drivers.has(String(j.driver_id))).map((j) => serializeJourney(j, { driver: drivers.get(String(j.driver_id)) })),
     };
   }
 
-  async #matchingJourneys(trip, { excludeDriverCustomerId = null, journeyId = null } = {}) {
-    const m = rulesForMatching();
-    const windowMs = trip.timeFlexMin * 60000;
-    const filter = {
-      status: 'published',
-      seats_available: { $gte: trip.seats },
-      // The driver may reach the pickup hours after leaving: wide here, exact in matchTrip.
-      departure_at: { $gte: new Date(Math.max(Date.now() - 15 * 60000, trip.at.getTime() - windowMs - 6 * 3600000)), $lte: new Date(trip.at.getTime() + windowMs) },
-      route_line: { $near: { $geometry: { type: 'Point', coordinates: [trip.pickup.lng, trip.pickup.lat] }, $maxDistance: Math.max(trip.pickupFlexM, 50) + 200 } },
+  /** The ride, checked open for booking by this passenger. */
+  async #bookableJourney(customer, journeyId) {
+    if (!isObjectId(journeyId)) throw ApiError.notFound('Ride not found.', 'JOURNEY_NOT_FOUND');
+    const journey = await TaxiJourney.findById(journeyId).lean();
+    if (!journey || journey.status !== 'published') throw ApiError.conflict('This ride is not taking passengers.', 'JOURNEY_NOT_AVAILABLE');
+    if (customer && String(journey.driver_customer_id) === String(customer._id)) throw ApiError.conflict("You can't book a seat on your own ride.", 'OWN_JOURNEY');
+    return journey;
+  }
+
+  /** The price of seats on a ride, for the whole way or from a pickup to a drop-off on its route. */
+  #price(journey, body) {
+    const seats = wholeNumber(body.seats, { field: 'seats', min: 1, max: T().seatsMax, fallback: 1 });
+    const trip = tripOnRoute(journey, body);
+    const perSeat = fareFor(journey, trip.meters);
+    if (perSeat === null) throw new ApiError(503, 'ROUTE_UNAVAILABLE', "We couldn't measure this ride's road distance, so it can't be priced right now. Please try again later.");
+    return { seats, trip, perSeat, total: perSeat * seats };
+  }
+
+  /** POST /taxi/journeys/:id/quote { seats, pickup?, dropoff? } — what booking would cost (nothing is held). */
+  async quote(customer, journeyId, body = {}) {
+    assertOpen();
+    const journey = await this.#bookableJourney(customer, journeyId);
+    const { seats, trip, perSeat, total } = this.#price(journey, body);
+    return {
+      journey_id: String(journey._id),
+      seats,
+      seats_available: journey.seats_available,
+      pickup: stopView(trip.pickup),
+      dropoff: stopView(trip.dropoff),
+      distance_m: trip.meters,
+      driver_at_pickup: trip.eta_pickup,
+      price_per_seat_rwf: perSeat,
+      total_rwf: total,
     };
-    if (excludeDriverCustomerId) filter.driver_customer_id = { $ne: excludeDriverCustomerId };
-    if (journeyId) filter._id = journeyId;
-    const candidates = await TaxiJourney.find(filter).limit(m.candidateLimit).lean();
-    const drivers = new Map(
-      (await TaxiDriver.find({ _id: { $in: candidates.map((j) => j.driver_id) }, status: 'approved' }).lean()).map((d) => [String(d._id), d])
-    );
-    return candidates
-      .map((journey) => ({ journey, driver: drivers.get(String(journey.driver_id)), match: matchTrip(journey, trip, m) }))
-      .filter((r) => r.driver && r.match)
-      .sort((a, b) => b.match.score - a.match.score || new Date(a.journey.departure_at) - new Date(b.journey.departure_at))
-      .slice(0, m.resultLimit)
-      .map((r) => ({ ...matchView(r.journey, r.match, r.driver), _match: r.match, _journey: r.journey }))
-      .map(({ _match, _journey, ...view }) => (journeyId ? { ...view, _match, _journey } : view));
+  }
+
+  /**
+   * POST /taxi/journeys/:id/bookings { seats, pickup?, dropoff?, phone } — the
+   * passenger books: the seats are held, the server prices the trip and the
+   * mobile money prompt goes out (like paying for an order). Paid, the seat is
+   * booked; not paid within UNPAID_MINUTES, the seats come back.
+   */
+  async book(customer, journeyId, body = {}) {
+    assertOpen();
+    const journey = await this.#bookableJourney(customer, journeyId);
+    const { seats, trip, perSeat, total } = this.#price(journey, body);
+    const phone = normalizePhone(body.phone || '');
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+    await expireUnpaid({ journey_id: journey._id, passenger_customer_id: customer._id });
+    const active = await TaxiBooking.findOne({ journey_id: journey._id, passenger_customer_id: customer._id, status: { $in: taxiRules.ACTIVE } }).lean();
+    if (active) throw new ApiError(409, 'BOOKING_EXISTS', 'You already have a seat on this ride.', { booking_id: String(active._id) });
+    if (!(await holdSeats(journey._id, seats))) {
+      const now = await TaxiJourney.findById(journey._id).select('seats_available status').lean();
+      throw ApiError.conflict(now?.status !== 'published' ? 'This ride is not taking passengers any more.' : now.seats_available ? `Only ${now.seats_available} seat${now.seats_available === 1 ? '' : 's'} left on this ride.` : 'This ride is full.', 'NOT_ENOUGH_SEATS');
+    }
+    let booking;
+    try {
+      booking = (await TaxiBooking.create({
+        reference: await reference('taxi_booking', 'TB'),
+        journey_id: journey._id,
+        driver_id: journey.driver_id,
+        driver_customer_id: journey.driver_customer_id,
+        passenger_customer_id: customer._id,
+        seats,
+        seats_held: true,
+        pickup: trip.pickup,
+        dropoff: trip.dropoff,
+        distance_m: trip.meters,
+        contribution_per_seat_rwf: perSeat,
+        contribution_rwf: total,
+        eta_pickup: trip.eta_pickup,
+        pickup_code: String(crypto.randomInt(1000, 10000)),
+        payment_method: 'mobile_money',
+        payment_phone: phone,
+        status: 'pending_payment',
+        history: [{ status: 'pending_payment', at: new Date(), by: 'passenger' }],
+      })).toObject();
+    } catch (error) {
+      await TaxiJourney.updateOne({ _id: journey._id }, { $inc: { seats_available: seats } });
+      throw error;
+    }
+    let paymentError = null;
+    try {
+      await taxiMoney.pay(booking, { phone });
+    } catch (error) {
+      paymentError = error;
+    }
+    const view = await this.getBooking(customer, booking._id);
+    return paymentError ? { ...view, payment_error: paymentError.message } : view;
   }
 
   /* ------------------------------- bookings ------------------------------- */
-
-  /** POST /taxi/journeys/:id/bookings — a passenger asks for seats. */
-  async requestSeats(customer, journeyId, body = {}) {
-    assertOpen();
-    if (!isObjectId(journeyId)) throw ApiError.notFound('Journey not found.', 'JOURNEY_NOT_FOUND');
-    const journey = await TaxiJourney.findById(journeyId).lean();
-    if (!journey || journey.status !== 'published') throw ApiError.conflict('This journey is not taking passengers.', 'JOURNEY_NOT_AVAILABLE');
-    if (String(journey.driver_customer_id) === String(customer._id)) throw ApiError.conflict("You can't book a seat on your own journey.", 'OWN_JOURNEY');
-    const trip = parseTrip({ ...body, at: body.at || journey.departure_at, time_flex_minutes: body.time_flex_minutes ?? T().matching.timeWindowMaxMinutes });
-    if (trip.seats > journey.seats_available) {
-      throw ApiError.conflict(journey.seats_available ? `Only ${journey.seats_available} seat${journey.seats_available === 1 ? '' : 's'} left on this journey.` : 'This journey is full.', 'NOT_ENOUGH_SEATS');
-    }
-    const active = await TaxiBooking.findOne({ journey_id: journey._id, passenger_customer_id: customer._id, status: { $in: taxiRules.ACTIVE } }).lean();
-    if (active) throw new ApiError(409, 'BOOKING_EXISTS', 'You already have a seat request on this journey.', { booking_id: String(active._id) });
-    const [result] = await this.#matchingJourneys(trip, { journeyId: journey._id });
-    if (!result) {
-      throw ApiError.conflict("Your pickup or drop-off is too far from this driver's route, or the detour is too long.", 'TRIP_NOT_ON_ROUTE');
-    }
-    const match = result._match;
-    const booking = await TaxiBooking.create({
-      reference: await reference('taxi_booking', 'TB'),
-      journey_id: journey._id,
-      driver_id: journey.driver_id,
-      driver_customer_id: journey.driver_customer_id,
-      passenger_customer_id: customer._id,
-      initiated_by: 'passenger',
-      seats: trip.seats,
-      pickup: trip.pickup,
-      dropoff: trip.dropoff,
-      contribution_per_seat_rwf: journey.contribution_rwf,
-      contribution_rwf: journey.contribution_rwf * trip.seats,
-      detour_m: match.detour_m,
-      detour_s: match.detour_s,
-      eta_pickup: match.eta_pickup,
-      status: 'requested',
-      history: [{ status: 'requested', at: new Date(), by: 'passenger', note: text(body.message, { field: 'message', max: 300 }) }],
-    });
-    notify([journey.driver_customer_id], {
-      type: 'taxi_request',
-      title: 'New seat request',
-      body: `${firstName(customer.name)} asks for ${trip.seats} seat${trip.seats === 1 ? '' : 's'} on ${journey.reference} (${journey.contribution_rwf * trip.seats} RWF).`,
-      link: `/taxi/drive/journeys/${journey._id}`,
-    });
-    return this.getBooking(customer, booking._id);
-  }
 
   async #bookingFor(customer, bookingId) {
     if (!isObjectId(bookingId)) throw ApiError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
@@ -770,91 +778,12 @@ class TaxiService {
     };
   }
 
-  /** POST /taxi/bookings/:id/accept — the driver says yes: the seats are taken now. */
-  async acceptBooking(customer, bookingId) {
-    assertOpen();
-    const { booking, role } = await this.#bookingFor(customer, bookingId);
-    if (role !== 'driver') throw ApiError.forbidden('Only the driver can accept a seat request.');
-    if (!taxiRules.canMove(booking.status, 'accepted', 'driver')) throw ApiError.conflict('This request was already answered.', 'INVALID_TRANSITION');
-    if (!(await holdSeats(booking.journey_id, booking.seats, booking.detour_m || 0))) {
-      const journey = await TaxiJourney.findById(booking.journey_id).lean();
-      throw ApiError.conflict(
-        journey?.status !== 'published' ? 'This journey is not taking passengers any more.'
-          : journey.seats_available < booking.seats ? `Not enough seats left (${journey.seats_available}).`
-            : 'This passenger would take you further off your route than you allow.',
-        'NOT_ENOUGH_SEATS'
-      );
-    }
-    let updated;
-    try {
-      updated = await moveBooking(booking, 'accepted', 'driver', { set: { seats_held: true } });
-    } catch (error) {
-      await TaxiJourney.updateOne({ _id: booking.journey_id }, { $inc: { seats_available: booking.seats, detour_used_m: -(booking.detour_m || 0) } });
-      throw error;
-    }
-    notify([booking.passenger_customer_id], {
-      title: 'The driver accepted your request',
-      body: `Confirm your seat on ${booking.reference}: ${booking.contribution_rwf} RWF for ${booking.seats} seat${booking.seats === 1 ? '' : 's'}.`,
-      link: `/taxi/bookings/${booking._id}`,
-    });
-    return this.getBooking(customer, updated._id);
-  }
-
-  /** POST /taxi/bookings/:id/decline — the driver says no, or the passenger turns down a driver's offer. */
-  async declineBooking(customer, bookingId, body = {}) {
-    assertOpen();
-    const { booking, role } = await this.#bookingFor(customer, bookingId);
-    const reason = text(body.reason, { field: 'reason', max: 300 });
-    const updated = await moveBooking(booking, 'declined', role, { note: reason, set: { decline_reason: reason } });
-    await releaseSeats(booking);
-    if (booking.ride_request_id && role === 'passenger') await TaxiRideRequest.updateOne({ _id: booking.ride_request_id, status: 'matched' }, { $set: { status: 'open', booking_id: null } });
-    notify([role === 'driver' ? booking.passenger_customer_id : booking.driver_customer_id], {
-      title: role === 'driver' ? 'Your seat request was declined' : 'The passenger said no',
-      body: role === 'driver' ? `The driver can't take you on ${booking.reference}${reason ? `: ${reason}` : ''}. Search for another ride.` : `${booking.reference}: the passenger declined your offer.`,
-      link: role === 'driver' ? '/taxi/bookings' : `/taxi/drive/journeys/${booking.journey_id}`,
-    });
-    return this.getBooking(customer, updated._id);
-  }
-
-  /**
-   * POST /taxi/bookings/:id/confirm { payment_method: 'mobile_money'|'cash', phone? }
-   * — the passenger confirms after the driver accepted, and says how they pay.
-   * Mobile money is collected now and held until the ride ends.
-   */
-  async confirmBooking(customer, bookingId, body = {}) {
-    assertOpen();
-    const { booking, role } = await this.#bookingFor(customer, bookingId);
-    if (role !== 'passenger') throw ApiError.forbidden('Only the passenger confirms their seat.');
-    if (!['cash', 'mobile_money'].includes(body.payment_method)) {
-      throw ApiError.badRequest('Choose how to pay: mobile money or cash.', { payment_method: 'mobile_money or cash' });
-    }
-    if (body.payment_method === 'mobile_money' && !normalizePhone(body.phone || '')) {
-      throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
-    }
-    const updated = await moveBooking(booking, 'confirmed', 'passenger', {
-      set: { pickup_code: String(crypto.randomInt(1000, 10000)), payment_method: body.payment_method },
-    });
-    let paymentError = null;
-    try {
-      await taxiMoney.pay(updated, body);
-    } catch (error) {
-      paymentError = error;
-    }
-    notify([booking.driver_customer_id], {
-      title: 'Seat confirmed',
-      body: `${booking.reference}: your passenger confirmed ${booking.seats} seat${booking.seats === 1 ? '' : 's'} (${body.payment_method === 'cash' ? 'pays cash' : 'pays by mobile money'}).`,
-      link: `/taxi/drive/journeys/${booking.journey_id}`,
-    });
-    const view = await this.getBooking(customer, updated._id);
-    return paymentError ? { ...view, payment_error: paymentError.message } : view;
-  }
-
-  /** POST /taxi/bookings/:id/pay — try mobile money again (or switch to cash). */
+  /** POST /taxi/bookings/:id/pay { phone? } — send the mobile money prompt again. */
   async payBooking(customer, bookingId, body = {}) {
     assertOpen();
     const { booking, role } = await this.#bookingFor(customer, bookingId);
-    if (role !== 'passenger' || !['confirmed', 'driver_arriving'].includes(booking.status)) {
-      throw ApiError.conflict('This seat can no longer be paid for.', 'INVALID_TRANSITION');
+    if (role !== 'passenger' || booking.status !== 'pending_payment') {
+      throw ApiError.conflict(booking.status === 'confirmed' ? 'This seat is already paid.' : 'This seat can no longer be paid for.', 'INVALID_TRANSITION');
     }
     await taxiMoney.pay(booking, body);
     return this.getBooking(customer, booking._id);
@@ -875,7 +804,6 @@ class TaxiService {
     const journey = await TaxiJourney.findById(booking.journey_id).lean();
     const updated = await moveBooking(booking, 'cancelled', role, { note: reason, set: { cancel_reason: reason, cancelled_by: role } });
     await releaseSeats(booking);
-    if (booking.ride_request_id) await TaxiRideRequest.updateOne({ _id: booking.ride_request_id, status: 'matched' }, { $set: { status: role === 'driver' ? 'open' : 'cancelled', booking_id: null } });
     // Money: a passenger cancelling late pays the fee to the driver; otherwise all of it goes back.
     const fee = role === 'passenger' && journey ? taxiMoney.cancellationFee(booking, journey.departure_at) : 0;
     if (fee > 0) await taxiMoney.settleWithFee(updated, fee, { by: role, reason: 'Late cancellation' });
@@ -888,208 +816,11 @@ class TaxiService {
     return this.getBooking(customer, updated._id);
   }
 
-  /** POST /taxi/bookings/:id/suggest-pickup — the driver proposes a better meeting point. */
-  async suggestPickup(customer, bookingId, body = {}) {
-    assertOpen();
-    const { booking, role } = await this.#bookingFor(customer, bookingId);
-    if (role !== 'driver' || !taxiRules.allowedActions(booking, 'driver').includes('suggest_pickup')) {
-      throw ApiError.conflict('A pickup point can only be suggested before the trip.', 'INVALID_TRANSITION');
-    }
-    const { lat, lng } = parseCoords(body, { field: 'pickup', inRwanda: true });
-    if (distanceM({ lat, lng }, booking.pickup) > T().matching.pickupRadiusM) {
-      throw ApiError.badRequest('Suggest a point near the passenger.', { pickup: `within ${T().matching.pickupRadiusM} m of their pickup` });
-    }
-    const suggestion = { lat, lng, label: text(body.label, { field: 'label', max: 120 }) || 'Suggested pickup point' };
-    await TaxiBooking.updateOne({ _id: booking._id }, { $set: { suggested_pickup: suggestion }, $push: { history: { status: booking.status, at: new Date(), by: 'driver', note: `Suggested pickup: ${suggestion.label}` } } });
-    notify([booking.passenger_customer_id], { title: 'New pickup point suggested', body: `${booking.reference}: the driver suggests meeting at ${suggestion.label}.`, link: `/taxi/bookings/${booking._id}` });
-    return this.getBooking(customer, booking._id);
-  }
-
-  /** POST /taxi/bookings/:id/use-suggested-pickup — the passenger agrees to the driver's point. */
-  async useSuggestedPickup(customer, bookingId) {
-    assertOpen();
-    const { booking, role } = await this.#bookingFor(customer, bookingId);
-    if (role !== 'passenger' || !booking.suggested_pickup || !taxiRules.ACTIVE.includes(booking.status)) {
-      throw ApiError.conflict('There is no pickup point to accept.', 'INVALID_TRANSITION');
-    }
-    await TaxiBooking.updateOne({ _id: booking._id }, { $set: { pickup: booking.suggested_pickup, suggested_pickup: null }, $push: { history: { status: booking.status, at: new Date(), by: 'passenger', note: 'Pickup point changed to the driver\'s suggestion' } } });
-    notify([booking.driver_customer_id], { title: 'Pickup point agreed', body: `${booking.reference}: the passenger will meet you at ${booking.suggested_pickup.label}.`, link: `/taxi/drive/journeys/${booking.journey_id}` });
-    return this.getBooking(customer, booking._id);
-  }
-
-  /* ----------------------------- ride requests ---------------------------- */
-
-  /** POST /taxi/ride-requests — "I need a ride": drivers going that way are told. */
-  async createRideRequest(customer, body = {}) {
-    assertOpen();
-    const origin = parsePlace(body.origin, 'origin');
-    const destination = parsePlace(body.destination, 'destination');
-    const earliest = body.earliest_at ? parseDate(body.earliest_at, 'earliest_at') : new Date();
-    const latest = body.latest_at ? parseDate(body.latest_at, 'latest_at') : new Date(earliest.getTime() + 2 * 3600000);
-    if (latest <= earliest) throw ApiError.badRequest('latest_at must be after earliest_at.', { latest_at: 'after earliest_at' });
-    if (latest.getTime() < Date.now()) throw ApiError.badRequest('That time has passed.', { latest_at: 'must be in the future' });
-    const open = await TaxiRideRequest.countDocuments({ passenger_customer_id: customer._id, status: 'open', latest_at: { $gte: new Date() } });
-    if (open >= 3) throw ApiError.conflict('You already have 3 open ride requests. Cancel one first.', 'TOO_MANY_REQUESTS');
-    const m = T().matching;
-    const request = await TaxiRideRequest.create({
-      passenger_customer_id: customer._id,
-      origin,
-      destination,
-      origin_point: { type: 'Point', coordinates: [origin.lng, origin.lat] },
-      earliest_at: earliest,
-      latest_at: latest,
-      seats: wholeNumber(body.seats, { field: 'seats', min: 1, max: T().seatsMax, fallback: 1 }),
-      pickup_flex_m: wholeNumber(body.pickup_flex_m, { field: 'pickup_flex_m', min: 0, max: m.pickupRadiusM, fallback: 1000 }),
-      dropoff_flex_m: wholeNumber(body.dropoff_flex_m, { field: 'dropoff_flex_m', min: 0, max: m.dropoffRadiusM, fallback: 1000 }),
-      note: text(body.note, { field: 'note', max: 300 }),
-    });
-    // Drivers whose published journeys fit are told now.
-    const trip = this.#tripOfRequest(request.toObject());
-    const fits = await this.#matchingJourneys(trip, { excludeDriverCustomerId: customer._id });
-    const journeyIds = fits.map((f) => f.journey.id);
-    const owners = await TaxiJourney.find({ _id: { $in: journeyIds } }).select('driver_customer_id reference').lean();
-    notify([...new Set(owners.map((j) => String(j.driver_customer_id)))], {
-      type: 'taxi_request',
-      title: 'A passenger is going your way',
-      body: `Someone needs ${request.seats} seat${request.seats === 1 ? '' : 's'} on your route. Open your journey to offer a seat.`,
-      link: owners[0] ? `/taxi/drive/journeys/${owners[0]._id}` : '/taxi/drive',
-    });
-    return { request: serializeRideRequest(request.toObject()), matching_journeys: fits };
-  }
-
-  #tripOfRequest(request) {
-    const mid = new Date((new Date(request.earliest_at).getTime() + new Date(request.latest_at).getTime()) / 2);
-    const halfWindow = Math.ceil((new Date(request.latest_at) - new Date(request.earliest_at)) / 120000);
-    return {
-      pickup: { lat: request.origin.lat, lng: request.origin.lng, label: request.origin.address },
-      dropoff: { lat: request.destination.lat, lng: request.destination.lng, label: request.destination.address },
-      at: mid,
-      seats: request.seats,
-      pickupFlexM: request.pickup_flex_m,
-      dropoffFlexM: request.dropoff_flex_m,
-      timeFlexMin: Math.min(T().matching.timeWindowMaxMinutes, Math.max(halfWindow, 15)),
-    };
-  }
-
-  async myRideRequests(customer) {
-    const list = await TaxiRideRequest.find({ passenger_customer_id: customer._id }).sort({ created_at: -1 }).limit(50).lean();
-    return { requests: list.map((r) => ({ ...serializeRideRequest(r), status: r.status === 'open' && r.latest_at < new Date() ? 'expired' : r.status })) };
-  }
-
-  async cancelRideRequest(customer, requestId) {
-    if (!isObjectId(requestId)) throw ApiError.notFound('Ride request not found.', 'REQUEST_NOT_FOUND');
-    const request = await TaxiRideRequest.findOneAndUpdate(
-      { _id: requestId, passenger_customer_id: customer._id, status: 'open' },
-      { $set: { status: 'cancelled' } },
-      { returnDocument: 'after' }
-    ).lean();
-    if (!request) throw ApiError.conflict('This ride request is no longer open.', 'INVALID_TRANSITION');
-    return { request: serializeRideRequest(request) };
-  }
-
-  /** Open ride requests that fit a journey (the driver's view of demand). */
-  async #fittingRequests(journey) {
-    const m = rulesForMatching();
-    const requests = await TaxiRideRequest.find({
-      status: 'open',
-      passenger_customer_id: { $ne: journey.driver_customer_id },
-      latest_at: { $gte: new Date() },
-      seats: { $lte: journey.seats_available },
-      origin_point: { $geoWithin: { $centerSphere: [[journey.origin.lng, journey.origin.lat], (journey.route_distance_m + m.pickupRadiusM) / 6378100] } },
-    }).limit(200).lean();
-    return requests
-      .map((request) => ({ request, match: matchTrip(journey, this.#tripOfRequest(request), m) }))
-      .filter((r) => r.match)
-      .sort((a, b) => b.match.score - a.match.score);
-  }
-
-  /** GET /taxi/journeys/:id/ride-requests — passengers waiting for a ride on this route. */
-  async journeyRideRequests(customer, journeyId) {
-    assertOpen();
-    const journey = await this.#ownJourney(customer, journeyId);
-    if (journey.status !== 'published') return { requests: [] };
-    const fits = await this.#fittingRequests(journey);
-    const names = new Map((await Customer.find({ _id: { $in: fits.map((f) => f.request.passenger_customer_id) } }).select('name').lean()).map((c) => [String(c._id), c.name]));
-    return {
-      requests: fits.map(({ request, match }) => ({
-        ...serializeRideRequest(request),
-        passenger: { name: firstName(names.get(String(request.passenger_customer_id))) },
-        detour_m: match.detour_m,
-        driver_at_pickup: match.eta_pickup,
-        contribution_rwf: journey.contribution_rwf * request.seats,
-        score: match.score,
-      })),
-    };
-  }
-
-  /**
-   * POST /taxi/journeys/:id/offers { ride_request_id } — the driver offers
-   * seats to a waiting passenger: the seats are held, the passenger confirms.
-   */
-  async offerSeats(customer, journeyId, body = {}) {
-    assertOpen();
-    await approvedDriver(customer);
-    const journey = await this.#ownJourney(customer, journeyId);
-    if (journey.status !== 'published') throw ApiError.conflict('Publish the journey first.', 'JOURNEY_NOT_AVAILABLE');
-    if (!isObjectId(body.ride_request_id)) throw ApiError.badRequest('ride_request_id is required.', { ride_request_id: 'required' });
-    const request = await TaxiRideRequest.findOne({ _id: body.ride_request_id, status: 'open', latest_at: { $gte: new Date() } }).lean();
-    if (!request) throw ApiError.conflict('This passenger no longer needs a ride.', 'REQUEST_NOT_OPEN');
-    const match = matchTrip(journey, this.#tripOfRequest(request), rulesForMatching());
-    if (!match) throw ApiError.conflict("This passenger's trip does not fit your journey.", 'TRIP_NOT_ON_ROUTE');
-    // The request is taken first, so two drivers can't both have it.
-    const claimed = await TaxiRideRequest.findOneAndUpdate({ _id: request._id, status: 'open' }, { $set: { status: 'matched' } });
-    if (!claimed) throw ApiError.conflict('Another driver just offered this passenger a seat.', 'REQUEST_NOT_OPEN');
-    if (!(await holdSeats(journey._id, request.seats, match.detour_m))) {
-      await TaxiRideRequest.updateOne({ _id: request._id }, { $set: { status: 'open' } });
-      throw ApiError.conflict('Not enough seats or detour left on this journey.', 'NOT_ENOUGH_SEATS');
-    }
-    const booking = await TaxiBooking.create({
-      reference: await reference('taxi_booking', 'TB'),
-      journey_id: journey._id,
-      driver_id: journey.driver_id,
-      driver_customer_id: journey.driver_customer_id,
-      passenger_customer_id: request.passenger_customer_id,
-      ride_request_id: request._id,
-      initiated_by: 'driver',
-      seats: request.seats,
-      pickup: match.suggested_pickup,
-      dropoff: match.suggested_dropoff,
-      contribution_per_seat_rwf: journey.contribution_rwf,
-      contribution_rwf: journey.contribution_rwf * request.seats,
-      detour_m: match.detour_m,
-      detour_s: match.detour_s,
-      eta_pickup: match.eta_pickup,
-      status: 'accepted',
-      seats_held: true,
-      history: [{ status: 'accepted', at: new Date(), by: 'driver', note: 'The driver offered seats for your ride request' }],
-    });
-    await TaxiRideRequest.updateOne({ _id: request._id }, { $set: { booking_id: booking._id } });
-    notify([request.passenger_customer_id], {
-      title: 'A driver offered you a seat',
-      body: `${booking.reference}: ${booking.contribution_rwf} RWF for ${booking.seats} seat${booking.seats === 1 ? '' : 's'}. Confirm to keep it.`,
-      link: `/taxi/bookings/${booking._id}`,
-    });
-    return this.getBooking(customer, booking._id);
-  }
-
-  /** On publish: tell the driver how many waiting passengers fit their route. */
-  async #tellDriverAboutDemand(journey) {
-    const fits = await this.#fittingRequests(journey);
-    if (!fits.length) return;
-    await notify([journey.driver_customer_id], {
-      type: 'taxi_request',
-      title: `${fits.length} passenger${fits.length === 1 ? ' is' : 's are'} going your way`,
-      body: `Open ${journey.reference} to offer them a seat.`,
-      link: `/taxi/drive/journeys/${journey._id}`,
-    });
-  }
-
   /* ------------------------------ the trip ------------------------------- */
 
   /**
    * POST /taxi/journeys/:id/start — the driver sets off (from an hour before
-   * departure). Unanswered requests expire; accepted seats nobody confirmed
-   * are released; confirmed passengers are told.
+   * departure). Seats nobody paid for are released; booked passengers are told.
    */
   async startJourney(customer, journeyId) {
     assertOpen();
@@ -1104,12 +835,15 @@ class TaxiService {
       { returnDocument: 'after' }
     ).lean();
     if (!started) throw ApiError.conflict('This journey just changed. Refresh and try again.', 'JOURNEY_CHANGED');
-    const open = await TaxiBooking.find({ journey_id: journey._id, status: { $in: ['requested', 'accepted'] } }).lean();
+    const open = await TaxiBooking.find({ journey_id: journey._id, status: { $in: ['pending_payment', 'requested', 'accepted'] } }).lean();
     for (const b of open) {
-      const moved = await moveBooking(b, b.status === 'requested' ? 'expired' : 'cancelled', 'system', { note: 'The trip started', set: b.status === 'accepted' ? { cancel_reason: 'Not confirmed before the trip started.', cancelled_by: 'system' } : {} }).catch(() => null);
-      if (moved) await releaseSeats(b);
+      const moved = await moveBooking(b, b.status === 'requested' ? 'expired' : 'cancelled', 'system', { note: 'The trip started', set: b.status === 'requested' ? {} : { cancel_reason: 'Not paid before the trip started.', cancelled_by: 'system' } }).catch(() => null);
+      if (moved) {
+        await releaseSeats(b);
+        await taxiMoney.refundAll(moved, { by: 'system', reason: 'The trip started before the payment arrived' });
+      }
     }
-    notify(open.map((b) => b.passenger_customer_id), { title: 'The ride left without you', body: `Journey ${journey.reference} started before your seat was confirmed.`, link: '/taxi/bookings' });
+    notify(open.map((b) => b.passenger_customer_id), { title: 'The ride left without you', body: `Ride ${journey.reference} started before your seat was paid.`, link: '/taxi/bookings' });
     const riding = await TaxiBooking.find({ journey_id: journey._id, status: 'confirmed' }).select('passenger_customer_id').lean();
     notify(riding.map((b) => b.passenger_customer_id), { title: 'Your driver is on the way', body: `${journey.reference} has started. Have your pickup code ready.`, link: '/taxi/bookings' });
     return this.#driverJourneyView(started);

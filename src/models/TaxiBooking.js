@@ -26,8 +26,11 @@ const taxiBookingSchema = new mongoose.Schema(
     dropoff: { type: point, required: true },
     // The driver's suggestion of a better pickup point (the passenger may accept it).
     suggested_pickup: { type: point, default: null },
+    // The fare, priced by the server when booking: the road distance the passenger
+    // rides on the driver's route, at the delivery fee prices (per seat, and in all).
     contribution_per_seat_rwf: { type: Number, min: 0, required: true },
     contribution_rwf: { type: Number, min: 0, required: true },
+    distance_m: { type: Number, min: 0, default: 0 },
     // Estimated extra distance / time for the driver to serve this passenger.
     detour_m: { type: Number, min: 0, default: 0 },
     detour_s: { type: Number, min: 0, default: 0 },
@@ -35,13 +38,15 @@ const taxiBookingSchema = new mongoose.Schema(
     eta_pickup: { type: Date, default: null },
     status: {
       type: String,
-      enum: ['requested', 'accepted', 'confirmed', 'declined', 'cancelled', 'expired',
+      // pending_payment -> confirmed (paid) -> driver_arriving -> picked_up -> completed.
+      // requested / accepted / declined / expired: older bookings only.
+      enum: ['pending_payment', 'requested', 'accepted', 'confirmed', 'declined', 'cancelled', 'expired',
         'driver_arriving', 'picked_up', 'in_progress', 'completed', 'no_show', 'disputed'],
-      default: 'requested',
+      default: 'pending_payment',
     },
     seats_held: { type: Boolean, default: false },
-    // How the passenger pays: 'cash' in the car, or 'mobile_money' through
-    // KitchenLink (held until the ride ends, then split driver / platform fee).
+    // Paid in the app like any order: 'mobile_money' through KitchenLink, held until
+    // the ride ends, then split driver / platform fee. ('cash': older bookings only.)
     payment_method: { type: String, enum: ['cash', 'mobile_money', null], default: null },
     payment_phone: { type: String, default: '' },
     payment_status: { type: String, enum: ['unpaid', 'pending', 'failed', 'paid', 'partly_refunded', 'refunded'], default: 'unpaid' },

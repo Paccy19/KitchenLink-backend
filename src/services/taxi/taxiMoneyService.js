@@ -11,13 +11,11 @@ const { activeProvider } = require('../payoutProviders');
  * TAXI money, in the platform's one set of books (Payment, Refund, Withdrawal,
  * Transaction; platformLedgerService counts it all):
  *
- *   mobile money  the passenger pays KitchenLink when confirming (Paypack, or
- *                 simulated in development). The money is HELD until the ride
- *                 ends: then the driver's share goes to their taxi balance and
- *                 the platform keeps its fee (TAXI_PLATFORM_FEE_PERCENT).
- *   cash          the passenger pays the driver in the car. No money reaches
- *                 KitchenLink: the platform fee is taken from the driver's
- *                 balance (it can go below zero: the driver owes the fee).
+ *   The passenger pays in the app when booking, like any order: mobile money
+ *   (Paypack, or simulated in development). The payment books the seat. The
+ *   money is HELD until the ride ends: then the driver's share goes to their
+ *   taxi balance and the platform keeps its fee (TAXI_PLATFORM_FEE_PERCENT).
+ *   (Older bookings paid in cash keep their own rule in settleRide.)
  *
  * Cancellations and no-shows: a fee (a share of the contribution) may go to
  * the driver, the rest is refunded through the normal refunds queue (an admin
@@ -39,11 +37,11 @@ class TaxiMoneyService {
       no_show_fee_percent: P().noShowFeePercent,
       dispute_window_hours: P().disputeWindowHours,
       min_payout_rwf: P().minPayoutRwf,
-      payment_methods: ['mobile_money', 'cash'],
+      payment_methods: ['mobile_money'],
     };
   }
 
-  /** The fee a passenger would pay to cancel now (0 when free or paid in cash). */
+  /** The fee a passenger would pay to cancel now (0 when free). */
   cancellationFee(booking, departureAt, now = Date.now()) {
     if (!['confirmed', 'driver_arriving'].includes(booking.status)) return 0;
     const minutesLeft = (new Date(departureAt).getTime() - now) / 60000;
@@ -52,19 +50,10 @@ class TaxiMoneyService {
   }
 
   /**
-   * The passenger chooses how to pay (when confirming, or trying again).
-   * Cash: nothing to collect now. Mobile money: a payment prompt (or, in
-   * development, an instant simulated payment).
+   * The mobile money prompt for a booking (when booking, or trying again), or
+   * in development an instant simulated payment.
    */
   async pay(booking, body = {}) {
-    const method = body.payment_method;
-    if (!['cash', 'mobile_money'].includes(method)) {
-      throw ApiError.badRequest('Choose how to pay: mobile money or cash.', { payment_method: 'mobile_money or cash' });
-    }
-    if (method === 'cash') {
-      await TaxiBooking.updateOne({ _id: booking._id, payment_status: { $in: ['unpaid', 'failed'] } }, { $set: { payment_method: 'cash', payment_status: 'unpaid' } });
-      return { payment_status: 'unpaid' };
-    }
     if (booking.payment_status === 'paid') return { payment_status: 'paid' };
     if (booking.payment_status === 'pending') throw ApiError.conflict('A payment is already waiting for your approval on your phone.', 'PAYMENT_PENDING');
     const phone = normalizePhone(body.phone || booking.payment_phone || '');
@@ -109,14 +98,24 @@ class TaxiMoneyService {
     return { payment_status: 'paid' };
   }
 
-  /** Money received: held on the platform account until the ride ends. */
+  /** Money received: held on the platform account until the ride ends, and the seat is booked. */
   async #markPaid(bookingId, payment) {
-    const booking = await TaxiBooking.findOneAndUpdate(
+    let booking = await TaxiBooking.findOneAndUpdate(
       { _id: bookingId, payment_status: { $in: ['unpaid', 'pending', 'failed'] } },
       { $set: { payment_status: 'paid', paid_rwf: payment.amount_rwf } },
       { returnDocument: 'after' }
     ).lean();
     if (!booking) return null;
+    const booked = await TaxiBooking.findOneAndUpdate(
+      { _id: booking._id, status: 'pending_payment' },
+      { $set: { status: 'confirmed' }, $push: { history: { status: 'confirmed', at: new Date(), by: 'system', note: 'Paid' } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (booked) {
+      booking = booked;
+      notify([booking.driver_customer_id], { title: 'New passenger', body: `${booking.reference}: ${booking.seats} seat${booking.seats === 1 ? '' : 's'} booked and paid.`, link: `/taxi/drive/journeys/${booking.journey_id}` });
+      notify([booking.passenger_customer_id], { title: 'Your seat is booked', body: `${booking.reference}: show your pickup code to the driver when you get in.`, link: `/taxi/bookings/${booking._id}` });
+    }
     await Transaction.create({
       type: 'taxi_payment',
       direction: 'credit',
@@ -191,8 +190,8 @@ class TaxiMoneyService {
       await TaxiBooking.updateOne({ _id: claimed._id }, { $set: { driver_earning_rwf: earning, platform_fee_rwf: fee } });
       return;
     }
-    if (claimed.payment_method === 'cash' || claimed.payment_status === 'unpaid') {
-      // Cash in the car: the driver has the money and owes the platform fee.
+    if (claimed.payment_method === 'cash') {
+      // An older booking paid in cash in the car: the driver has the money and owes the platform fee.
       const fee = platformFee(amount);
       await TaxiDriver.updateOne({ _id: claimed.driver_id }, { $inc: { balance_rwf: -fee, total_earned_rwf: amount - fee } });
       await Transaction.create({ type: 'taxi_platform_fee', direction: 'internal', status: 'settled', amount_rwf: fee, taxi_booking_id: claimed._id, taxi_driver_id: claimed.driver_id, reference: claimed.reference, description: `Ride ${claimed.reference} paid in cash: platform fee owed by the driver`, metadata: { cash: true } });

@@ -1,5 +1,7 @@
-// TAXI (stage 2): driver mode and verification, journeys, route-matched
-// search, seat requests (no overbooking), ride requests and driver offers.
+// TAXI, kept simple: driver mode and verification; drivers post rides; every
+// upcoming ride is listed for passengers; the server prices a trip by road
+// distance with the delivery fee settings; booking is instant and paid in the
+// app (mobile money) like an order; seats never overbook; unpaid seats come back.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('../helpers/testServer');
@@ -7,6 +9,7 @@ const h = require('../helpers/testServer');
 let models;
 let config;
 let adminToken;
+let pricing;
 
 // Nyabugogo -> Remera (the test server routes in a straight line).
 const NYABUGOGO = { latitude: -1.9395, longitude: 30.0445, address: 'Nyabugogo' };
@@ -17,6 +20,8 @@ const ok = (res, status = 200) => {
   assert.equal(res.status, status, JSON.stringify(res.body));
   return res.body;
 };
+// The delivery fee for a distance (the test server has no road routing: the formula).
+const deliveryFee = (meters) => pricing.feeForRoute({ distance_m: meters, distance_km: meters / 1000, source: 'straight' }).fee;
 
 // A real 1x1 PNG and a tiny PDF (uploads are checked by their content).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -51,13 +56,15 @@ async function verifiedDriver(name = 'Eric Driver') {
 
 const publish = (token, body = {}) => h.api('POST', '/taxi/journeys', {
   token,
-  body: { origin: NYABUGOGO, destination: REMERA, departure_at: later(2), seats: 3, contribution_rwf: 1500, max_detour_m: 3000, ...body },
+  body: { origin: NYABUGOGO, destination: REMERA, departure_at: later(2), seats: 3, ...body },
 });
+const book = (p, journeyId, body = {}) => h.api('POST', `/taxi/journeys/${journeyId}/bookings`, { token: p.token, body: { seats: 1, phone: '0788123456', ...body } });
 
 before(async () => {
   await h.start();
   models = require('../../src/models');
   config = require('../../src/config');
+  pricing = require('../../src/services/deliveryPricingService');
   config.services.taxiEnabled = true;
   const { hashPassword } = require('../../src/utils/password');
   const email = `taxi-admin-${process.pid}@kitchenlink.test`;
@@ -68,17 +75,16 @@ after(h.stop);
 
 test('taxi is closed until the server opens it', async () => {
   config.services.taxiEnabled = false;
-  const c = await h.createCustomer();
-  const res = await h.api('GET', `/taxi/search?from_lat=${on(0.2).latitude}&from_lng=${on(0.2).longitude}&to_lat=${on(0.8).latitude}&to_lng=${on(0.8).longitude}`, { token: c.token });
+  const res = await h.api('GET', '/taxi/rides');
   assert.equal(res.status, 403);
   assert.equal(res.body.error.code, 'TAXI_NOT_OPEN');
   assert.equal(ok(await h.api('GET', '/taxi/status')).open, false);
   config.services.taxiEnabled = true;
+  assert.deepEqual(ok(await h.api('GET', '/taxi/status')).payment_methods, ['mobile_money'], 'paid in the app, like an order');
 });
 
-test('driver mode: apply with documents, wait for verification, then publish', async () => {
+test('driver mode: apply with documents, wait for verification, then post a ride (no price to set)', async () => {
   const c = await h.createCustomer('Aline Driver');
-  // Missing documents are refused.
   const form = new FormData();
   form.append('national_id_number', '1199080012345678');
   const noDocs = await fetch(`${h.baseUrl()}/taxi/driver`, { method: 'POST', headers: { Authorization: `Bearer ${c.token}` }, body: form });
@@ -102,123 +108,144 @@ test('driver mode: apply with documents, wait for verification, then publish', a
   assert.equal((await h.api('POST', `/admin/taxi/drivers/${driver._id}/review`, { token: adminToken, body: { decision: 'reject' } })).status, 400, 'a rejection needs a reason');
   ok(await h.api('POST', `/admin/taxi/drivers/${driver._id}/review`, { token: adminToken, body: { decision: 'approve' } }));
 
-  const journey = ok(await publish(c.token), 201);
+  // A price sent by the driver is ignored: the server prices every trip.
+  const journey = ok(await publish(c.token, { contribution_rwf: 99999 }), 201);
   assert.equal(journey.status, 'published');
   assert.equal(journey.seats_available, 3);
   assert.ok(journey.route.length >= 2 && journey.route_distance_m > 7000);
   assert.ok(journey.reference.startsWith('TJ-'));
+  assert.equal(journey.price_per_seat_rwf, deliveryFee(journey.route_distance_m), 'the delivery fee for the road distance');
+  assert.equal(journey.contribution_rwf, undefined);
   assert.equal((await publish(c.token, { seats: 9 })).status, 400, 'no more seats than the car has');
 });
 
-test('search finds journeys on the route, ranks them, and leaves out wrong ways', async () => {
-  const d1 = await verifiedDriver('Search Driver');
-  ok(await publish(d1.token), 201);
-  const passenger = await h.createCustomer('Grace Passenger');
-  const q = (from, to, extra = '') => h.api('GET', `/taxi/search?from_lat=${from.latitude}&from_lng=${from.longitude}&to_lat=${to.latitude}&to_lng=${to.longitude}&at=${encodeURIComponent(later(2.1))}${extra}`, { token: passenger.token });
+test('the rides list: every upcoming ride with a free seat, soonest first, a destination filter', async () => {
+  const d1 = await verifiedDriver('List Driver');
+  const later2 = ok(await publish(d1.token, { departure_at: later(5) }), 201);
+  const sooner = ok(await publish(d1.token, { departure_at: later(1), destination: { ...REMERA, address: 'Remera, Giporoso' } }), 201);
+  const draft = ok(await publish(d1.token, { publish: false }), 201);
+  const passenger = await h.createCustomer('List Passenger');
 
-  const fits = ok(await q(on(0.25), on(0.85)));
-  assert.ok(fits.results.length >= 1);
-  const first = fits.results[0];
-  assert.ok(first.journey.driver.verified);
-  assert.equal(first.journey.driver.vehicle.make, 'Toyota');
-  assert.equal(first.journey.driver.phone, undefined, 'no phone numbers in search');
-  assert.ok(first.overlap > 0.9);
-  assert.ok(first.suggested_pickup && first.driver_at_pickup);
-
-  assert.equal(ok(await q(on(0.85), on(0.25))).results.length, 0, 'opposite direction');
-  const farAway = { latitude: -2.6, longitude: 29.74 }; // Huye
-  assert.equal(ok(await q(on(0.25), farAway)).results.length, 0, 'not on the route');
-  assert.equal(ok(await q(on(0.25), on(0.85), '&seats=4')).results.length, 0, 'not enough seats');
-  assert.equal((await q(on(0.25), on(0.85), '&seats=99')).status, 400);
-  // A driver does not find their own journey.
-  assert.ok(ok(await h.api('GET', `/taxi/search?from_lat=${on(0.25).latitude}&from_lng=${on(0.25).longitude}&to_lat=${on(0.85).latitude}&to_lng=${on(0.85).longitude}&at=${encodeURIComponent(later(2.1))}`, { token: d1.token })).results.every((r) => r.journey.driver.name !== 'Search'));
+  const { rides } = ok(await h.api('GET', '/taxi/rides', { token: passenger.token }));
+  const ids = rides.map((r) => r.id);
+  assert.ok(ids.includes(sooner.id) && ids.includes(later2.id));
+  assert.ok(ids.indexOf(sooner.id) < ids.indexOf(later2.id), 'soonest first');
+  assert.ok(!ids.includes(draft.id), 'drafts are not listed');
+  const ride = rides.find((r) => r.id === sooner.id);
+  assert.equal(ride.driver.vehicle.make, 'Toyota');
+  assert.equal(ride.driver.phone, undefined, 'no phone numbers');
+  assert.ok(ride.price_per_seat_rwf > 0);
+  assert.equal(ok(await h.api('GET', '/taxi/rides')).rides.length >= 2, true, 'no sign-in needed to look');
+  assert.ok(ok(await h.api('GET', '/taxi/rides?q=giporoso', { token: passenger.token })).rides.every((r) => /giporoso/i.test(r.destination.address)));
+  assert.ok(!ok(await h.api('GET', '/taxi/rides', { token: d1.token })).rides.some((r) => r.id === sooner.id), "a driver doesn't see their own rides");
 });
 
-test('seats: request, accept, confirm, and no overbooking', async () => {
+test('the price: by road distance like delivery; a shorter trip on the route costs less', async () => {
+  const d = await verifiedDriver('Quote Driver');
+  const journey = ok(await publish(d.token), 201);
+  const p = await h.createCustomer('Quote Passenger');
+  const quote = (body) => h.api('POST', `/taxi/journeys/${journey.id}/quote`, { token: p.token, body });
+
+  const whole = ok(await quote({ seats: 2 }));
+  assert.equal(whole.price_per_seat_rwf, journey.price_per_seat_rwf);
+  assert.equal(whole.total_rwf, whole.price_per_seat_rwf * 2);
+  assert.equal(whole.distance_m, journey.route_distance_m);
+  assert.equal(whole.pickup.label, 'Nyabugogo');
+
+  const part = ok(await quote({ seats: 1, pickup: { ...on(0.25), label: 'Kimisagara' }, dropoff: { ...on(0.75), label: 'Kacyiru' } }));
+  assert.ok(Math.abs(part.distance_m - journey.route_distance_m / 2) < 300, 'about half the route');
+  assert.equal(part.price_per_seat_rwf, deliveryFee(part.distance_m));
+  assert.ok(part.price_per_seat_rwf <= whole.price_per_seat_rwf);
+
+  assert.equal((await quote({ pickup: on(0.75), dropoff: on(0.25) })).status, 400, 'the wrong way');
+  assert.equal((await quote({ dropoff: { latitude: -2.6, longitude: 29.74 } })).status, 400, 'Huye is not on this route');
+});
+
+test('instant booking, paid in the app: the seat is booked at once, never overbooked', async () => {
   const d = await verifiedDriver('Seat Driver');
   const journey = ok(await publish(d.token, { seats: 2 }), 201);
   const [p1, p2, p3] = await Promise.all([h.createCustomer('P One'), h.createCustomer('P Two'), h.createCustomer('P Three')]);
-  const ask = (p, seats, f = 0.3) => h.api('POST', `/taxi/journeys/${journey.id}/bookings`, { token: p.token, body: { seats, pickup: on(f), dropoff: on(0.9) } });
 
-  assert.equal((await h.api('POST', `/taxi/journeys/${journey.id}/bookings`, { token: d.token, body: { seats: 1, pickup: on(0.3), dropoff: on(0.9) } })).body.error.code, 'OWN_JOURNEY');
-  const b1 = ok(await ask(p1, 1), 201);
-  assert.equal(b1.status, 'requested');
-  assert.equal(b1.contribution_rwf, 1500);
+  assert.equal((await book(d, journey.id)).body.error.code, 'OWN_JOURNEY');
+  assert.equal((await book(p1, journey.id, { phone: '' })).status, 400, 'a mobile money number is needed');
+  const b1 = ok(await book(p1, journey.id), 201);
+  assert.equal(b1.status, 'confirmed', 'no driver approval: paid means booked');
+  assert.equal(b1.payment_status, 'paid');
+  assert.equal(b1.payment_method, 'mobile_money');
+  assert.equal(b1.total_rwf, journey.price_per_seat_rwf);
+  assert.match(b1.pickup_code, /^\d{4}$/);
   assert.deepEqual(b1.allowed_actions, ['cancel']);
-  assert.equal((await ask(p1, 1)).body.error.code, 'BOOKING_EXISTS');
-  const b2 = ok(await ask(p2, 1), 201);
-  const b3 = ok(await ask(p3, 2), 201);
-  assert.equal(b3.contribution_rwf, 3000);
-  assert.equal((await ask(await h.createCustomer(), 3)).body.error.code, 'NOT_ENOUGH_SEATS');
+  assert.equal((await book(p1, journey.id)).body.error.code, 'BOOKING_EXISTS');
 
-  // The driver sees the requests with first names only.
+  // Two passengers race for the last seat: one gets it.
+  const raced = await Promise.all([book(p2, journey.id), book(p3, journey.id)]);
+  assert.equal(raced.filter((r) => r.status === 201).length, 1);
+  assert.equal(raced.find((r) => r.status === 409).body.error.code, 'NOT_ENOUGH_SEATS');
+  assert.equal((await models.TaxiJourney.findById(journey.id).lean()).seats_available, 0);
+  assert.ok(!ok(await h.api('GET', '/taxi/rides')).rides.some((r) => r.id === journey.id), 'a full ride leaves the list');
+
+  // The driver sees who is coming (first names) and is told.
   const view = ok(await h.api('GET', `/taxi/journeys/${journey.id}`, { token: d.token }));
-  assert.equal(view.bookings.length, 3);
-  assert.deepEqual(view.bookings[0].allowed_actions, ['accept', 'decline', 'suggest_pickup']);
+  assert.equal(view.bookings.length, 2);
   assert.equal(view.bookings[0].passenger.name, 'P');
+  assert.ok(await models.Notification.findOne({ customer_id: d.customer.id, title: 'New passenger' }).lean());
 
-  // Accepting two single seats fills the car; the third request can't be accepted.
-  const accepted = await Promise.all([b1, b2, b3].map((b) => h.api('POST', `/taxi/bookings/${b.id}/accept`, { token: d.token })));
-  assert.equal(accepted.filter((r) => r.status === 200).length >= 1, true);
-  const after = await models.TaxiJourney.findById(journey.id).lean();
-  assert.ok(after.seats_available >= 0, 'never below zero');
-  const held = await models.TaxiBooking.find({ journey_id: journey.id, seats_held: true }).lean();
-  assert.equal(held.reduce((n, b) => n + b.seats, 0) + after.seats_available, 2, 'held + free = the seats offered');
-  assert.equal(accepted.find((r) => r.status === 409)?.body.error.code, 'NOT_ENOUGH_SEATS');
-
-  // The passenger confirms; then cancels, and the seat comes back.
-  // Whoever got a seat (the accepts raced): confirm theirs.
-  const myBooking = held[0];
-  const mine = [p1, p2, p3].find((p) => p.customer.id === String(myBooking.passenger_customer_id));
-  assert.equal((await h.api('POST', `/taxi/bookings/${myBooking._id}/confirm`, { token: d.token })).status, 403, 'only the passenger confirms');
-  const confirmed = ok(await h.api('POST', `/taxi/bookings/${myBooking._id}/confirm`, { token: mine.token, body: { payment_method: 'cash' } }));
-  assert.equal(confirmed.status, 'confirmed');
-  assert.ok(confirmed.journey.driver.name);
-  const before = (await models.TaxiJourney.findById(journey.id).lean()).seats_available;
-  ok(await h.api('POST', `/taxi/bookings/${myBooking._id}/cancel`, { token: mine.token, body: { reason: 'Plans changed' } }));
-  assert.equal((await models.TaxiJourney.findById(journey.id).lean()).seats_available, before + myBooking.seats);
-  assert.equal((await h.api('POST', `/taxi/bookings/${myBooking._id}/confirm`, { token: mine.token, body: { payment_method: 'cash' } })).body.error.code, 'INVALID_TRANSITION');
-  assert.equal((await h.api('GET', `/taxi/bookings/${myBooking._id}`, { token: (await h.createCustomer()).token })).status, 404, 'others never see a booking');
+  // Cancelling gives the seat back; others never see a booking.
+  ok(await h.api('POST', `/taxi/bookings/${b1.id}/cancel`, { token: p1.token, body: { reason: 'Plans changed' } }));
+  assert.equal((await models.TaxiJourney.findById(journey.id).lean()).seats_available, 1);
+  assert.equal((await h.api('GET', `/taxi/bookings/${b1.id}`, { token: (await h.createCustomer()).token })).status, 404);
 });
 
-test('the driver can suggest a pickup point; a journey with passengers is not edited, only cancelled', async () => {
+test('mobile money waiting on the phone: the seat is held, booked when paid; unpaid seats come back', async () => {
+  const paypack = require('../../src/services/paypackService');
+  const taxiMoney = require('../../src/services/taxi/taxiMoneyService');
+  const realCashin = paypack.cashin;
+  let n = 0;
+  paypack.cashin = async () => ({ reference: `PP-TAXI-${process.pid}-${(n += 1)}` });
+  config.payments.simulated = false;
+  try {
+    const d = await verifiedDriver('Paypack Driver');
+    const journey = ok(await publish(d.token, { seats: 2 }), 201);
+    const p = await h.createCustomer('Waiting Passenger');
+    const waiting = ok(await book(p, journey.id), 201);
+    assert.equal(waiting.status, 'pending_payment');
+    assert.equal(waiting.payment_status, 'pending');
+    assert.deepEqual(waiting.allowed_actions, ['cancel'], 'no second prompt while one is waiting');
+    assert.equal((await models.TaxiJourney.findById(journey.id).lean()).seats_available, 1, 'the seat is held meanwhile');
+    await taxiMoney.settleProviderPayment(`PP-TAXI-${process.pid}-1`, 'successful');
+    const paid = ok(await h.api('GET', `/taxi/bookings/${waiting.id}`, { token: p.token }));
+    assert.equal(paid.status, 'confirmed');
+    assert.equal(paid.payment_status, 'paid');
+
+    // A refused prompt: try again, or let it go; after 15 minutes the seat comes back.
+    const q = await h.createCustomer('Refusing Passenger');
+    const refused = ok(await book(q, journey.id), 201);
+    await taxiMoney.settleProviderPayment(`PP-TAXI-${process.pid}-2`, 'failed');
+    const failed = ok(await h.api('GET', `/taxi/bookings/${refused.id}`, { token: q.token }));
+    assert.equal(failed.payment_status, 'failed');
+    assert.deepEqual(failed.allowed_actions, ['pay', 'cancel']);
+    // (straight to the collection: Mongoose keeps created_at from changing)
+    await models.TaxiBooking.collection.updateOne({ _id: new (require('mongoose').Types.ObjectId)(refused.id) }, { $set: { created_at: new Date(Date.now() - 20 * 60000) } });
+    ok(await h.api('GET', '/taxi/rides'));
+    assert.equal((await models.TaxiBooking.findById(refused.id).lean()).status, 'cancelled');
+    assert.equal((await models.TaxiJourney.findById(journey.id).lean()).seats_available, 1, 'the unpaid seat is free again');
+  } finally {
+    paypack.cashin = realCashin;
+    config.payments.simulated = true;
+  }
+});
+
+test('a ride with passengers is not edited, only cancelled: everyone is told and refunded', async () => {
   const d = await verifiedDriver('Edit Driver');
   const journey = ok(await publish(d.token), 201);
   const p = await h.createCustomer('Edit Passenger');
-  const b = ok(await h.api('POST', `/taxi/journeys/${journey.id}/bookings`, { token: p.token, body: { seats: 1, pickup: on(0.3), dropoff: on(0.9) } }), 201);
-  const suggested = ok(await h.api('POST', `/taxi/bookings/${b.id}/suggest-pickup`, { token: d.token, body: { ...on(0.31), label: 'Bus stop' } }));
-  assert.equal(suggested.suggested_pickup.label, 'Bus stop');
-  ok(await h.api('POST', `/taxi/bookings/${b.id}/use-suggested-pickup`, { token: p.token }));
-  ok(await h.api('POST', `/taxi/bookings/${b.id}/accept`, { token: d.token }));
+  const b = ok(await book(p, journey.id, { pickup: { ...on(0.3), label: 'Bus stop' } }), 201);
   assert.equal((await h.api('PATCH', `/taxi/journeys/${journey.id}`, { token: d.token, body: { seats: 2 } })).body.error.code, 'JOURNEY_HAS_PASSENGERS');
   const cancelled = ok(await h.api('POST', `/taxi/journeys/${journey.id}/cancel`, { token: d.token, body: { reason: 'Car broke down' } }));
   assert.equal(cancelled.status, 'cancelled');
   const booking = ok(await h.api('GET', `/taxi/bookings/${b.id}`, { token: p.token }));
   assert.equal(booking.status, 'cancelled');
   assert.equal(booking.pickup.label, 'Bus stop');
-  const note = await models.Notification.findOne({ customer_id: p.customer.id, type: 'taxi_update', title: 'Your ride was cancelled' }).lean();
-  assert.ok(note, 'the passenger is told');
-});
-
-test('ride requests: a passenger posts one, a driver offers seats, the passenger confirms', async () => {
-  const d = await verifiedDriver('Offer Driver');
-  const journey = ok(await publish(d.token, { departure_at: later(3) }), 201);
-  const p = await h.createCustomer('Request Passenger');
-  const created = ok(await h.api('POST', '/taxi/ride-requests', {
-    token: p.token,
-    body: { origin: { ...on(0.2), address: 'Kimisagara' }, destination: { ...on(0.95), address: 'Remera' }, earliest_at: later(2), latest_at: later(4), seats: 1 },
-  }), 201);
-  assert.ok(created.matching_journeys.some((j) => j.journey.id === journey.id), 'journeys that fit are listed for the passenger');
-  const waiting = ok(await h.api('GET', `/taxi/journeys/${journey.id}/ride-requests`, { token: d.token }));
-  assert.equal(waiting.requests.length, 1);
-  assert.equal(waiting.requests[0].passenger.name, 'Request');
-  const offer = ok(await h.api('POST', `/taxi/journeys/${journey.id}/offers`, { token: d.token, body: { ride_request_id: created.request.id } }), 201);
-  assert.equal(offer.status, 'accepted');
-  assert.equal(offer.initiated_by, 'driver');
-  assert.equal((await h.api('POST', `/taxi/journeys/${journey.id}/offers`, { token: d.token, body: { ride_request_id: created.request.id } })).body.error.code, 'REQUEST_NOT_OPEN');
-  const confirmed = ok(await h.api('POST', `/taxi/bookings/${offer.id}/confirm`, { token: p.token, body: { payment_method: 'mobile_money', phone: '0788123456' } }));
-  assert.equal(confirmed.status, 'confirmed');
-  const mine = ok(await h.api('GET', '/taxi/bookings', { token: p.token }));
-  assert.equal(mine.bookings.length, 1);
-  assert.equal((await models.TaxiRideRequest.findById(created.request.id).lean()).status, 'matched');
+  assert.equal((await models.Refund.findOne({ taxi_booking_id: b.id }).lean()).amount_rwf, b.total_rwf, 'all of it back');
+  assert.ok(await models.Notification.findOne({ customer_id: p.customer.id, type: 'taxi_update', title: 'Your ride was cancelled' }).lean(), 'the passenger is told');
 });

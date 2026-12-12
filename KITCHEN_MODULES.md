@@ -68,7 +68,9 @@ The same filters give the same numbers everywhere.
 | Sales & revenue, Orders | Core: always available with the role's report permission |
 | Financial transactions, Cashier & till, Inventory, Staff performance, Bookings, Customer activity | Advanced reports |
 | Programmes & cohorts | Advanced reports and the Programmes module |
-| Product sales | Advanced reports and the Store module |
+| Product sales, Shop stock & suppliers | Advanced reports and the Store module |
+
+**Shop stock & suppliers** (`shop`, permission `reports.inventory` or `inventory.reports`): stock on hand now and its value at selling price, and at cost only for people with `products.view_cost_price` (products without a cost price are left out of that figure and counted in its hint); batches expiring within 30 days and expired ones not yet written off; low and out of stock; for the period, write-offs and stock count differences (valued at cost), approved returns and what they refunded, and purchases by supplier (expenses linked to the supplier, plus what open purchase orders still have to deliver). Purchases are treated as paid when recorded: there is no supplier credit or balance owed. Till sales (`source: counter`) are ordinary paid orders, so they count in Sales, and their payments show as "Till sale" in Financial transactions.
 
 **Revenue policy** (in `reportPreviewService`):
 - An order counts when it is paid and not cancelled. Its lines count (dishes and store products, split by `item_type`); the delivery fee never counts, since it is the rider's.

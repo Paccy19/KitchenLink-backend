@@ -1,5 +1,5 @@
-// TAXI stage 3: the trip (start, pickup code, drop-off, no-show), money
-// (mobile money held then split, cash fee owed, late-cancel fee, refunds,
+// TAXI: the trip (start, pickup code, drop-off, no-show), money (paid in the
+// app and held, then split driver / platform fee; late-cancel fee, refunds,
 // disputes, driver payouts) with the platform books balanced after each step,
 // and safety (messages without phone numbers, ratings, share link, SOS, reports).
 const { test, before, after } = require('node:test');
@@ -33,16 +33,16 @@ async function verifiedDriver(name) {
   return { ...c, driverId: String(driver._id) };
 }
 
-/** A journey leaving in `minutes`, a passenger with an accepted then confirmed seat. */
-async function confirmedRide({ minutes = 30, pay = 'mobile_money', price = 1500 } = {}) {
+/** A ride leaving in `minutes`, and a passenger who booked and paid a seat on part of it. */
+async function confirmedRide({ minutes = 30 } = {}) {
   const d = await verifiedDriver(`Driver ${Math.random().toString(36).slice(2, 6)}`);
-  const journey = ok(await h.api('POST', '/taxi/journeys', { token: d.token, body: { origin: NYABUGOGO, destination: REMERA, departure_at: later(minutes), seats: 3, contribution_rwf: price, max_detour_m: 3000 } }), 201);
+  const journey = ok(await h.api('POST', '/taxi/journeys', { token: d.token, body: { origin: NYABUGOGO, destination: REMERA, departure_at: later(minutes), seats: 3 } }), 201);
   const p = await h.createCustomer('Rider Person');
-  const b = ok(await h.api('POST', `/taxi/journeys/${journey.id}/bookings`, { token: p.token, body: { seats: 1, pickup: on(0.3), dropoff: on(0.9) } }), 201);
-  ok(await h.api('POST', `/taxi/bookings/${b.id}/accept`, { token: d.token }));
-  const confirmed = ok(await h.api('POST', `/taxi/bookings/${b.id}/confirm`, { token: p.token, body: { payment_method: pay, phone: '0788123456' } }));
-  return { d, p, journey, booking: confirmed };
+  const booking = ok(await h.api('POST', `/taxi/journeys/${journey.id}/bookings`, { token: p.token, body: { seats: 1, pickup: on(0.3), dropoff: on(0.9), phone: '0788123456' } }), 201);
+  return { d, p, journey, booking, fare: booking.total_rwf };
 }
+// The platform keeps 10%; the driver gets the rest.
+const feeOf = (amount) => Math.round(amount * 0.1);
 
 before(async () => {
   await h.start();
@@ -58,7 +58,8 @@ before(async () => {
 after(h.stop);
 
 test('a mobile money ride: paid and held, pickup code, drop-off, split, ratings, payout', async () => {
-  const { d, p, journey, booking } = await confirmedRide();
+  const { d, p, journey, booking, fare } = await confirmedRide();
+  assert.ok(fare > 0);
   assert.equal(booking.status, 'confirmed');
   assert.equal(booking.payment_status, 'paid');
   assert.match(booking.pickup_code, /^\d{4}$/, 'the passenger sees their code');
@@ -84,8 +85,8 @@ test('a mobile money ride: paid and held, pickup code, drop-off, split, ratings,
   assert.equal(done.status, 'completed');
   const finished = ok(await h.api('GET', `/taxi/bookings/${booking.id}`, { token: d.token }));
   assert.equal(finished.status, 'completed');
-  assert.equal(finished.driver_earning_rwf, 1350, '1,500 minus the 10% platform fee');
-  assert.equal(finished.platform_fee_rwf, 150);
+  assert.equal(finished.driver_earning_rwf, fare - feeOf(fare), 'the fare minus the 10% platform fee');
+  assert.equal(finished.platform_fee_rwf, feeOf(fare));
   await balanced('ride settled');
 
   // Ratings, once each way.
@@ -98,40 +99,37 @@ test('a mobile money ride: paid and held, pickup code, drop-off, split, ratings,
 
   // Payout: the balance moves out now; "paid" only with the transfer reference.
   const earnings = ok(await h.api('GET', '/taxi/driver/earnings', { token: d.token }));
-  assert.equal(earnings.balance_rwf, 1350);
-  assert.equal((await h.api('POST', '/taxi/driver/payouts', { token: d.token, body: { amount_rwf: 5000 } })).body.error.code, 'INSUFFICIENT_BALANCE');
+  assert.equal(earnings.balance_rwf, fare - feeOf(fare));
+  assert.equal((await h.api('POST', '/taxi/driver/payouts', { token: d.token, body: { amount_rwf: fare * 10 } })).body.error.code, 'INSUFFICIENT_BALANCE');
   const payout = ok(await h.api('POST', '/taxi/driver/payouts', { token: d.token, body: { amount_rwf: 1000 } }), 201);
   await balanced('payout requested');
   assert.equal((await h.api('POST', `/admin/taxi/payouts/${payout.id}/complete`, { token: adminToken, body: {} })).status, 400, 'a reference is required');
   ok(await h.api('POST', `/admin/taxi/payouts/${payout.id}/complete`, { token: adminToken, body: { reference: 'MP-123456' } }));
-  assert.equal((await models.TaxiDriver.findById(d.driverId).lean()).balance_rwf, 350);
+  assert.equal((await models.TaxiDriver.findById(d.driverId).lean()).balance_rwf, fare - feeOf(fare) - 1000);
   await balanced('payout sent');
 });
 
-test('a cash ride: the driver keeps the cash and owes the platform fee', async () => {
-  const { d, journey, booking } = await confirmedRide({ pay: 'cash' });
-  assert.equal(booking.payment_method, 'cash');
-  assert.equal(booking.payment_status, 'unpaid');
+test('a trip is completed only when every passenger was picked up or marked no-show', async () => {
+  const { d, journey, booking } = await confirmedRide();
   ok(await h.api('POST', `/taxi/journeys/${journey.id}/start`, { token: d.token }));
-  // Completing with someone still waiting is refused.
   assert.equal((await h.api('POST', `/taxi/journeys/${journey.id}/complete`, { token: d.token })).body.error.code, 'PASSENGERS_WAITING');
   ok(await h.api('POST', `/taxi/bookings/${booking.id}/pick-up`, { token: d.token, body: { code: (await models.TaxiBooking.findById(booking.id).lean()).pickup_code } }));
   ok(await h.api('POST', `/taxi/bookings/${booking.id}/drop-off`, { token: d.token }));
-  assert.equal((await models.TaxiDriver.findById(d.driverId).lean()).balance_rwf, -150, 'the fee is owed by the driver');
-  await balanced('cash ride');
+  await balanced('dropped off');
 });
 
 test('cancellation policy: late passenger cancellation pays the fee; the rest is refunded through the refunds queue', async () => {
-  const { d, p, booking } = await confirmedRide({ minutes: 30 });
+  const { d, p, booking, fare } = await confirmedRide({ minutes: 30 });
+  const late = Math.round(fare * 0.5);
   const view = ok(await h.api('GET', `/taxi/bookings/${booking.id}`, { token: p.token }));
-  assert.equal(view.cancellation_fee_rwf, 750, '50% within an hour of departure');
+  assert.equal(view.cancellation_fee_rwf, late, '50% within an hour of departure');
   ok(await h.api('POST', `/taxi/bookings/${booking.id}/cancel`, { token: p.token, body: { reason: 'Running late' } }));
   const after = await models.TaxiBooking.findById(booking.id).lean();
-  assert.equal(after.fee_rwf, 750);
-  assert.equal(after.refunded_rwf, 750);
-  assert.equal((await models.TaxiDriver.findById(d.driverId).lean()).balance_rwf, 675);
+  assert.equal(after.fee_rwf, late);
+  assert.equal(after.refunded_rwf, fare - late);
+  assert.equal((await models.TaxiDriver.findById(d.driverId).lean()).balance_rwf, late - feeOf(late));
   const refund = await models.Refund.findOne({ taxi_booking_id: booking.id }).lean();
-  assert.equal(refund.amount_rwf, 750);
+  assert.equal(refund.amount_rwf, fare - late);
   assert.equal(refund.kind, 'taxi_booking');
   await balanced('late cancel');
   // The admin sends it through the normal refunds page.
@@ -143,12 +141,13 @@ test('cancellation policy: late passenger cancellation pays the fee; the rest is
   const early = await confirmedRide({ minutes: 300 });
   assert.equal(ok(await h.api('GET', `/taxi/bookings/${early.booking.id}`, { token: early.p.token })).cancellation_fee_rwf, 0);
   ok(await h.api('POST', `/taxi/bookings/${early.booking.id}/cancel`, { token: early.p.token, body: {} }));
-  assert.equal((await models.Refund.findOne({ taxi_booking_id: early.booking.id }).lean()).amount_rwf, 1500);
+  assert.equal((await models.Refund.findOne({ taxi_booking_id: early.booking.id }).lean()).amount_rwf, early.fare);
   await balanced('free cancel');
 });
 
 test('no-show and dispute: the admin decides and money comes back from the driver', async () => {
-  const { d, p, journey, booking } = await confirmedRide();
+  const { d, p, journey, booking, fare } = await confirmedRide();
+  const noShowFee = Math.round(fare * 0.5);
   ok(await h.api('POST', `/taxi/journeys/${journey.id}/start`, { token: d.token }));
   ok(await h.api('POST', `/taxi/bookings/${booking.id}/arriving`, { token: d.token }));
   const noShow = ok(await h.api('POST', `/taxi/bookings/${booking.id}/no-show`, { token: d.token, body: { note: 'Waited 10 minutes' } }));
@@ -160,11 +159,11 @@ test('no-show and dispute: the admin decides and money comes back from the drive
   ok(await h.api('POST', `/taxi/bookings/${booking.id}/dispute`, { token: p.token, body: { reason: 'I was at the pickup point, the car never came.' } }));
   const disputed = ok(await h.api('GET', '/admin/taxi/bookings?status=disputed', { token: adminToken }));
   assert.ok(disputed.items.some((b) => b.id === booking.id));
-  assert.equal((await h.api('POST', `/admin/taxi/bookings/${booking.id}/resolve`, { token: adminToken, body: { outcome: 'cancelled', note: 'GPS shows the car far away', refund_rwf: 5000 } })).status, 400, 'no more than what is refundable');
-  ok(await h.api('POST', `/admin/taxi/bookings/${booking.id}/resolve`, { token: adminToken, body: { outcome: 'cancelled', note: 'GPS shows the car far away', refund_rwf: 750 } }));
+  assert.equal((await h.api('POST', `/admin/taxi/bookings/${booking.id}/resolve`, { token: adminToken, body: { outcome: 'cancelled', note: 'GPS shows the car far away', refund_rwf: fare * 10 } })).status, 400, 'no more than what is refundable');
+  ok(await h.api('POST', `/admin/taxi/bookings/${booking.id}/resolve`, { token: adminToken, body: { outcome: 'cancelled', note: 'GPS shows the car far away', refund_rwf: noShowFee } }));
   const resolved = await models.TaxiBooking.findById(booking.id).lean();
   assert.equal(resolved.status, 'cancelled');
-  assert.equal(resolved.refunded_rwf, 1500, 'all of it back');
+  assert.equal(resolved.refunded_rwf, fare, 'all of it back');
   assert.equal((await models.TaxiDriver.findById(d.driverId).lean()).balance_rwf, 0, 'the no-show fee was taken back');
   await balanced('dispute resolved');
   const log = await models.AdminActionLog.findOne({ action: 'taxi_booking.resolve_dispute' }).lean();
@@ -206,6 +205,6 @@ test('safety: emergency contact, share link, SOS and reports', async () => {
 
 test('a journey cannot start long before its departure', async () => {
   const d = await verifiedDriver('Early Driver');
-  const journey = ok(await h.api('POST', '/taxi/journeys', { token: d.token, body: { origin: NYABUGOGO, destination: REMERA, departure_at: later(180), seats: 2, contribution_rwf: 1000 } }), 201);
+  const journey = ok(await h.api('POST', '/taxi/journeys', { token: d.token, body: { origin: NYABUGOGO, destination: REMERA, departure_at: later(180), seats: 2 } }), 201);
   assert.equal((await h.api('POST', `/taxi/journeys/${journey.id}/start`, { token: d.token })).body.error.code, 'TOO_EARLY');
 });

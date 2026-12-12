@@ -163,6 +163,7 @@ const CATEGORIES = [
   { key: 'bookings', label: 'Bookings', advanced: true, permissions: ['reservations.view'] },
   { key: 'programmes', label: 'Programmes & cohorts', advanced: true, module: 'programmes', permissions: ['programmes.view'] },
   { key: 'products', label: 'Product sales', advanced: true, module: 'store', permissions: ['products.view', 'reports.products'] },
+  { key: 'shop', label: 'Shop stock & suppliers', advanced: true, module: 'store', permissions: ['reports.inventory', 'inventory.reports'] },
   { key: 'customers', label: 'Customer activity', advanced: true, permissions: ['reports.customers', 'customers.view'] },
 ];
 
@@ -203,7 +204,7 @@ async function paymentsReceived(vid, period) {
   ]);
   const rows = [];
   const refunds = [];
-  const SOURCE = { table: 'Bill payment', programme: 'Programme fee', order: 'Order payment' };
+  const SOURCE = { counter: 'Till sale', table: 'Bill payment', programme: 'Programme fee', order: 'Order payment' };
   for (const p of online) rows.push({ at: p.paid_at, source: 'Online order payment', reference: p.reference, method: p.method, amount: p.amount_rwf, by: 'Customer (app)' });
   // Online payments are already counted above; the invoice copy of them is skipped.
   for (const i of invoices) {
@@ -639,6 +640,170 @@ const BUILDERS = {
     };
   },
 
+  /**
+   * Shop stock & suppliers (grocery shops and kitchen stores): what is on the
+   * shelf and what it is worth now, what expires soon, what was lost in the
+   * period (write-offs, count differences), returns, and purchases by supplier.
+   * Cost figures only for people allowed to see cost prices.
+   */
+  async shop(vid, period, active, kitchen) {
+    const showCost = Boolean(kitchen?.can?.('products.view_cost_price'));
+    const [products, categories, movements, returns, orders, expenses, suppliers, expiring] = await Promise.all([
+      models.Product.find({ vendor_id: vid, deleted_at: null, status: { $ne: 'archived' } }).lean(),
+      models.ProductCategory.find({ vendor_id: vid }).select('name').lean(),
+      models.StockMovement.find({ vendor_id: vid, product_id: { $type: 'objectId' }, reason: { $in: ['waste', 'stocktake', 'adjustment'] }, ...inPeriod('created_at', period) }).sort({ created_at: -1 }).limit(RECORD_CAP).lean(),
+      models.ProductReturn.find({ vendor_id: vid, status: 'approved', ...inPeriod('decided_at', period) }).lean(),
+      models.PurchaseOrder.find({ vendor_id: vid, $or: [{ status: { $in: ['sent', 'partially_received'] } }, inPeriod('received_at', period)] }).lean(),
+      models.Expense.find({ vendor_id: vid, deleted_at: null, supplier_id: { $ne: null }, ...inPeriod('date', period) }).select('supplier_id amount_rwf').lean(),
+      models.Supplier.find({ vendor_id: vid }).select('name').lean(),
+      require('./storeService').expiring({ vendorId: vid }, { days: 30 }),
+    ]);
+    const catName = new Map(categories.map((c) => [String(c._id), c.name]));
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+    const supplierName = new Map(suppliers.map((s) => [String(s._id), s.name]));
+    const { quantityLabel } = require('../../utils/productUnits');
+    const costOf = (p, variantId) => {
+      const v = variantId ? (p?.variants || []).find((x) => String(x._id) === String(variantId)) : null;
+      return v?.cost_price_rwf ?? p?.cost_price_rwf ?? null;
+    };
+
+    // One row per thing on the shelf: a product, or each option of one.
+    const stockRows = [];
+    for (const p of products.filter((x) => x.track_stock)) {
+      const nextExpiry = (p.batches || []).filter((b) => b.expiry_date && b.quantity > (b.written_off || 0)).map((b) => new Date(b.expiry_date)).sort((a, b) => a - b)[0] || null;
+      const options = (p.variants || []).length ? p.variants.filter((v) => v.is_active !== false) : [null];
+      for (const v of options) {
+        const stock = v ? v.stock || 0 : p.stock || 0;
+        const cost = v ? v.cost_price_rwf ?? p.cost_price_rwf ?? null : p.cost_price_rwf ?? null;
+        const price = v ? v.price_rwf : p.price_rwf;
+        const threshold = p.low_stock_threshold || 0;
+        stockRows.push({
+          name: v ? `${p.name} (${v.name})` : p.name,
+          category: catName.get(String(p.category_id)) || '',
+          sku: (v?.sku || p.sku || ''),
+          stock: quantityLabel(stock, p.unit || 'piece', p.unit_amount || 1),
+          units: stock,
+          ...(showCost ? { cost_rwf: cost, value_cost_rwf: cost === null ? null : stock * cost } : {}),
+          value_retail_rwf: stock * (price || 0),
+          next_expiry: nextExpiry,
+          state: stock <= 0 ? 'Out of stock' : threshold > 0 && stock <= threshold ? 'Low' : 'In stock',
+        });
+      }
+    }
+    stockRows.sort((a, b) => (b.value_retail_rwf || 0) - (a.value_retail_rwf || 0));
+    const atCost = stockRows.reduce((s, r) => s + (r.value_cost_rwf || 0), 0);
+    const noCost = stockRows.filter((r) => r.units > 0 && r.cost_rwf === null).length;
+    const atRetail = stockRows.reduce((s, r) => s + r.value_retail_rwf, 0);
+
+    // Losses in the period: write-offs and count differences (both signs), valued at cost.
+    const LOSS = { waste: 'Written off', stocktake: 'Stock count difference', adjustment: 'Adjustment' };
+    const lossRows = movements.map((m) => {
+      const p = byId.get(String(m.product_id));
+      const cost = costOf(p, m.variant_id);
+      const variant = m.variant_id ? (p?.variants || []).find((x) => String(x._id) === String(m.variant_id)) : null;
+      return {
+        date: m.created_at,
+        name: p ? (variant ? `${p.name} (${variant.name})` : p.name) : 'Removed product',
+        reason: LOSS[m.reason],
+        delta: m.delta,
+        ...(showCost ? { value_rwf: cost === null ? null : m.delta * cost } : {}),
+        note: m.note || '',
+        by: m.actor?.name || '',
+      };
+    });
+    const writtenOff = movements.filter((m) => m.reason === 'waste');
+    const lossValue = (rows) => rows.reduce((s, m) => s + Math.abs(m.delta) * (costOf(byId.get(String(m.product_id)), m.variant_id) || 0), 0);
+    const countNet = movements.filter((m) => m.reason === 'stocktake').reduce((s, m) => s + m.delta * (costOf(byId.get(String(m.product_id)), m.variant_id) || 0), 0);
+
+    // Returns approved in the period.
+    const refunded = returns.reduce((s, r) => s + (r.refund_rwf || 0), 0);
+    const damaged = returns.flatMap((r) => r.lines || []).filter((l) => l.condition === 'damaged');
+
+    // Purchases by supplier: spent in the period (expenses recorded on receiving
+    // or by hand) and what open orders still have to deliver.
+    const bySupplier = new Map();
+    const row = (id) => {
+      const key = id ? String(id) : 'none';
+      if (!bySupplier.has(key)) bySupplier.set(key, { supplier: id ? supplierName.get(key) || 'Removed supplier' : 'No supplier', spent_rwf: 0, received_orders: 0, open_orders: 0, to_receive_rwf: 0 });
+      return bySupplier.get(key);
+    };
+    for (const e of expenses) row(e.supplier_id).spent_rwf += e.amount_rwf;
+    for (const po of orders) {
+      const r = row(po.supplier_id);
+      if (['sent', 'partially_received'].includes(po.status)) {
+        r.open_orders += 1;
+        r.to_receive_rwf += (po.lines || []).reduce((s, l) => s + Math.max(0, l.quantity - (l.received_quantity || 0)) * (l.unit_cost_rwf || 0), 0);
+      }
+      if (po.received_at && within(po.received_at, period)) r.received_orders += 1;
+    }
+    const supplierRows = [...bySupplier.values()].sort((a, b) => b.spent_rwf - a.spent_rwf);
+    const expired = expiring.batches.filter((b) => b.expired);
+
+    return {
+      summary: [
+        stat('products', 'Products on the shelf', stockRows.filter((r) => r.units > 0).length),
+        ...(showCost ? [stat('value_cost', 'Stock value at cost', atCost, 'rwf', noCost ? `${noCost} product${noCost === 1 ? '' : 's'} without a cost price not counted` : 'Stock × cost price')] : []),
+        stat('value_retail', 'Stock value at selling price', atRetail, 'rwf', 'Stock × regular price'),
+        stat('low', 'Low or out of stock', stockRows.filter((r) => r.state !== 'In stock').length),
+        stat('expiring', 'Batches expiring within 30 days', expiring.batches.length - expired.length),
+        stat('expired', 'Expired batches not written off', expired.length),
+        ...(showCost ? [stat('written_off', 'Written off (at cost)', lossValue(writtenOff), 'rwf'), stat('count_diff', 'Stock count differences (at cost)', countNet, 'rwf', 'Negative: less on the shelf than the system said')] : [stat('written_off_count', 'Write-offs', writtenOff.length)]),
+        stat('returns', 'Returns approved', returns.length),
+        stat('refunded', 'Refunded for returns', refunded, 'rwf'),
+        stat('spent', 'Spent with suppliers', supplierRows.reduce((s, r) => s + r.spent_rwf, 0), 'rwf'),
+        stat('to_receive', 'Still to be delivered', supplierRows.reduce((s, r) => s + r.to_receive_rwf, 0), 'rwf', 'Open purchase orders'),
+      ],
+      charts: [
+        { key: 'value_by_category', title: 'Stock value by category (selling price)', type: 'bar', format: 'rwf', series: sumBy(stockRows, (r) => r.category || 'No category', (r) => r.value_retail_rwf).slice(0, 15) },
+        { key: 'losses', title: 'Losses by reason (units)', type: 'bar', format: 'count', series: sumBy(movements.filter((m) => m.delta < 0), (m) => LOSS[m.reason], (m) => Math.abs(m.delta)) },
+      ],
+      sections: [
+        {
+          key: 'expiring',
+          title: 'Expiring within 30 days, and expired',
+          columns: [col('name', 'Product'), col('batch', 'Batch'), col('expiry', 'Expires', 'date'), col('left', 'Not written off'), col('state', 'State')],
+          rows: expiring.batches.map((b) => ({ name: b.product_name, batch: b.batch_number, expiry: new Date(b.expiry_date), left: b.not_written_off_label, state: b.expired ? 'Expired' : b.days_to_expiry <= 7 ? `${Math.max(0, b.days_to_expiry)} days left` : 'Soon' })),
+        },
+        {
+          key: 'low',
+          title: 'Low or out of stock',
+          columns: [col('name', 'Product'), col('stock', 'In stock'), col('state', 'State')],
+          rows: stockRows.filter((r) => r.state !== 'In stock').map(({ name, stock, state }) => ({ name, stock, state })),
+        },
+        {
+          key: 'suppliers',
+          title: 'Purchases by supplier',
+          columns: [col('supplier', 'Supplier'), col('spent_rwf', 'Spent', 'rwf'), col('received_orders', 'Orders received', 'count'), col('open_orders', 'Open orders', 'count'), col('to_receive_rwf', 'Still to be delivered', 'rwf')],
+          rows: supplierRows,
+        },
+        {
+          key: 'losses',
+          title: 'Write-offs and count differences',
+          columns: [col('date', 'Date', 'datetime'), col('name', 'Product'), col('reason', 'Reason'), col('delta', 'Change', 'number'), ...(showCost ? [col('value_rwf', 'Value at cost', 'rwf')] : []), col('note', 'Note'), col('by', 'By')],
+          rows: lossRows.slice(0, 200),
+        },
+        {
+          key: 'returns',
+          title: 'Returns approved',
+          columns: [col('date', 'Decided', 'datetime'), col('number', 'Return'), col('order', 'Order'), col('items', 'Items'), col('refund_rwf', 'Refunded', 'rwf'), col('via', 'Refunded by')],
+          rows: returns.map((r) => ({ date: r.decided_at, number: r.number, order: r.order_number, items: (r.lines || []).map((l) => `${l.quantity}× ${l.name}${l.condition === 'damaged' ? ' (damaged)' : ''}`).join(', '), refund_rwf: r.refund_rwf, via: r.refund_via === 'till' ? 'The shop (till)' : 'KitchenLink' })),
+        },
+      ],
+      records: {
+        key: 'stock',
+        title: 'Stock on hand',
+        columns: [col('name', 'Product'), col('category', 'Category'), col('sku', 'SKU'), col('stock', 'In stock'), ...(showCost ? [col('cost_rwf', 'Cost', 'rwf'), col('value_cost_rwf', 'Value at cost', 'rwf')] : []), col('value_retail_rwf', 'Value at selling price', 'rwf'), col('next_expiry', 'Next expiry', 'date'), col('state', 'State')],
+        rows: stockRows.map(({ units, ...r }) => r),
+        totals: { value_retail_rwf: atRetail, ...(showCost ? { value_cost_rwf: atCost } : {}) },
+      },
+      notes: [
+        'Stock, its value and expiry dates are as they are now; losses, returns and purchases are for the period.',
+        ...(damaged.length ? [`${damaged.reduce((s, l) => s + l.quantity, 0)} returned item(s) were damaged and did not go back on the shelf.`] : []),
+        'Purchases are counted as paid when they are recorded: KitchenLink does not track money owed to suppliers.',
+      ],
+    };
+  },
+
   async customers(vid, period) {
     const [orders, kitchenCustomers] = await Promise.all([
       models.Order.find({ vendor_id: vid, customer_id: { $ne: null }, ...inPeriod('created_at', period) }).select('customer_id subtotal_rwf payment_status status created_at').lean(),
@@ -738,7 +903,7 @@ class ReportPreviewService {
     const period = parsePeriod(query);
     const vid = new ObjectId(kitchen.vendorId);
     const active = Object.fromEntries(Object.entries(states).map(([k, v]) => [k, v.active]));
-    const built = await BUILDERS[key](vid, period, active);
+    const built = await BUILDERS[key](vid, period, active, kitchen);
     const search = typeof query.search === 'string' ? query.search.trim().slice(0, 80) : '';
     const all = built.records.rows.slice(0, RECORD_CAP);
     const rows = all.filter((r) => matches(r, search));
