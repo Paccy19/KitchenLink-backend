@@ -1,4 +1,6 @@
 const config = require('../../config');
+const { DAY_MS } = require('../../utils/time');
+const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
 const { parseCoords } = require('../../utils/deliveryValidators');
 const { privateRef, buildPublicUrl } = require('../../utils/uploads');
@@ -449,7 +451,7 @@ class TaxiService {
       const leaveNow = body.leave_now === true || body.leave_now === 'true';
       const at = leaveNow ? new Date(now + 5 * 60000) : parseDate(body.departure_at, 'departure_at');
       if (at.getTime() < now - 5 * 60000) throw ApiError.badRequest('The departure time has passed.', { departure_at: 'must be in the future' });
-      if (at.getTime() > now + T().maxDaysAhead * 86400000) {
+      if (at.getTime() > now + T().maxDaysAhead * DAY_MS) {
         throw ApiError.badRequest(`Publish journeys at most ${T().maxDaysAhead} days ahead.`, { departure_at: `within ${T().maxDaysAhead} days` });
       }
       out.departure_at = at;
@@ -1537,7 +1539,7 @@ class TaxiService {
       filter.status = query.status;
     }
     if (query.search) {
-      const q = String(query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60);
+      const q = escapeRegex(String(query.search).trim()).slice(0, 60);
       filter.$or = [{ full_name: new RegExp(q, 'i') }, { phone: new RegExp(q, 'i') }, { 'vehicle.plate_number': new RegExp(q, 'i') }];
     }
     const [drivers, counts] = await Promise.all([

@@ -1,8 +1,6 @@
 const { Customer } = require('../models');
 const { phoneVariants } = require('../utils/identifier');
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 class CustomerRepository {
   /**

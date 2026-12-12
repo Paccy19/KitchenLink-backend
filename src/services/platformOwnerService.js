@@ -1,4 +1,5 @@
 const config = require('../config');
+const { WEEK_MS } = require('../utils/time');
 const ApiError = require('../utils/ApiError');
 const { sendSms } = require('../utils/sms');
 const { parseObjectId, parseOptionalText } = require('../utils/adminValidators');
@@ -19,7 +20,6 @@ const { parsePayoutPhone } = require('../utils/withdrawals');
 const SYSTEM_ACTOR = { _id: null, name: 'System (payout schedule)', email: 'system' };
 
 const owner = config.admin.owner;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const money = (value) => `${Math.round(value).toLocaleString()} RWF`;
 

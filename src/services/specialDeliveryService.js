@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { escapeRegex } = require('../utils/regex');
 const mongoose = require('mongoose');
 const config = require('../config');
 const refundRepository = require('../repositories/refundRepository');
@@ -707,7 +708,7 @@ class SpecialDeliveryService {
     if (query.vendor_id) filter.vendor_id = parseObjectId(query.vendor_id, 'vendor_id');
     if (query.customer_id) filter.customer_id = parseObjectId(query.customer_id, 'customer_id');
     if (typeof query.search === 'string' && query.search.trim()) {
-      filter.reference = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.reference = new RegExp(escapeRegex(query.search.trim()), 'i');
     }
     return this.#list(filter, 'admin', query);
   }

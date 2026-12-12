@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText, parseRequiredText, parseBooleanValue, parseEmail } = require('../../utils/vendorValidators');
 const { normalizePhone } = require('../../utils/validators');
@@ -128,7 +129,7 @@ class RoleService {
     const clash = await KitchenRole.findOne({
       vendor_id: vendorId,
       deleted_at: null,
-      name: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+      name: { $regex: `^${escapeRegex(name)}$`, $options: 'i' },
       ...(exceptId ? { _id: { $ne: exceptId } } : {}),
     }).lean();
     if (clash) throw ApiError.conflict(`There is already a role called "${clash.name}".`, 'ROLE_NAME_TAKEN');

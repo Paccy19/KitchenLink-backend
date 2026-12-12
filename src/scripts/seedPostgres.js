@@ -24,6 +24,7 @@ const { Category, MenuItem, Vendor, Commission } = require('../models');
 const { normalizePhone } = require('../utils/validators');
 const { pool } = require('../db/postgres');
 const { SPECS, toRowValues } = require('./migratePostgres');
+const { escapeRegex } = require('../utils/regex');
 
 const SEED_TABLES = ['admins', 'commissions', 'categories', 'drivers'];
 
@@ -69,8 +70,6 @@ const DEMO_DRIVERS = [
   { name: 'Jean Bosco', phone: '0788100003', vehicle_type: 'car', plate_number: 'RAC 103 C', latitude: -1.9484, longitude: 30.0724 },
   { name: 'Grace Ingabire', phone: '0788100004', vehicle_type: 'scooter', plate_number: 'RAD 104 D', latitude: -1.9356, longitude: 30.0793 },
 ];
-
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const seedMongo = async () => {
   console.log('\n--- Phase 1: seeding MongoDB (admin, commission, categories, drivers) ---');

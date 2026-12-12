@@ -1,4 +1,5 @@
 const { Refund } = require('../models');
+const { escapeRegex } = require('../utils/regex');
 
 class RefundRepository {
   /** Creates the order's refund of this kind once; a second call returns the existing one. */
@@ -58,7 +59,7 @@ class RefundRepository {
     const filter = {};
     if (status) filter.status = status;
     if (search) {
-      const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const pattern = new RegExp(escapeRegex(search), 'i');
       filter.$or = [{ order_number: pattern }, { 'destination.phone': pattern }, { reference: pattern }];
     }
     const [refunds, total] = await Promise.all([

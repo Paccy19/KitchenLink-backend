@@ -1,4 +1,5 @@
 const ApiError = require('../utils/ApiError');
+const { escapeRegex } = require('../utils/regex');
 const { Order, Product, Vendor } = require('../models');
 const storeStock = require('./kitchen/storeStock');
 const notificationService = require('./notificationService');
@@ -8,7 +9,7 @@ const round = (n) => Math.round(n * 1000) / 1000;
 const { serviceOf, typeCodesFor } = require('../config/vendorTypes');
 
 const isObjectId = (id) => /^[a-f0-9]{24}$/i.test(String(id || ''));
-const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60);
+const escapeRe = (s) => escapeRegex(s).slice(0, 60);
 
 /**
  * GROCERIES on top of the store module: an item that ran out after the

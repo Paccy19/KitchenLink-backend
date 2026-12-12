@@ -15,12 +15,12 @@
  *    kitchen (same phone or email as the kitchen or one of its staff). Their
  *    orders and hearts on that kitchen's dishes are ignored.
  */
+const { DAY_MS, KIGALI_OFFSET_HOURS, localDateKey } = require('../../utils/time');
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
+
 
 // Kigali is UTC+2 all year; callers normally pass the configured offset.
-const DEFAULT_TIMEZONE_OFFSET_HOURS = 2;
+const DEFAULT_TIMEZONE_OFFSET_HOURS = KIGALI_OFFSET_HOURS;
 
 /**
  * The calendar day of a date in local time, as "YYYY-MM-DD".
@@ -30,7 +30,7 @@ const DEFAULT_TIMEZONE_OFFSET_HOURS = 2;
  * @returns {string}
  */
 function dayKey(date, offsetHours = DEFAULT_TIMEZONE_OFFSET_HOURS) {
-  return new Date(new Date(date).getTime() + offsetHours * HOUR_MS).toISOString().slice(0, 10);
+  return localDateKey(date, offsetHours);
 }
 
 /**

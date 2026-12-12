@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { escapeRegex } = require('../utils/regex');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const requireAdminAuth = require('../middleware/requireAdminAuth');
@@ -19,7 +20,7 @@ const router = Router();
 router.use(requireAdminAuth);
 router.use(requirePasswordChanged);
 router.use(adminRateLimit);
-const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60);
+const escapeRe = (s) => escapeRegex(s).slice(0, 60);
 
 router.get('/products', requirePermission('vendors:read'), asyncHandler(async (req, res) => {
   const shops = await Vendor.find({ vendor_type: { $in: typeCodesFor('grocery') }, deleted_at: null }).select('name').lean();

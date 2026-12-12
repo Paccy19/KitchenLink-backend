@@ -1,8 +1,6 @@
 const mongoose = require('mongoose');
 const { Driver } = require('../models');
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 const toPoint = ({ lat, lng }) => ({
   type: 'Point',

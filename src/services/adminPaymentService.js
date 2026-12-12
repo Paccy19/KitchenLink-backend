@@ -1,4 +1,5 @@
 const config = require('../config');
+const { DAY_MS } = require('../utils/time');
 const {
   parseAdminListQuery,
   parseDateRange,
@@ -35,7 +36,7 @@ class AdminPaymentService {
   async summary(query = {}) {
     const { from, to } = parseDateRange(query);
     const start = from || new Date(0);
-    const end = to || new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const end = to || new Date(Date.now() + DAY_MS);
     const [totals, byStatus] = await Promise.all([
       paymentRepository.totalsBetween({ start, end }),
       paymentRepository.totalsByStatus(),

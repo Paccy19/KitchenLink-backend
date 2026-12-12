@@ -8,7 +8,9 @@
  *    More than OVERTIME_AFTER minutes after: overtime. Otherwise on time.
  *  - No shift and no regular hours that day: unscheduled.
  */
-const OFFSET_MS = 2 * 3600000;
+const { DAY_MS, HOUR_MS, KIGALI_OFFSET_HOURS } = require('../../utils/time');
+
+const OFFSET_MS = KIGALI_OFFSET_HOURS * HOUR_MS;
 const LATE_GRACE = 10;
 const EARLY_ARRIVAL = 30;
 const LEFT_EARLY_GRACE = 5;
@@ -30,7 +32,7 @@ function atTime(ymd, hhmm) {
   return new Date(Date.parse(`${ymd}T${hhmm}:00Z`) - OFFSET_MS);
 }
 
-const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 const minutes = (ms) => Math.round(ms / 60000);
 
 /** Regular hours on a Rwanda date: { start, end } (end the next day when it is before the start), or null. */
@@ -40,7 +42,7 @@ function hoursOn(workHours = [], ymd) {
   if (!row) return null;
   const start = atTime(ymd, row.start);
   let end = atTime(ymd, row.end);
-  if (end <= start) end = new Date(end.getTime() + 86400000);
+  if (end <= start) end = new Date(end.getTime() + DAY_MS);
   return { start, end };
 }
 

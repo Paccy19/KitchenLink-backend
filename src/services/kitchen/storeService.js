@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
+const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
 const { resolveImageUrl } = require('../../utils/uploads');
@@ -41,7 +43,7 @@ const wholeNumber = (raw, field, { min = 0, max = 100000000 } = {}) => {
   return n;
 };
 const bool = (raw) => raw === true || raw === 'true';
-const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60);
+const escapeRe = (s) => escapeRegex(s).slice(0, 60);
 
 /* ------------------------------------------------------------ products */
 
@@ -57,9 +59,8 @@ function priceRange(p) {
 }
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
-const DAY = 86400000;
 /** Days until a date (negative once past); null without one. */
-const daysUntil = (d, now = Date.now()) => (d ? Math.floor((new Date(d).getTime() - now) / DAY) : null);
+const daysUntil = (d, now = Date.now()) => (d ? Math.floor((new Date(d).getTime() - now) / DAY_MS) : null);
 
 function serializeVariant(p, v) {
   const left = available(p, v);
@@ -363,7 +364,7 @@ class StoreService {
       rows = rows.filter((p) => p.barcode === code || (p.variants || []).some((v) => v.barcode === code));
     }
     if (query.expiring) {
-      const within = Date.now() + Math.min(365, Math.max(0, Number(query.expiring) || 0)) * DAY;
+      const within = Date.now() + Math.min(365, Math.max(0, Number(query.expiring) || 0)) * DAY_MS;
       rows = rows.filter((p) => (p.batches || []).some((b) => b.expiry_date && new Date(b.expiry_date).getTime() <= within && b.quantity > (b.written_off || 0)));
     }
     if (query.promotion === 'on') rows = rows.filter((p) => sellingPrice(p).on_promotion || (p.variants || []).some((v) => sellingPrice(p, v).on_promotion));
@@ -385,7 +386,7 @@ class StoreService {
    */
   async expiring(kitchen, query = {}) {
     const days = Math.min(365, Math.max(0, Number(query.days ?? 30) || 0));
-    const until = new Date(Date.now() + days * DAY);
+    const until = new Date(Date.now() + days * DAY_MS);
     const rows = await Product.find({ vendor_id: kitchen.vendorId, deleted_at: null, status: { $ne: 'archived' }, 'batches.expiry_date': { $lte: until } }).lean();
     const out = [];
     for (const p of rows) {

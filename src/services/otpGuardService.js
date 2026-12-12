@@ -1,9 +1,9 @@
 const config = require('../config');
+const { DAY_MS } = require('../utils/time');
 const ApiError = require('../utils/ApiError');
 const { OtpCode, OtpGuard } = require('../models');
 const { otpMatches } = require('../utils/otpHash');
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const minutesText = (minutes) =>
   minutes >= 60 ? `${Math.round(minutes / 60)} hour${Math.round(minutes / 60) === 1 ? '' : 's'}` : `${minutes} minutes`;

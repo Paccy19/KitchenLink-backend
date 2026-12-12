@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
 const access = require('../../config/kitchenAccess');
 const parsePagination = require('../../utils/pagination');
@@ -80,7 +81,7 @@ class InventoryService {
     }
     if (typeof query.category === 'string' && query.category) filter.category = query.category;
     if (['ingredient', 'raw_material', 'supply'].includes(query.kind)) filter.kind = query.kind;
-    if (typeof query.q === 'string' && query.q.trim()) filter.name = { $regex: query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    if (typeof query.q === 'string' && query.q.trim()) filter.name = { $regex: escapeRegex(query.q.trim()), $options: 'i' };
     const [items, ctx] = await Promise.all([InventoryItem.find(filter).sort({ name: 1 }).lean(), this.#context(kitchen.vendorId)]);
     let list = items.map((item) => serializeItem(item, ctx));
     if (query.low === 'true') list = list.filter((i) => i.is_low || i.is_out);
