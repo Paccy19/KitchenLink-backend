@@ -280,9 +280,14 @@ CREATE TABLE menuitems (
   is_available             BOOLEAN     NOT NULL DEFAULT TRUE,
   is_preorder              BOOLEAN     NOT NULL DEFAULT FALSE,
   preorder_cutoff          TEXT        NOT NULL DEFAULT '',
-  is_popular               BOOLEAN     NOT NULL DEFAULT FALSE,
   image_url                TEXT        NOT NULL DEFAULT '',
   orders_count             INTEGER     NOT NULL DEFAULT 0 CHECK (orders_count >= 0),
+  -- Popularity: system-calculated (popularityService), never set by vendors.
+  popularity_score         NUMERIC     NOT NULL DEFAULT 0 CHECK (popularity_score >= 0),
+  is_popular               BOOLEAN     NOT NULL DEFAULT FALSE,
+  is_best_seller           BOOLEAN     NOT NULL DEFAULT FALSE,
+  is_kitchen_best_seller   BOOLEAN     NOT NULL DEFAULT FALSE,
+  popularity_updated_at    TIMESTAMPTZ,
   preparation_notes        TEXT        NOT NULL DEFAULT '',
   recipe                   JSONB       NOT NULL DEFAULT '[]',
   deleted_at               TIMESTAMPTZ,
@@ -296,6 +301,7 @@ CREATE INDEX menuitems_vendor_department_idx   ON menuitems (vendor_id, departme
 CREATE INDEX menuitems_vendor_deleted_idx      ON menuitems (vendor_id, deleted_at, created_at DESC);
 CREATE INDEX menuitems_category_available_idx  ON menuitems (category_id, is_available);
 CREATE INDEX menuitems_popular_idx             ON menuitems (is_available, orders_count DESC);
+CREATE INDEX menuitems_popularity_idx          ON menuitems (is_available, popularity_score DESC);
 CREATE INDEX menuitems_search_idx              ON menuitems USING GIN (search_vector);
 
 -- ============================================================================

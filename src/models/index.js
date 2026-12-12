@@ -2,6 +2,7 @@ const Vendor = require('./Vendor');
 const Category = require('./Category');
 const MenuItem = require('./MenuItem');
 const MenuItemOption = require('./MenuItemOption');
+const JobLock = require('./JobLock');
 const Customer = require('./Customer');
 const OtpCode = require('./OtpCode');
 const WishlistItem = require('./WishlistItem');
@@ -140,6 +141,7 @@ module.exports = {
   Vendor,
   Category,
   MenuItem,
+  JobLock,
   MenuItemOption,
   Customer,
   OtpCode,

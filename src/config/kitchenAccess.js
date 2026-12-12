@@ -140,7 +140,8 @@ const LIST = {
     ['menu.availability', 'Manage product availability', 'S'],
     ['menu.activate', 'Activate/deactivate products', 'S'],
     ['menu.assign_departments', 'Assign products to departments', 'S'],
-    ['menu.featured', 'Manage featured products', 'S'],
+    // (menu.featured is gone: Popular and Best Seller are set by the system. Roles
+    // saved with it keep working; unknown permissions are ignored.)
     ['menu.promotions', 'Manage discounts and promotions'],
   ],
   orders: [
@@ -460,7 +461,7 @@ const DEPARTMENT_MANAGER_PERMISSIONS = [
   'kitchen.view_queue', 'kitchen.accept_tasks', 'kitchen.start_preparation', 'kitchen.update_progress', 'kitchen.mark_ready',
   'kitchen.manage_stations', 'kitchen.view_history', 'kitchen.workflows', 'kitchen.completed',
   'menu.view', 'menu.create', 'menu.edit', 'menu.delete', 'menu.images', 'menu.prices', 'menu.descriptions', 'menu.variants',
-  'menu.addons', 'menu.availability', 'menu.activate', 'menu.featured',
+  'menu.addons', 'menu.availability', 'menu.activate',
   'inventory.view', 'inventory.add', 'inventory.update', 'inventory.remove', 'inventory.adjust', 'inventory.movements',
   'inventory.ingredients', 'inventory.raw_materials', 'inventory.low_stock_alerts', 'inventory.view_alerts',
   'inventory.receive_deliveries', 'inventory.waste', 'inventory.reports',

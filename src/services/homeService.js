@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const config = require('../config');
+const popularity = require('../config/popularity');
 const ApiError = require('../utils/ApiError');
 const vendorRepository = require('../repositories/vendorRepository');
 const categoryRepository = require('../repositories/categoryRepository');
@@ -54,31 +55,48 @@ class HomeService {
       serializeVendorCard(vendor, { distanceKm })
     );
 
-    let dishes = [];
+    let popularDishes = [];
     if (locationUsed) {
       const vendorIds = vendorRows.map(({ vendor }) => vendor._id);
-      if (vendorIds.length > 0) {
-        dishes = await menuItemRepository.findPopular({
-          vendorIds,
-          limit: config.limits.feedDishes,
-        });
-      }
+      if (vendorIds.length > 0) popularDishes = await this.#popularDishes({ vendorIds });
     } else {
-      dishes = await menuItemRepository.findPopular({
-        limit: config.limits.feedDishes,
-      });
+      popularDishes = await this.#popularDishes({});
     }
 
     return {
       categories,
       nearby_vendors: nearbyVendors,
-      popular_dishes: dishes.map(serializePopularDish),
+      popular_dishes: popularDishes,
       meta: {
         location_used: locationUsed,
         radius_km: radiusKm,
         vendor_types: vendorTypes,
       },
     };
+  }
+
+  /**
+   * "Popular dishes": highest system popularity score first, flags included.
+   * One place (the 4th by default) goes to a New dish (added in the last
+   * POPULARITY_NEW_DAYS days, available, with a photo, from a live kitchen) so
+   * new dishes get seen. Only if one exists; if it is in the list already, it
+   * keeps its place (marked new) and no place is reserved.
+   */
+  async #popularDishes({ vendorIds = null }) {
+    const limit = config.limits.feedDishes;
+    const dishes = (await menuItemRepository.findPopular({ vendorIds, limit })).map((dish) => serializePopularDish(dish));
+    const since = new Date(Date.now() - popularity.newDays * 24 * 60 * 60 * 1000);
+    const newDish = await menuItemRepository.findNewForPopular({ vendorIds, since });
+    if (!newDish) return dishes;
+    const listed = dishes.find((dish) => dish.id === String(newDish._id));
+    if (listed) {
+      listed.is_new = true;
+      return dishes;
+    }
+
+    const at = Math.min(Math.max(popularity.newSlotPosition - 1, 0), dishes.length);
+    dishes.splice(at, 0, serializePopularDish(newDish, { isNew: true }));
+    return dishes.slice(0, limit);
   }
 
   /**

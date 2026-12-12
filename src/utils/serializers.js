@@ -87,15 +87,28 @@ function serializeNearbyVendor(vendor, { distanceKm } = {}) {
   };
 }
 
-function serializePopularDish(dish) {
+/** The badges the system gives a dish (services/popularityService.js); vendors can't set them. */
+const popularityFlags = (dish) => ({
+  is_popular: Boolean(dish.is_popular),
+  is_best_seller: Boolean(dish.is_best_seller),
+  is_kitchen_best_seller: Boolean(dish.is_kitchen_best_seller),
+});
+
+/** A dish in "Popular dishes" on the home feed. `isNew`: the reserved New slot. */
+function serializePopularDish(dish, { isNew = false } = {}) {
   return {
     id: String(dish._id),
     name: dish.name,
     description: dish.description || '',
     price_rwf: dish.price_rwf,
     image_url: dish.image_url || null,
+    is_available: Boolean(dish.is_available),
+    // The dish's own preparation time, else the kitchen's usual one.
+    estimated_prep_time: dish.preparation_time_minutes > 0 ? dish.preparation_time_minutes : dish.vendor?.estimated_prep_time ?? null,
     vendor_name: dish.vendor?.name ?? null,
     vendor_id: String(dish.vendor_id),
+    ...popularityFlags(dish),
+    is_new: Boolean(isNew),
   };
 }
 
@@ -164,6 +177,7 @@ function serializeMenuItem(item, options = []) {
     estimated_prep_time: item.preparation_time_minutes > 0 ? item.preparation_time_minutes : null,
     department_id: item.department_id ? String(item.department_id._id || item.department_id) : null,
     options: options.map(serializeMenuItemOption),
+    ...popularityFlags(item),
   };
 }
 
@@ -296,7 +310,9 @@ function serializeVendorMenuItem(item, options = []) {
     is_available: Boolean(item.is_available),
     is_preorder: Boolean(item.is_preorder),
     preorder_cutoff: item.preorder_cutoff || '',
-    is_popular: Boolean(item.is_popular),
+    // Set by the system from customer activity (read-only for the kitchen).
+    ...popularityFlags(item),
+    popularity_score: item.popularity_score ?? 0,
     image_url: item.image_url || null,
     category: categoryPopulated
       ? { id: String(category._id), name: category.name }

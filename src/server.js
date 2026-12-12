@@ -241,6 +241,8 @@ const start = async () => {
     require('./services/kitchen/bookingService').start();
     // Programmes module: reminds participants before their cohort starts.
     require('./services/kitchen/programmeService').startReminders();
+    // Dish popularity (score, Popular / Best Seller badges) from real customer activity.
+    require('./services/popularityService').start();
 
     app.listen(config.port, () => {
       console.log(`API listening on http://localhost:${config.port}/api/v1`);

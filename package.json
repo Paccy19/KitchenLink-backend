@@ -19,7 +19,8 @@
     "seed:admin": "node src/scripts/seedAdmin.js",
     "seed:categories": "node src/scripts/seedCategories.js",
     "seed:type-categories": "node src/scripts/ensureTypeCategories.js",
-    "seed:pg": "node src/scripts/seedPostgres.js"
+    "seed:pg": "node src/scripts/seedPostgres.js",
+    "popularity:recalculate": "node src/scripts/recalculatePopularity.js"
   },
   "keywords": [],
   "author": "",

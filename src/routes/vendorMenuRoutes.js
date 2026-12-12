@@ -34,7 +34,7 @@ router.delete('/photos/:photo_id', can('menu.images'), asyncHandler(async (req, 
 // Anyone who works on the menu (prices, photos, availability…) sees it.
 router.get('/', can(...require('../config/kitchenAccess').inGroup('menu')), vendorMenuController.list);
 router.post('/', can('menu.create'), upload.single('image'), vendorMenuController.create);
-router.put('/:item_id', can('menu.edit', 'menu.prices', 'menu.descriptions', 'menu.images', 'menu.variants', 'menu.addons', 'menu.availability', 'menu.activate', 'menu.featured', 'menu.assign_departments'), upload.single('image'), vendorMenuController.update);
+router.put('/:item_id', can('menu.edit', 'menu.prices', 'menu.descriptions', 'menu.images', 'menu.variants', 'menu.addons', 'menu.availability', 'menu.activate', 'menu.assign_departments'), upload.single('image'), vendorMenuController.update);
 router.delete('/:item_id', can('menu.delete'), vendorMenuController.remove);
 router.patch('/:item_id/availability', can('menu.availability', 'menu.activate'), vendorMenuController.setAvailability);
 // What one portion uses from stock (automatic stock deduction).

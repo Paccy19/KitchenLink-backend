@@ -112,6 +112,8 @@ const SPECS = [
       price_rwf: 'num', preparation_time_minutes: 'num', is_available: 'bool',
       is_preorder: 'bool', preorder_cutoff: 'text', is_popular: 'bool',
       image_url: 'text', orders_count: 'int', deleted_at: 'date',
+      popularity_score: 'num', is_best_seller: 'bool', is_kitchen_best_seller: 'bool',
+      popularity_updated_at: 'date',
       department_id: 'oid', preparation_notes: 'text', recipe: 'json',
     },
   },

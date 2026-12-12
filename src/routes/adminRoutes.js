@@ -15,6 +15,7 @@ const adminPaymentController = require('../controllers/adminPaymentController');
 const adminCommissionController = require('../controllers/adminCommissionController');
 const adminPayoutController = require('../controllers/adminPayoutController');
 const adminPlatformController = require('../controllers/adminPlatformController');
+const adminPopularityController = require('../controllers/adminPopularityController');
 const adminCategoryController = require('../controllers/adminCategoryController');
 const adminComplaintController = require('../controllers/adminComplaintController');
 const adminDashboardController = require('../controllers/adminDashboardController');
@@ -447,6 +448,9 @@ router.get(
   requirePermission('wallet:read'),
   adminPlatformController.transactions
 );
+
+/* ------------- dish popularity (system-calculated, super admin) ------------- */
+router.post('/popularity/recalculate', requireSuperAdmin, adminPopularityController.recalculate);
 
 /* ------------------- owner's money (super admin only) ------------------- */
 router.get('/platform/owner', requireSuperAdmin, adminPlatformController.ownerOverview);

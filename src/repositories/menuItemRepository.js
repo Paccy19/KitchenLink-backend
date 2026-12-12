@@ -66,6 +66,10 @@ class MenuItemRepository {
    * Most frequently ordered, available dishes, optionally restricted
    * to a set of nearby vendors. Returns vendor info for display.
    */
+  /**
+   * "Popular dishes": available dishes from live kitchens, highest system
+   * popularity score first (services/popularityService.js), then most ordered.
+   */
   async findPopular({ vendorIds = null, limit }) {
     const match = { is_available: true, deleted_at: null };
     if (vendorIds && vendorIds.length > 0) match.vendor_id = { $in: vendorIds };
@@ -81,10 +85,34 @@ class MenuItemRepository {
         },
       },
       { $unwind: '$vendor' },
-      { $match: { 'vendor.is_active': true, ...liveVendorFilter('vendor') } },
-      { $sort: { orders_count: -1, 'vendor.rating': -1, name: 1 } },
+      { $match: { 'vendor.is_active': true, 'vendor.deleted_at': null, ...liveVendorFilter('vendor') } },
+      { $sort: { popularity_score: -1, orders_count: -1, 'vendor.rating': -1, name: 1, _id: 1 } },
       { $limit: limit },
     ]);
+  }
+
+  /**
+   * The best dish for the "New" slot: added since `since`, available, with a
+   * photo, from a live kitchen; highest popularity score, then newest.
+   */
+  async findNewForPopular({ vendorIds = null, since }) {
+    const match = {
+      is_available: true,
+      deleted_at: null,
+      created_at: { $gte: since },
+      image_url: { $nin: [null, ''] },
+    };
+    if (vendorIds && vendorIds.length > 0) match.vendor_id = { $in: vendorIds };
+
+    const [dish] = await MenuItem.aggregate([
+      { $match: match },
+      { $lookup: { from: 'vendors', localField: 'vendor_id', foreignField: '_id', as: 'vendor' } },
+      { $unwind: '$vendor' },
+      { $match: { 'vendor.is_active': true, 'vendor.deleted_at': null, ...liveVendorFilter('vendor') } },
+      { $sort: { popularity_score: -1, created_at: -1, _id: 1 } },
+      { $limit: 1 },
+    ]);
+    return dish || null;
   }
 
   /**

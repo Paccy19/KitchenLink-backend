@@ -18,6 +18,19 @@ const menuItemRepository = require('../repositories/menuItemRepository');
 const menuItemOptionRepository = require('../repositories/menuItemOptionRepository');
 const categoryRepository = require('../repositories/categoryRepository');
 const notificationService = require('./notificationService');
+
+/**
+ * Fields only the system sets (popularity: services/popularityService.js).
+ * They are dropped from every create/update body, so no vendor, staff member
+ * or older app can set them (older apps still sending is_popular are not refused).
+ */
+const SYSTEM_FIELDS = ['popularity_score', 'is_popular', 'is_best_seller', 'is_kitchen_best_seller', 'popularity_updated_at', 'orders_count'];
+const withoutSystemFields = (body) => {
+  if (!body || typeof body !== 'object') return body ?? {};
+  const clean = { ...body };
+  for (const field of SYSTEM_FIELDS) delete clean[field];
+  return clean;
+};
 const departmentService = require('./kitchen/departmentService');
 const mongoose = require('mongoose');
 
@@ -86,11 +99,6 @@ class VendorMenuService {
       payload.preparation_notes =
         parseOptionalText(body.preparation_notes, { field: 'preparation_notes', max: 300 }) || '';
     }
-    if (body.is_popular !== undefined) {
-      payload.is_popular = parseBooleanValue(body.is_popular, {
-        field: 'is_popular',
-      });
-    }
     return payload;
   }
 
@@ -155,7 +163,8 @@ class VendorMenuService {
     };
   }
 
-  async create(vendor, body = {}, file, kitchen = OWNER) {
+  async create(vendor, rawBody = {}, file, kitchen = OWNER) {
+    const body = withoutSystemFields(rawBody);
     const payload = this.#parsePayload(body);
     payload.vendor_id = vendor._id;
     payload.department_id = (await departmentService.resolveId(vendor._id, body.department_id)) ?? null;
@@ -189,7 +198,8 @@ class VendorMenuService {
     }
   }
 
-  async update(vendor, itemId, body = {}, file, kitchen = OWNER) {
+  async update(vendor, itemId, rawBody = {}, file, kitchen = OWNER) {
+    const body = withoutSystemFields(rawBody);
     const id = parseObjectId(itemId, 'item_id');
     const existing = await menuItemRepository.findByIdForVendor(id, vendor._id);
     if (!existing) {
@@ -223,7 +233,6 @@ class VendorMenuService {
     if (differs('price_rwf')) need(['menu.prices']);
     if (differs('description')) need(['menu.descriptions', 'menu.edit']);
     if (differs('is_available')) need(['menu.availability', 'menu.activate']);
-    if (differs('is_popular')) need(['menu.featured']);
     if (differs('department_id')) {
       need(['menu.assign_departments']);
       need(['menu.assign_departments'], payload.department_id ? String(payload.department_id) : null);
