@@ -238,6 +238,12 @@ class ReturnService {
       money = { vendor_debit_rwf: shopShare, commission_returned_rwf: commission };
       await ProductReturn.updateOne({ _id: r._id }, { $set: money });
     }
+    // Paid at the till: the money the shop gives back is a refund on the sale's bill, so the cashier's till counts it.
+    if (r.refund_via === 'till' && r.refund_rwf > 0 && order.invoice_id) {
+      const { Invoice } = require('../../models');
+      await Invoice.updateOne({ _id: order.invoice_id }, { $push: { refunds: { amount_rwf: r.refund_rwf, method: 'cash', reason: `Return ${r.number}`, by: actorOf(kitchen), at: new Date() } } });
+      await require('./invoiceService').recalc(order.invoice_id);
+    }
     if (order.customer_id) {
       await require('../notificationService').notifyCustomerOrder(order.customer_id, {
         orderId: order._id,

@@ -7,9 +7,9 @@ function requiredForDelivery() {
   return !['pickup', 'dine_in'].includes(this.fulfillment);
 }
 
-// Dine-in orders from a table QR code may be placed by a guest with no account.
+// Dine-in orders from a table QR code, and sales at a shop's till, may be for a guest with no account.
 function requiredUnlessDineIn() {
-  return this.fulfillment !== 'dine_in';
+  return this.fulfillment !== 'dine_in' && this.source !== 'counter';
 }
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -248,7 +248,10 @@ const orderSchema = new mongoose.Schema(
     },
     // Where the order came from: 'table_qr' a guest's own phone (QR, typed
     // seat, or a seat a waiter assigned), 'waiter' entered by staff for the guest.
-    source: { type: String, enum: ['marketplace', 'table_qr', 'waiter', 'event'], default: 'marketplace' },
+    // 'counter': sold at a shop's till (paid there, handed over at once).
+    source: { type: String, enum: ['marketplace', 'table_qr', 'waiter', 'event', 'counter'], default: 'marketplace' },
+    // Till sales: the cashier's one-time key, so the same sale sent twice is one sale.
+    counter_key: { type: String, default: undefined },
     // Staff who entered a waiter-assisted order (null for the guest's own orders).
     placed_by: { type: actorSchema, default: null },
     // Waiter-assisted orders: hash of the device's one-time submission key, so
@@ -571,6 +574,7 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ customer_id: 1, created_at: -1 });
 orderSchema.index({ vendor_id: 1, status: 1 });
+orderSchema.index({ vendor_id: 1, counter_key: 1 }, { unique: true, partialFilterExpression: { counter_key: { $type: 'string' } } });
 orderSchema.index({ vendor_id: 1, completed_at: -1 });
 orderSchema.index({ status: 1, created_at: -1 });
 orderSchema.index({ driver_id: 1, status: 1 });

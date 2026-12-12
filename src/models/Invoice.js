@@ -26,7 +26,8 @@ const invoiceSchema = new mongoose.Schema(
     // 'table' (dine-in, in person), 'order' (one marketplace order, paid
     // online) or 'programme' (a programme or application fee, paid in person:
     // Programmes module).
-    kind: { type: String, enum: ['table', 'order', 'programme'], required: true },
+    // 'counter': a sale at a shop's till (paid there).
+    kind: { type: String, enum: ['table', 'order', 'programme', 'counter'], required: true },
     // Programme fees: whose fee this bill is (kept in step by programmeService).
     programme_participant_id: { type: ObjectId, ref: 'Participant', default: null },
     programme_application_id: { type: ObjectId, ref: 'ProgrammeApplication', default: null },
