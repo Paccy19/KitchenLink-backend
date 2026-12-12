@@ -47,4 +47,9 @@ const reassignDriver = asyncHandler(async (req, res) => {
   );
 });
 
-module.exports = { list, getById, updateStatus, cancel, reassignDriver };
+/** PUT /admin/orders/:orderId/commission: this order's commission percentage, until it is settled. */
+const setCommission = asyncHandler(async (req, res) =>
+  res.json(await adminOrderService.setCommission(req.params.orderId, req.body || {}, req.admin, req))
+);
+
+module.exports = { list, getById, updateStatus, cancel, reassignDriver, setCommission };
