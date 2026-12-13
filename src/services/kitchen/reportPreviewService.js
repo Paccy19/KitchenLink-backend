@@ -3,6 +3,10 @@ const ApiError = require('../../utils/ApiError');
 const models = require('../../models');
 const moduleService = require('./moduleService');
 const access = require('../../config/kitchenAccess');
+const { MINUTE_MS, HOUR_MS, DAY_MS, KIGALI_OFFSET_HOURS } = require('../../utils/time');
+const { quantityLabel } = require('../../utils/productUnits');
+const storeService = require('./storeService');
+const activityService = require('./activityService');
 
 /**
  * Preview-first reports (KITCHEN_MODULES.md §3). One function builds a report
@@ -19,7 +23,7 @@ const access = require('../../config/kitchenAccess');
  *    orders are listed with their state, never added to revenue.
  */
 const { ObjectId } = mongoose.Types;
-const OFFSET_MS = 2 * 3600 * 1000; // Rwanda (UTC+2)
+const OFFSET_MS = KIGALI_OFFSET_HOURS * HOUR_MS; // Rwanda (UTC+2)
 const RECORD_CAP = 10000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -80,14 +84,14 @@ function parsePeriod(query = {}, now = new Date()) {
     case 'date': {
       const s = parseYmd(query.date, 'date');
       if (s >= tomorrow) throw ApiError.badRequest('That day is in the future.', { date: 'in the future' });
-      return { key, label: dayLabel(s), start: s, end: new Date(s.getTime() + 86400000) };
+      return { key, label: dayLabel(s), start: s, end: new Date(s.getTime() + DAY_MS) };
     }
     case 'range': {
       const s = parseYmd(query.from, 'from');
       const e = parseYmd(query.to, 'to');
       if (e < s) throw ApiError.badRequest('The end date is before the start date.', { to: 'before from' });
       if (s >= tomorrow || e >= tomorrow) throw ApiError.badRequest('A report cannot cover future dates.', { to: 'in the future' });
-      return { key, label: `${dayLabel(s)} – ${dayLabel(e)}`, start: s, end: new Date(e.getTime() + 86400000) };
+      return { key, label: `${dayLabel(s)} – ${dayLabel(e)}`, start: s, end: new Date(e.getTime() + DAY_MS) };
     }
     default:
       throw ApiError.badRequest('That is not a report period.', { period: `expected one of: ${PERIODS.map((p) => p.key).join(', ')}` });
@@ -100,7 +104,7 @@ const within = (date, period) => date && (!period.start || date >= period.start)
 /** Buckets for a chart over time: days (≤ 62 days), months, else years. */
 function bucketer(period, firstDate) {
   const start = period.start || firstDate || period.end;
-  const days = (period.end - start) / 86400000;
+  const days = (period.end - start) / DAY_MS;
   if (days <= 62) return { unit: 'day', key: (d) => ymd(d), label: (k) => `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5, 7)) - 1]}` };
   if (days <= 800) return { unit: 'month', key: (d) => ymd(d).slice(0, 7), label: (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}` };
   return { unit: 'year', key: (d) => ymd(d).slice(0, 4), label: (k) => k };
@@ -222,6 +226,7 @@ async function programmeBills(vid, period) {
 }
 
 const BUILDERS = {
+  /** Gross and net sales, discounts, refunds and payments received, by channel and over time. */
   async sales(vid, period, active) {
     const orders = await vendorFoodOrders(vid, period);
     const recognisedOrders = orders.filter((o) => recogniseOrder(o) > 0);
@@ -291,6 +296,7 @@ const BUILDERS = {
     };
   },
 
+  /** Every order of the period with its state, by how it was fulfilled. */
   async orders(vid, period) {
     const orders = await vendorFoodOrders(vid, period);
     const classes = sumBy(orders, (o) => ORDER_CLASS_LABEL[orderClass(o)]);
@@ -332,6 +338,7 @@ const BUILDERS = {
     };
   },
 
+  /** Each payment and refund of the period, one row per transaction. */
   async transactions(vid, period, active) {
     const [received, money, expenses] = await Promise.all([
       paymentsReceived(vid, period),
@@ -374,6 +381,7 @@ const BUILDERS = {
     };
   },
 
+  /** Till sessions: float, takings, counted cash and differences. */
   async cashier(vid, period) {
     const sessions = await models.CashierSession.find({ vendor_id: vid, ...inPeriod('opened_at', period) }).sort({ opened_at: -1 }).lean();
     const cashOf = (s) => Number(s.totals_by_method?.cash || 0);
@@ -415,6 +423,7 @@ const BUILDERS = {
     };
   },
 
+  /** Stock items, their value and movements in the period. */
   async inventory(vid, period, active) {
     const [items, movements, products] = await Promise.all([
       models.InventoryItem.find({ vendor_id: vid, deleted_at: null }).lean(),
@@ -451,6 +460,7 @@ const BUILDERS = {
     };
   },
 
+  /** Attendance and hours per employee. */
   async staff(vid, period) {
     const [staff, attendance, orders] = await Promise.all([
       models.KitchenStaff.find({ vendor_id: vid, deleted_at: null }).select('name').lean(),
@@ -462,7 +472,7 @@ const BUILDERS = {
       const row = byId.get(String(a.staff_id));
       if (!row) continue;
       row.shifts += 1;
-      if (a.clock_out_at) row.minutes += Math.max(0, Math.round((a.clock_out_at - a.clock_in_at) / 60000));
+      if (a.clock_out_at) row.minutes += Math.max(0, Math.round((a.clock_out_at - a.clock_in_at) / MINUTE_MS));
       if (a.in_status === 'late') row.late += 1;
       if (a.out_status === 'left_early') row.left_early += 1;
       if (a.out_status === 'overtime') row.overtime += 1;
@@ -487,12 +497,13 @@ const BUILDERS = {
         key: 'attendance',
         title: 'Clock-ins',
         columns: [col('date', 'Clocked in', 'datetime'), col('out', 'Clocked out', 'datetime'), col('name', 'Name'), col('in_status', 'Arrival'), col('out_status', 'Departure'), col('hours', 'Hours', 'number')],
-        rows: attendance.map((a) => ({ date: a.clock_in_at, out: a.clock_out_at, name: byId.get(String(a.staff_id))?.name || '', in_status: a.in_status || '', out_status: a.out_status || '', hours: a.clock_out_at ? Math.round(((a.clock_out_at - a.clock_in_at) / 3600000) * 10) / 10 : 0 })),
+        rows: attendance.map((a) => ({ date: a.clock_in_at, out: a.clock_out_at, name: byId.get(String(a.staff_id))?.name || '', in_status: a.in_status || '', out_status: a.out_status || '', hours: a.clock_out_at ? Math.round(((a.clock_out_at - a.clock_in_at) / HOUR_MS) * 10) / 10 : 0 })),
       },
       notes: [],
     };
   },
 
+  /** Table bookings and big events in the period. */
   async bookings(vid, period) {
     const rows = await models.Reservation.find({ vendor_id: vid, ...inPeriod('starts_at', period) }).sort({ starts_at: -1 }).limit(RECORD_CAP).lean();
     const LABEL = { pending: 'Waiting for confirmation', confirmed: 'Confirmed', booked: 'Booked', arrived: 'Arrived', seated: 'Seated', completed: 'Completed', cancelled: 'Cancelled', rejected: 'Rejected', no_show: 'No-show' };
@@ -523,6 +534,7 @@ const BUILDERS = {
     };
   },
 
+  /** Programmes and cohorts: applications, participants and fees. */
   async programmes(vid, period) {
     const [programmes, cohorts, applications, participants, bills, attendance, paidBills] = await Promise.all([
       models.Programme.find({ vendor_id: vid, deleted_at: null }).lean(),
@@ -584,6 +596,7 @@ const BUILDERS = {
     };
   },
 
+  /** Store products sold in the period. */
   async products(vid, period) {
     // Store products are lines of the kitchen's normal orders (with their store ticket).
     const orders = await models.Order.find({ vendor_id: vid, 'items.item_type': 'product', ...inPeriod('created_at', period) })
@@ -656,12 +669,11 @@ const BUILDERS = {
       models.PurchaseOrder.find({ vendor_id: vid, $or: [{ status: { $in: ['sent', 'partially_received'] } }, inPeriod('received_at', period)] }).lean(),
       models.Expense.find({ vendor_id: vid, deleted_at: null, supplier_id: { $ne: null }, ...inPeriod('date', period) }).select('supplier_id amount_rwf').lean(),
       models.Supplier.find({ vendor_id: vid }).select('name').lean(),
-      require('./storeService').expiring({ vendorId: vid }, { days: 30 }),
+      storeService.expiring({ vendorId: vid }, { days: 30 }),
     ]);
     const catName = new Map(categories.map((c) => [String(c._id), c.name]));
     const byId = new Map(products.map((p) => [String(p._id), p]));
     const supplierName = new Map(suppliers.map((s) => [String(s._id), s.name]));
-    const { quantityLabel } = require('../../utils/productUnits');
     const costOf = (p, variantId) => {
       const v = variantId ? (p?.variants || []).find((x) => String(x._id) === String(variantId)) : null;
       return v?.cost_price_rwf ?? p?.cost_price_rwf ?? null;
@@ -804,6 +816,7 @@ const BUILDERS = {
     };
   },
 
+  /** Customers who ordered: new, returning and top spenders. */
   async customers(vid, period) {
     const [orders, kitchenCustomers] = await Promise.all([
       models.Order.find({ vendor_id: vid, customer_id: { $ne: null }, ...inPeriod('created_at', period) }).select('customer_id subtotal_rwf payment_status status created_at').lean(),
@@ -937,6 +950,7 @@ class ReportPreviewService {
 
   /* ---------------- saved reports ---------------- */
 
+  /** Saves the report as reviewed (a snapshot that never changes), so it can be opened and exported later. */
   async save(kitchen, body = {}) {
     const report = await this.build(kitchen, body);
     const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 120) : `${report.title}: ${report.period.label}`;
@@ -950,7 +964,7 @@ class ReportPreviewService {
       generated_by: kitchen.actor,
       generated_at: report.generated_at,
     });
-    await require('./activityService').record(kitchen, { action: 'report.saved', target_type: 'report', target_id: saved._id, summary: `Saved report "${title}"` });
+    await activityService.record(kitchen, { action: 'report.saved', target_type: 'report', target_id: saved._id, summary: `Saved report "${title}"` });
     return this.#serializeSaved(saved.toObject(), false);
   }
 
@@ -977,6 +991,7 @@ class ReportPreviewService {
     return { reports: rows.map((r) => this.#serializeSaved(r, false)) };
   }
 
+  /** One saved report with its snapshot. */
   async getSaved(kitchen, id) {
     if (!mongoose.isValidObjectId(String(id))) throw ApiError.notFound('Saved report not found.', 'REPORT_NOT_FOUND');
     const s = await models.SavedReport.findOne({ _id: id, vendor_id: kitchen.vendorId, deleted_at: null }).lean();
@@ -986,6 +1001,7 @@ class ReportPreviewService {
     return this.#serializeSaved(s, true);
   }
 
+  /** Deletes a saved report. */
   async removeSaved(kitchen, id) {
     await this.getSaved(kitchen, id);
     await models.SavedReport.updateOne({ _id: id }, { $set: { deleted_at: new Date() } });
