@@ -823,7 +823,7 @@ class OrderService {
     // Store products in it: whoever handles store orders hears about it (alert + the dashboard's ring).
     const storeLines = (order.items || []).filter((i) => i.item_type === 'product');
     if (storeLines.length) {
-      alertService.emit(order.vendor_id, 'store', {
+      await alertService.emit(order.vendor_id, 'store', {
         title: `New store order: ${order.order_number}`,
         body: storeLines.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
         link: '/vendor-dashboard/store?tab=orders',
@@ -832,7 +832,7 @@ class OrderService {
     }
     // A big event: whoever handles event orders hears about it (the admins always do).
     if (order.event?.guests) {
-      alertService.emit(order.vendor_id, 'events', {
+      await alertService.emit(order.vendor_id, 'events', {
         title: `New big event: ${order.event.guests} guests`,
         body: `${order.event.package_name || 'Event'} · ${kigaliDateTime(order.scheduled_for)} · ${order.order_number}`,
         link: '/vendor-dashboard/bookings',
