@@ -249,7 +249,7 @@ class DeliveryService {
   async handleOrderReady(order) {
     // Pickup and kitchen-delivered orders never get a delivery worker; the kitchen's courier is told it's ready.
     if (usesHandoverCode(order)) {
-      if (isKitchenDelivered(order)) await courierOfferService.readyForCourier(order).catch(() => null);
+      if (isKitchenDelivered(order)) await courierOfferService.readyForCourier(order).catch((error) => console.error('[courier offers] could not tell the courier the order is ready:', error.message));
       return { delivery: null, notified: [] };
     }
     if (await courierOfferService.holdForKitchen(order, { ready: true })) return { delivery: null, notified: [] };

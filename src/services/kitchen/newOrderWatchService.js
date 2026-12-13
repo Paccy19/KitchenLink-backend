@@ -42,7 +42,7 @@ class NewOrderWatchService {
       const where = order.table?.label ? `${order.table.label}, ` : '';
       const title = `Waiting ${minutes} min: ${order.order_number}`;
       const body = `${where}${(order.items || []).length} item${(order.items || []).length === 1 ? '' : 's'}. Nobody has accepted it yet.`;
-      alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'orders.accept' });
+      await alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'orders.accept' });
       if (vendor?.phone) {
         sendSms(vendor.phone, `${vendor.name || 'KitchenLink'}: order ${order.order_number} has waited ${minutes} min. ${body}`).catch(() => null);
       }

@@ -50,8 +50,8 @@ class CourierOfferService {
   }
 
   async #tellCouriers(order, { title, body, sms }) {
-    alerts.emit(order.vendor_id, 'deliveries', { title, body, link: '/vendor-dashboard/deliveries', permission: 'delivery.drive' });
-    alerts.emit(order.vendor_id, 'deliveries', { title, body, link: '/vendor-dashboard/deliveries', permission: 'delivery.assign_workers', admins: false });
+    await alerts.emit(order.vendor_id, 'deliveries', { title, body, link: '/vendor-dashboard/deliveries', permission: 'delivery.drive' });
+    await alerts.emit(order.vendor_id, 'deliveries', { title, body, link: '/vendor-dashboard/deliveries', permission: 'delivery.assign_workers', admins: false });
     if (!sms) return;
     const couriers = await this.couriersOf(order.vendor_id);
     await Promise.all(couriers.filter((c) => c.phone).map((c) => sendSms(c.phone, sms).catch(() => null)));
@@ -138,7 +138,7 @@ class CourierOfferService {
     }
     const title = `Collect ${order.order_number}: it's ready`;
     const body = `To ${where(order)}.`;
-    alerts.toStaff(order.vendor_id, String(order.kitchen_courier.staff_id), { title, body, link: '/vendor-dashboard/deliveries', type: 'deliveries' });
+    await alerts.toStaff(order.vendor_id, String(order.kitchen_courier.staff_id), { title, body, link: '/vendor-dashboard/deliveries', type: 'deliveries' });
     const staff = await KitchenStaff.findById(order.kitchen_courier.staff_id).select('phone').lean();
     if (staff?.phone) sendSms(staff.phone, `${title}. ${body}`).catch(() => null);
   }
@@ -147,7 +147,7 @@ class CourierOfferService {
   async tellAssigned(order, staff) {
     const title = `Deliver ${order.order_number}`;
     const body = `To ${where(order)}.${['ready', 'assigned'].includes(order.status) ? ' It is ready: collect it now.' : ' We will tell you when it is ready.'}`;
-    alerts.toStaff(order.vendor_id, String(staff._id), { title, body, link: '/vendor-dashboard/deliveries', type: 'deliveries' });
+    await alerts.toStaff(order.vendor_id, String(staff._id), { title, body, link: '/vendor-dashboard/deliveries', type: 'deliveries' });
     if (staff.phone) sendSms(staff.phone, `${title}. ${body}`).catch(() => null);
   }
 
@@ -224,7 +224,7 @@ class CourierOfferService {
     }
     if (!order) return null;
     if (fromKitchen) await require('../settlementService').moveDeliveryFee(order._id); // the fee goes back to the delivery worker
-    alerts.emit(order.vendor_id, 'deliveries', { title: `${order.order_number} went to KitchenLink delivery workers`, body: reason, link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
+    await alerts.emit(order.vendor_id, 'deliveries', { title: `${order.order_number} went to KitchenLink delivery workers`, body: reason, link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
     const deliveryService = require('../deliveryService');
     if (['ready', 'assigned'].includes(order.status)) await deliveryService.handleOrderReady(order);
     else if (order.payment_status === 'paid') await deliveryService.handleOrderPlaced(order);

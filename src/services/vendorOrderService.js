@@ -313,7 +313,7 @@ class VendorOrderService {
       // The kitchen's courier (or every courier, while nobody has it) hears it is ready to collect.
       if (kitchenBrings) {
         const fresh = await Order.findById(order._id).lean();
-        await require('./kitchen/courierOfferService').readyForCourier(fresh || order).catch(() => null);
+        await require('./kitchen/courierOfferService').readyForCourier(fresh || order).catch((error) => console.error('[courier offers] could not tell the courier the order is ready:', error.message));
       }
     } else if (nextStatus === 'ready' && dineIn) {
       // Servers see it on their board; nothing is dispatched.

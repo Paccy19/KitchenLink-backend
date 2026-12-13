@@ -160,9 +160,9 @@ class CustomerIssueService {
     const names = gone.map((i) => i.name).join(', ');
     const title = `${where}: ${choice === 'cancel' ? 'order cancelled' : choice === 'swap' ? `${names} removed, choosing something else` : `continue without ${names}`}`;
     const body = choice === 'cancel' ? `The customer cancelled because ${names} isn't available.` : refund ? `${refund.toLocaleString('en-US')} RWF goes back to the customer.` : 'The bill was lowered.';
-    alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: order.table ? '/vendor-dashboard/service' : '/vendor-dashboard/orders', permission: 'service.view_assigned' });
+    await alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: order.table ? '/vendor-dashboard/service' : '/vendor-dashboard/orders', permission: 'service.view_assigned' });
     const ticket = (order.tickets || []).find((t) => String(t._id) === String(issue.ticket_id));
-    if (issue.ticket_id) alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue', departmentId: ticket?.department_id || null, admins: false });
+    if (issue.ticket_id) await alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue', departmentId: ticket?.department_id || null, admins: false });
     activity.recordSystem(order.vendor_id, { action: 'order.customer_answer', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${CHOICE_LABELS[choice]} (${names})` }, actor);
 
     return Order.findById(order._id).lean();
