@@ -810,10 +810,11 @@ class OrderService {
    * hears about it, nearby delivery workers are offered it, and the customer
    * gets their pickup / handover code.
    */
-  #announcePaid(order, vendor) {
+  async #announcePaid(order, vendor) {
     orderNotifications.newOrder(order);
-    // Every paid order gets its invoice (already paid online).
-    invoiceService.ensureForOrder(order._id).catch((error) =>
+    // Every paid order gets its invoice (already paid online), before the
+    // customer is answered: the order screens and the kitchen read it at once.
+    await invoiceService.ensureForOrder(order._id).catch((error) =>
       console.error(`[invoice] could not create the invoice of ${order?.order_number}:`, error.message)
     );
     this.#offerToDrivers(order);
@@ -877,7 +878,7 @@ class OrderService {
       payment_status: 'paid',
       ...(payment.part === 'deposit' ? { amount_paid_rwf: payment.amount_rwf } : {}),
     });
-    this.#announcePaid({ ...order, ...updated }, vendor);
+    await this.#announcePaid({ ...order, ...updated }, vendor);
     return payment;
   }
 
@@ -920,7 +921,7 @@ class OrderService {
     });
     // The kitchen only hears about orders that are paid for; nearby delivery
     // workers are offered the order at the same moment.
-    if (paymentStatus === 'paid') this.#announcePaid({ ...order, ...updatedOrder }, vendor);
+    if (paymentStatus === 'paid') await this.#announcePaid({ ...order, ...updatedOrder }, vendor);
 
     notificationService
       .notifyAdmin({
@@ -1583,7 +1584,7 @@ class OrderService {
       ...(twoPart && paymentStatus === 'paid' ? { amount_paid_rwf: amount } : {}),
     });
     const { vendor } = await this.#loadWithVendor(updated);
-    if (paymentStatus === 'paid') this.#announcePaid(updated, vendor);
+    if (paymentStatus === 'paid') await this.#announcePaid(updated, vendor);
     return serializeDetail(updated, vendor, payment);
   }
 
