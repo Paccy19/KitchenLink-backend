@@ -276,6 +276,25 @@ throwaway database (`kitchenlink_<pid>_test`, deleted afterwards), so your
 data is never touched; set `TEST_MONGODB_SERVER` to use another server.
 `TEST_VERBOSE=1` shows the server's request logs.
 
+Snapshot tests (`*.snapshot.test.js`, part of `npm test`) record the exact
+output of the serializers, order flows, table payments, deliveries and
+reports, so a refactor can prove it changed nothing. After an intended
+change, re-record one with `UPDATE_SNAPSHOTS=1 node --test <file>`.
+
+Two heavier snapshot checks run on demand instead of in `npm test` (each
+re-runs a whole test file in its own process, which slows the suite and
+makes timing-sensitive tests flaky under load):
+
+```bash
+npm run test:snapshots:special-delivery
+```
+
+It runs `test/api/specialDelivery.test.js` and
+`test/api/specialDeliveryRefunds.test.js` with every API call, every direct
+`specialDeliveryService` call and every notification recorded, and compares
+them with `test/api/__snapshots__/specialDelivery*.snapshot.json`. Run it
+before and after changing the special delivery code.
+
 To try the API by hand:
 
 1. Ensure MongoDB is running and start the backend:

@@ -13,9 +13,13 @@ const { mask, masked } = require('./snapshotMask');
 const out = process.env.RECORD_CALLS_OUT;
 const servicePath = process.env.RECORD_SERVICE ? require.resolve(process.env.RECORD_SERVICE) : null;
 const stateModule = process.env.RECORD_STATE || null;
+const notificationsPath = process.env.RECORD_NOTIFICATIONS ? require.resolve(process.env.RECORD_NOTIFICATIONS) : null;
 const testServerPath = path.join(__dirname, 'testServer.js');
 
 const calls = [];
+// Notifications are sent in the background, so they are recorded when sent
+// and compared as one sorted list at the end (not per call).
+const notifications = [];
 const inside = new AsyncLocalStorage();
 const wrapped = new Set();
 
@@ -82,6 +86,19 @@ function wrapService(service) {
   }
 }
 
+/** Records every notification sent: the method and its arguments (masked). */
+function wrapNotifications(service) {
+  const proto = Object.getPrototypeOf(service);
+  for (const key of Object.getOwnPropertyNames(proto)) {
+    if (!key.startsWith('notify') || typeof proto[key] !== 'function') continue;
+    const original = service[key].bind(service);
+    service[key] = (...args) => {
+      notifications.push(JSON.stringify(masked({ notify: key, args })));
+      return original(...args);
+    };
+  }
+}
+
 const load = Module._load;
 Module._load = function recordingLoad(request, parent, isMain) {
   const exported = load.apply(this, arguments);
@@ -98,11 +115,14 @@ Module._load = function recordingLoad(request, parent, isMain) {
     } else if (servicePath && file === servicePath) {
       wrapped.add(file);
       wrapService(exported);
+    } else if (notificationsPath && file === notificationsPath) {
+      wrapped.add(file);
+      wrapNotifications(exported);
     }
   }
   return exported;
 };
 
 process.on('exit', () => {
-  if (out) fs.writeFileSync(out, JSON.stringify(calls));
+  if (out) fs.writeFileSync(out, JSON.stringify({ calls, notifications: notifications.sort().map((n) => JSON.parse(n)) }));
 });
