@@ -52,7 +52,9 @@ async function settle() {
   let last = '';
   for (let stable = 0, tries = 0; stable < 3 && tries < 40; tries += 1) {
     const counts = await Promise.all([models.Delivery, models.Invoice, models.Notification, models.Transaction, models.Payment].map((m) => m.countDocuments()));
-    const now = counts.join(',');
+    // Orders change in the background too (e.g. tickets cancelled after a cancel).
+    const orders = await models.Order.find().select('status payment_status items.service_status tickets.status').lean();
+    const now = `${counts.join(',')}|${JSON.stringify(orders)}`;
     stable = now === last ? stable + 1 : 0;
     last = now;
     await new Promise((resolve) => setTimeout(resolve, 100));
