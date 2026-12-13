@@ -11,6 +11,8 @@ const mask = (text) =>
     .replace(/[0-9a-f]{24}/g, '<id>')
     .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<time>')
     .replace(/"(pickup_code|otp_code)":"\d{4,6}"/g, '"$1":"<code>"')
+    // A handover or delivery code written in a message ("...this code ...: 123456").
+    .replace(/(code[^"\d]{0,60})\d{6}\b/g, '$1<code>')
     .replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '<dd/mm/yyyy>')
     .replace(/\b([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?\b/g, '<hh:mm>')
     .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]* \d{1,2} [A-Z][a-z]+/g, '<date>')
