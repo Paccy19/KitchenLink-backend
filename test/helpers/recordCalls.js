@@ -19,12 +19,13 @@ const calls = [];
 const inside = new AsyncLocalStorage();
 const wrapped = new Set();
 
-/** The records after a change, once background writes have settled (same answer three times running). */
+/** The records after a change, once background writes have settled (the same answer four reads running). */
 const state = async () => {
   if (!stateModule) return undefined;
   let last = null;
-  for (let same = 0, tries = 0; same < 2 && tries < 40; tries += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 75));
+  // Under full-suite load background writes can lag: three identical reads, 150 ms apart.
+  for (let same = 0, tries = 0; same < 3 && tries < 40; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
     const now = masked(await require(stateModule)());
     same = last !== null && JSON.stringify(now) === JSON.stringify(last) ? same + 1 : 0;
     last = now;
