@@ -483,9 +483,9 @@ class OrderService {
     return { payment_methods: methods };
   }
 
-  /** Offers a newly paid immediate order to nearby delivery workers (background). */
+  /** Offers a newly paid immediate order to nearby delivery workers (a failure is logged, never thrown). */
   #offerToDrivers(order) {
-    deliveryService.handleOrderPlaced(order).catch((error) =>
+    return deliveryService.handleOrderPlaced(order).catch((error) =>
       console.error(`[delivery] could not offer ${order?.order_number} to delivery workers:`, error.message)
     );
   }
@@ -817,7 +817,9 @@ class OrderService {
     await invoiceService.ensureForOrder(order._id).catch((error) =>
       console.error(`[invoice] could not create the invoice of ${order?.order_number}:`, error.message)
     );
-    this.#offerToDrivers(order);
+    // Done before the customer is answered: it writes to the order (delivery_id),
+    // which would otherwise race a change the customer makes straight away.
+    await this.#offerToDrivers(order);
     // Store products in it: whoever handles store orders hears about it (alert + the dashboard's ring).
     const storeLines = (order.items || []).filter((i) => i.item_type === 'product');
     if (storeLines.length) {
