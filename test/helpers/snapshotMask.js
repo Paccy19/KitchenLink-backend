@@ -8,6 +8,8 @@ const mask = (text) =>
     .replace(/\b(SD|DQ|SDQ|QT)-[A-Z0-9-]{4,}\b/g, '<$1-reference>')
     // Kitchen ticket codes: the department prefix and the order number's random part (e.g. "K144BFA", "KFDCDFC").
     .replace(/"code":"[A-Z]{1,4}[0-9A-F]{6}"/g, '"code":"<ticket_code>"')
+    // Till and seat payment references (random hex).
+    .replace(/\b(STAFF|SEAT)-[0-9A-F]{16,}\b/g, '<$1-reference>')
     .replace(/"code":"(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,12}"/g, '"code":"<ticket_code>"')
     .replace(/[0-9a-f]{32,}/g, '<hash>')
     .replace(/[0-9a-f]{24}/g, '<id>')
