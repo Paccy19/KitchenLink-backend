@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { Order, PackingTask, Vendor } = require('../../models');
@@ -155,7 +156,7 @@ class PackingService {
     const filter = { vendor_id: kitchen.vendorId };
     if (query.status === 'done') {
       filter.status = { $in: ['handed_over', 'cancelled'] };
-      filter.updated_at = { $gte: new Date(Date.now() - 86400000) };
+      filter.updated_at = { $gte: new Date(Date.now() - DAY_MS) };
     } else filter.status = { $in: OPEN };
     if (['leftover', 'takeaway', 'delivery', 'pickup'].includes(query.kind)) filter.kind = query.kind;
     const rows = await PackingTask.find(filter).sort({ created_at: 1 }).limit(200).lean();

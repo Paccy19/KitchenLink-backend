@@ -27,6 +27,14 @@ const { inbox } = require('../services/kitchen/alertService');
 const sessionService = require('../services/kitchen/sessionService');
 const packingService = require('../services/kitchen/packingService');
 const deliveryBoard = require('../services/kitchen/deliveryBoardService');
+const orderChangeService = require('../services/kitchen/orderChangeService');
+const seatAssignmentService = require('../services/kitchen/seatAssignmentService');
+const bookingService = require('../services/kitchen/bookingService');
+const waiterOrders = require('../services/kitchen/waiterOrderService');
+const teamQueue = require('../services/kitchen/teamQueueService');
+const liveEvents = require('../services/liveEvents');
+const routeAccess = require('../config/routeAccess');
+const downloads = require('../controllers/kitchenDownloadController');
 
 /**
  * The kitchen's own operations (mounted at /vendor). Every route needs a
@@ -48,7 +56,7 @@ const act = [requireVendorAuth, requireApprovedVendor];
 
 // Who is signed in, what they may do, and their badge counts.
 router.get('/workspace', ...auth, json((req) => operationsService.workspace(k(req))));
-router.get('/permissions', ...auth, (req, res) => res.json({ ...access.catalogue(k(req).service), routes: require('../config/routeAccess').all() }));
+router.get('/permissions', ...auth, (req, res) => res.json({ ...access.catalogue(k(req).service), routes: routeAccess.all() }));
 router.get('/operations', ...auth, json((req) => operationsService.get(k(req))));
 router.put('/operations', ...act, can('settings.operational_rules', 'delivery.settings', 'finance.settings', 'settings.payment_preferences', 'settings.notifications', 'notifications.order_alerts', 'notifications.employee_alerts', 'customers.loyalty', 'reservations.edit', 'reservations.deposits'), json((req) => operationsService.update(k(req), req.body)));
 router.get('/activity', ...auth, can('audit.kitchen_logs', 'audit.employee_logs', 'audit.financial_logs', 'audit.permission_changes', 'audit.login_history', 'audit.security_events', 'overview.activity_logs', 'staff.view_activity', 'roles.history'), json((req) => activityService.list(k(req), req.query)));
@@ -96,20 +104,7 @@ router.get(
   '/tables/:table_id/qr',
   ...auth,
   can('tables.qr_generate', 'tables.qr_download', 'tables.qr_print'),
-  asyncHandler(async (req, res) => {
-    const { type, body, table, seat } = await tableService.qr(
-      k(req),
-      req.params.table_id,
-      req.query.format === 'png' ? 'png' : 'svg',
-      req.query.seat
-    );
-    const suffix = seat ? `-seat-${String(seat.seat_number).padStart(2, '0')}` : '';
-    const name = `table-${table.label.replace(/[^A-Za-z0-9]+/g, '-')}${suffix}-qr.${type === 'image/png' ? 'png' : 'svg'}`;
-    res.set('Content-Type', type);
-    res.set('Cache-Control', 'private, no-store');
-    if (req.query.download === '1') res.set('Content-Disposition', `attachment; filename="${name}"`);
-    res.send(body);
-  })
+  downloads.tableQr
 );
 
 // Preparation queues (department tickets)
@@ -129,12 +124,7 @@ router.post('/service/orders/:order_id/serve', ...act, can('service.serve', 'ser
 // Invoices & payments
 router.get('/invoices', ...auth, can('invoices.view', 'invoices.process_payment', 'invoices.cash', 'invoices.digital', 'invoices.partial', 'invoices.payment_history', 'invoices.receipts', 'invoices.print', 'invoices.download', 'invoices.outstanding'), json((req) => invoiceService.list(k(req), req.query)));
 router.post('/invoices', ...act, can('invoices.generate'), json((req) => invoiceService.generate(k(req), req.body), 201));
-router.get('/invoices/:invoice_id/document', ...auth, can('invoices.print', 'invoices.download', 'invoices.receipts', 'invoices.view', 'invoices.process_payment', 'invoices.cash', 'invoices.digital'), asyncHandler(async (req, res) => {
-  const doc = await invoiceService.document(k(req), req.params.invoice_id, req.query.kind === 'receipt' ? 'receipt' : 'invoice');
-  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
-  if (req.query.download === 'true') res.attachment(doc.filename);
-  res.type('html').send(doc.html);
-}));
+router.get('/invoices/:invoice_id/document', ...auth, can('invoices.print', 'invoices.download', 'invoices.receipts', 'invoices.view', 'invoices.process_payment', 'invoices.cash', 'invoices.digital'), downloads.invoiceDocument);
 router.get('/invoices/:invoice_id', ...auth, can('invoices.view', 'invoices.process_payment', 'invoices.cash', 'invoices.digital', 'invoices.partial', 'invoices.payment_history', 'invoices.receipts', 'invoices.print', 'invoices.download'), json((req) => invoiceService.get(k(req), req.params.invoice_id)));
 router.patch('/invoices/:invoice_id', ...act, can('invoices.edit', 'invoices.discounts', 'promotions.manual_discounts'), json((req) => invoiceService.edit(k(req), req.params.invoice_id, req.body)));
 router.post('/invoices/:invoice_id/payments', ...act, can('invoices.process_payment', 'invoices.cash', 'invoices.digital'), json((req) => invoiceService.recordPayment(k(req), req.params.invoice_id, req.body)));
@@ -162,12 +152,7 @@ router.get(
   '/reports/export',
   ...auth,
   can('reports.export', 'finance.export'),
-  asyncHandler(async (req, res) => {
-    const { filename, body } = await reportService.exportCsv(k(req), req.query);
-    res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(body);
-  })
+  downloads.reportCsv
 );
 
 // The report as a printable PDF.
@@ -175,12 +160,7 @@ router.get(
   '/reports/pdf',
   ...auth,
   can('reports.export', 'finance.export'),
-  asyncHandler(async (req, res) => {
-    const { filename, doc } = await reportService.exportPdf(k(req), req.query);
-    res.set('Content-Type', 'application/pdf');
-    res.set('Content-Disposition', `attachment; filename="${filename}"`);
-    doc.pipe(res);
-  })
+  downloads.reportPdf
 );
 
 // Orders: priority, assignment, editing items, departments, reopening, history, tables, couriers.
@@ -191,7 +171,7 @@ router.post('/orders/:order_id/items', ...act, can('orders.add_items', 'orders.e
 router.patch('/orders/:order_id/items/:item_id', ...act, can('orders.quantities', 'orders.edit'), json((req) => orderOps.setQuantity(k(req), req.params.order_id, req.params.item_id, req.body)));
 router.delete('/orders/:order_id/items/:item_id', ...act, can('orders.remove_items', 'orders.edit'), json((req) => orderOps.removeItem(k(req), req.params.order_id, req.params.item_id)));
 router.patch('/orders/:order_id/items/:item_id/department', ...act, can('orders.assign_departments'), json((req) => orderOps.moveItem(k(req), req.params.order_id, req.params.item_id, req.body)));
-router.post('/orders/:order_id/changes/:change_id/answer', ...act, can('kitchen.start_preparation', 'kitchen.update_progress', 'kitchen.cancel_tasks', 'orders.remove_items', 'orders.edit'), json((req) => require('../services/kitchen/orderChangeService').answer(k(req), req.params.order_id, req.params.change_id, req.body)));
+router.post('/orders/:order_id/changes/:change_id/answer', ...act, can('kitchen.start_preparation', 'kitchen.update_progress', 'kitchen.cancel_tasks', 'orders.remove_items', 'orders.edit'), json((req) => orderChangeService.answer(k(req), req.params.order_id, req.params.change_id, req.body)));
 router.post('/orders/:order_id/reopen', ...act, can('orders.reopen', 'kitchen.completed'), json((req) => orderOps.reopen(k(req), req.params.order_id, req.body)));
 router.get('/orders/:order_id/history', ...auth, can('audit.order_history', 'orders.details', 'orders.view'), json((req) => orderOps.history(k(req), req.params.order_id)));
 router.put('/orders/:order_id/table', ...act, can('tables.assign_orders', 'tables.transfer_orders'), json((req) => orderOps.setTable(k(req), req.params.order_id, req.body)));
@@ -222,7 +202,6 @@ router.post('/table-sessions/:session_id/transfer', ...act, can('tables.transfer
 router.get('/table-sessions/:session_id/menu', ...auth, can('service.order_for_guests'), json((req) => sessionService.menu(k(req), req.params.session_id)));
 router.post('/table-sessions/:session_id/orders', ...act, can('service.order_for_guests'), json((req) => sessionService.order(k(req), req.params.session_id, req.body), 201));
 // Take customer order: a server enters one guest's order at their seat (no phone needed).
-const waiterOrders = require('../services/kitchen/waiterOrderService');
 router.get('/waiter/tables', ...auth, can('service.order_for_guests'), json((req) => waiterOrders.floor(k(req))));
 router.get('/waiter/tables/:table_id/seats', ...auth, can('service.order_for_guests'), json((req) => waiterOrders.seats(k(req), req.params.table_id)));
 router.get('/waiter/tables/:table_id/menu', ...auth, can('service.order_for_guests'), json((req) => waiterOrders.menu(k(req), req.params.table_id)));
@@ -256,7 +235,7 @@ router.post('/invoices/:invoice_id/redeem-points', ...act, can('customers.loyalt
 router.get('/service/requests', ...auth, can('service.customer_requests'), json((req) => serviceRequests.list(k(req), req.query)));
 router.patch('/service/requests/:request_id', ...act, can('service.customer_requests', 'invoices.process_payment'), json((req) => serviceRequests.update(k(req), req.params.request_id, req.body)));
 // A guest who asked for help finding their seat: a waiter or host gives them a free one.
-router.post('/service/requests/:request_id/assign-seat', ...act, can('service.customer_requests', 'tables.seat'), json((req) => require('../services/kitchen/seatAssignmentService').assignSeat(k(req), req.params.request_id, req.body)));
+router.post('/service/requests/:request_id/assign-seat', ...act, can('service.customer_requests', 'tables.seat'), json((req) => seatAssignmentService.assignSeat(k(req), req.params.request_id, req.body)));
 
 // Cashier tills and cashier reports.
 router.get('/cashier/sessions', ...auth, can('invoices.cashier_sessions', 'invoices.cashier_reports', 'invoices.process_payment', 'invoices.cash'), json((req) => financeService.sessions(k(req), req.query)));
@@ -291,7 +270,7 @@ router.post('/feedback/:feedback_id/reply', ...act, can('customers.complaints'),
 
 // Reservations and dining sessions.
 // Bookings: table bookings, tables in use and big events, with their exact times (each part for whoever may see it).
-router.get('/bookings', ...auth, can('reservations.view', 'tables.sessions_view', 'reservations.active_sessions', 'tables.seat', 'events.view', 'events.orders'), json((req) => require('../services/kitchen/bookingService').board(k(req), req.query)));
+router.get('/bookings', ...auth, can('reservations.view', 'tables.sessions_view', 'reservations.active_sessions', 'tables.seat', 'events.view', 'events.orders'), json((req) => bookingService.board(k(req), req.query)));
 router.get('/reservations', ...auth, can(...access.inGroup('reservations')), json((req) => reservationService.list(k(req), req.query)));
 router.post('/reservations', ...act, can('reservations.create'), json((req) => reservationService.create(k(req), req.body), 201));
 router.get('/reservations/availability', ...auth, can('reservations.table_availability', 'reservations.assign_tables', 'reservations.view'), json((req) => reservationService.availability(k(req), req.query)));
@@ -320,7 +299,6 @@ router.post('/inbox/:notification_id/read', ...auth, json((req) => inbox.markRea
 router.get('/inbox/preferences', ...auth, json((req) => inbox.getPreferences(k(req))));
 router.put('/inbox/preferences', ...auth, json((req) => inbox.setPreferences(k(req), req.body)));
 // Team inbox as an action queue: this person's department tickets, with the actions their role allows.
-const teamQueue = require('../services/kitchen/teamQueueService');
 const ticketAction = (fn) => json((req) => fn(k(req), req.params.order_id, req.params.ticket_id, req.body));
 router.get('/team/queue', ...auth, json((req) => teamQueue.queue(k(req))));
 router.patch('/team/tickets/:order_id/:ticket_id/accept', ...act, ticketAction((kk, o, t) => teamQueue.accept(kk, o, t)));
@@ -336,7 +314,7 @@ router.get('/team/notifications/unread-count', ...auth, json((req) => inbox.unre
 router.post('/team/notifications/read-all', ...auth, json((req) => inbox.markAllRead(k(req))));
 router.post('/team/notifications/:notification_id/read', ...auth, json((req) => inbox.markRead(k(req), req.params.notification_id)));
 // Live channel (server-sent events): what changed, so open screens refresh.
-router.get('/events', ...auth, (req, res) => require('../services/liveEvents').subscribe(req, res, k(req).vendorId));
+router.get('/events', ...auth, (req, res) => liveEvents.subscribe(req, res, k(req).vendorId));
 
 // Team: invitations, schedules, attendance.
 router.post('/staff/:staff_id/invite', ...act, can('staff.invite'), json((req) => teamService.invite(k(req), req.params.staff_id)));

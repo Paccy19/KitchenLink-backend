@@ -1,4 +1,6 @@
 const crypto = require('crypto');
+const { DAY_MS, localDateKey } = require('../../utils/time');
+const { escapeRegex } = require('../../utils/regex');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
@@ -75,7 +77,7 @@ const date = (raw, field) => {
   if (Number.isNaN(d.getTime())) throw ApiError.badRequest(`${field} is not a valid date.`, { [field]: 'expected YYYY-MM-DD' });
   return d;
 };
-const localDate = (d) => (d ? new Date(new Date(d).getTime() + 2 * 3600000).toISOString().slice(0, 10) : null);
+const localDate = (d) => (d ? localDateKey(d) : null);
 const todayLocal = () => localDate(new Date());
 
 function parseQuestions(raw) {
@@ -290,7 +292,7 @@ class ProgrammeService {
     if (query.status) filter.status = String(query.status);
     else filter.status = { $ne: 'archived' };
     if (query.type) filter.type = String(query.type);
-    if (query.search) filter.title = { $regex: String(query.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60), $options: 'i' };
+    if (query.search) filter.title = { $regex: escapeRegex(query.search).slice(0, 60), $options: 'i' };
     const programmes = await Programme.find(filter).sort({ created_at: -1 }).lean();
     const cohorts = await Cohort.find({ programme_id: { $in: programmes.map((p) => p._id) }, deleted_at: null }).lean();
     const byProgramme = new Map();
@@ -475,7 +477,7 @@ class ProgrammeService {
     if (query.programme_id) filter.programme_id = oid(query.programme_id, 'programme_id');
     if (query.status) filter.status = String(query.status);
     if (query.search) {
-      const re = { $regex: String(query.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60), $options: 'i' };
+      const re = { $regex: escapeRegex(query.search).slice(0, 60), $options: 'i' };
       filter.$or = [{ full_name: re }, { email: re }, { phone: re }, { reference: re }];
     }
     const [rows, total] = await Promise.all([
@@ -600,7 +602,7 @@ class ProgrammeService {
     if (query.programme_id) filter.programme_id = oid(query.programme_id, 'programme_id');
     if (query.status) filter.status = String(query.status);
     if (query.search) {
-      const re = { $regex: String(query.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60), $options: 'i' };
+      const re = { $regex: escapeRegex(query.search).slice(0, 60), $options: 'i' };
       filter.$or = [{ full_name: re }, { email: re }, { phone: re }];
     }
     const [rows, total] = await Promise.all([
@@ -793,7 +795,7 @@ class ProgrammeService {
 
   /** Reminds enrolled participants of a cohort starting within two days (each cohort once). */
   async sendStartReminders(now = new Date()) {
-    const soon = new Date(now.getTime() + 2 * 86400000);
+    const soon = new Date(now.getTime() + 2 * DAY_MS);
     const cohorts = await Cohort.find({ deleted_at: null, start_reminder_sent_at: null, status: { $nin: ['cancelled', 'completed', 'draft'] }, start_date: { $gte: now, $lte: soon } }).lean();
     for (const c of cohorts) {
       if (!(await moduleService.isActive(c.vendor_id, 'programmes'))) continue;

@@ -1,3 +1,14 @@
+/**
+ * Customer orders: checkout (dishes and store products from one seller),
+ * big-event bookings with a deposit and a balance, paying, cancelling,
+ * switching a pickup order to delivery, and the order detail / tracking
+ * views. The kitchen's side lives in vendorOrderService and services/kitchen;
+ * delivery workers in deliveryService.
+ *
+ * A paid order is announced (#announcePaid): the kitchen hears about it,
+ * delivery workers are offered it and the customer gets their handover code.
+ * Unpaid orders are never shown to the kitchen.
+ */
 const crypto = require('crypto');
 const { vendorTypeLabel, serviceOf, parseSellerService } = require('../config/vendorTypes');
 const { groceryItemFields } = require('../utils/productUnits');
@@ -37,6 +48,12 @@ const { isVendorLive } = require('../utils/vendorPresence');
 const { usesHandoverCode, isKitchenDelivered } = require('../utils/fulfillment');
 const { contentsOf } = require('../utils/orderContents');
 const { serializeOrderEvent } = require('../utils/serializers');
+const { formatKigaliDateTime } = require('../utils/time');
+const { Feedback, Customer, PackingTask } = require('../models');
+const orderChangeService = require('./kitchen/orderChangeService');
+const moduleService = require('./kitchen/moduleService');
+const storeStock = require('./kitchen/storeStock');
+const alertService = require('./kitchen/alertService');
 const bigEventDeliveryService = require('./bigEventDeliveryService');
 const specialDeliveryService = require('./specialDeliveryService');
 const {
@@ -49,6 +66,11 @@ const {
 } = require('../config/eventPackages');
 
 const { orders } = config;
+
+/** Longest free-text note kept from the customer (delivery note, event note). */
+const NOTE_MAX_LENGTH = 300;
+/** Longest cancel reason or status note kept. */
+const REASON_MAX_LENGTH = 200;
 
 const PROVIDERS = {
   mobile_money: 'momo_mock',
@@ -94,6 +116,12 @@ const generateOrderNumber = () => {
 const generateReference = (provider) =>
   `${provider.toUpperCase()}-${Date.now()}-${crypto.randomInt(100000, 999999)}`;
 
+/** The six-digit code the customer gives the kitchen at handover (pickup, kitchen delivery). */
+const newHandoverCode = () => String(crypto.randomInt(100000, 1000000));
+
+/** A trimmed, length-limited text from the request, or '' when it isn't a string. */
+const cleanText = (value, maxLength) => (typeof value === 'string' ? value.trim().slice(0, maxLength) : '');
+
 const CLOSED_DELIVERY_STATUSES = ['completed', 'cancelled', 'rejected'];
 
 // A pickup order can switch to delivery until it is collected or cancelled.
@@ -125,7 +153,7 @@ const serializeOrderDelivery = (delivery) => {
   };
 };
 
-const serializePayment = (payment, orderMethod) => {
+const serializePayment = (payment) => {
   if (!payment) return null;
   return {
     id: String(payment._id),
@@ -137,7 +165,6 @@ const serializePayment = (payment, orderMethod) => {
     reference: payment.reference,
     failure_reason: payment.failure_reason || null,
     paid_at: payment.paid_at ?? null,
-    ...(orderMethod ? {} : {}),
   };
 };
 
@@ -187,10 +214,13 @@ const fulfillmentFields = (order, vendor) => ({
   pickup: serializePickup(order, vendor),
 });
 
-/** Pickup orders are "collected", not "delivered"; neither they nor kitchen-delivered orders get a rider. */
 // Grocery orders are packed by a shop, not cooked.
 const GROCERY_STATUS_LABELS = { placed: 'Sent to the shop', confirmed: 'Accepted by the shop', preparing: 'Packing your groceries', ready: 'Packed and ready' };
 
+/**
+ * The status as the customer reads it. Pickup orders are "collected", not
+ * "delivered"; neither they nor kitchen-delivered orders get a rider.
+ */
 const customerStatusLabel = (order, status = order.status) =>
   (order.service === 'grocery' && GROCERY_STATUS_LABELS[status]) ||
   // Products are packed, not cooked: the label follows what is in the order.
@@ -222,14 +252,23 @@ const serializeDeposit = (order) => {
   };
 };
 
+const orderTypeLabel = (order) => orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now';
+
+const serializeStatusHistory = (order) =>
+  order.status_history.map((entry) => ({
+    status: entry.status,
+    at: entry.at,
+    note: entry.note || '',
+  }));
+
+/** The full order as the customer sees it (checkout, detail, list, pay, cancel). */
 const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   id: String(order._id),
   order_number: order.order_number,
   ...fulfillmentFields(order, vendor),
   order_type: order.order_type || 'immediate',
   service: order.service || 'food',
-  order_type_label:
-    orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
+  order_type_label: orderTypeLabel(order),
   scheduled_for: order.scheduled_for ?? null,
   special_text: order.special_text || '',
   event: serializeOrderEvent(order),
@@ -241,9 +280,10 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   payment_status: order.payment_status,
   payment_details: serializePaymentDetails(order),
   // What the kitchen told the customer (a delay, a dish it can't make) and the choices.
+  // (Required here: customerIssueService itself requires this file.)
   issues: require('./kitchen/customerIssueService').serialize(order),
   // Changes the customer asked for after the kitchen started, and the answers.
-  changes: require('./kitchen/orderChangeService').serialize(order),
+  changes: orderChangeService.serialize(order),
   created_at: order.created_at,
   updated_at: order.updated_at,
   vendor: vendor
@@ -266,7 +306,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
     product_id: item.product_id ? String(item.product_id) : null,
     variant_name: item.variant_name || '',
     // Whether the customer can take it off or have fewer now, by asking, or not.
-    change: require('./kitchen/orderChangeService').itemChange(order, item),
+    change: orderChangeService.itemChange(order, item),
     name: item.name,
     price_rwf: item.price_rwf,
     quantity: item.quantity,
@@ -299,11 +339,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   payment: serializePayment(payment),
   delivery: serializeOrderDelivery(delivery),
   rider: order.rider?.name ? { name: order.rider.name, phone: order.rider.phone } : null,
-  status_history: order.status_history.map((entry) => ({
-    status: entry.status,
-    at: entry.at,
-    note: entry.note || '',
-  })),
+  status_history: serializeStatusHistory(order),
   eta_minutes: order.eta_minutes ?? null,
   prep_minutes: order.prep_minutes ?? null,
   estimated_delivery_at: order.estimated_delivery_at ?? null,
@@ -313,6 +349,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   refund,
 });
 
+/** The tracking screen: the timeline of steps for this kind of order, and who is bringing it. */
 const serializeTracking = (order, vendor, payment, delivery) => {
   const historyByStatus = new Map(
     (order.status_history || []).map((entry) => [entry.status, entry.at])
@@ -350,8 +387,7 @@ const serializeTracking = (order, vendor, payment, delivery) => {
     ...fulfillmentFields(order, vendor),
     order_type: order.order_type || 'immediate',
     service: order.service || 'food',
-    order_type_label:
-      orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
+    order_type_label: orderTypeLabel(order),
     scheduled_for: order.scheduled_for ?? null,
     special_text: order.special_text || '',
     status: order.status,
@@ -385,17 +421,61 @@ const serializeTracking = (order, vendor, payment, delivery) => {
     delivery: serializeOrderDelivery(delivery),
     departments: ticketService.ticketProgress(order),
     timeline,
-    status_history: order.status_history.map((entry) => ({
-      status: entry.status,
-      at: entry.at,
-      note: entry.note || '',
-    })),
+    status_history: serializeStatusHistory(order),
   };
 };
 
 /** "Sat 12 Dec, 14:00" in Kigali time. */
-const kigaliDateTime = (date) =>
-  date ? new Date(date).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }) : 'date to confirm';
+const kigaliDateTime = (date) => (date ? formatKigaliDateTime(date) : 'date to confirm');
+
+/**
+ * Pre-orders are for the kitchen's "Tomorrow's Special": it must be on, still
+ * open for orders, and have a delivery time, which becomes the order's slot.
+ */
+function preorderSpecial(vendor) {
+  const special = vendor.special || {};
+  if (!special.is_active || !special.text) {
+    throw ApiError.conflict(
+      'This kitchen has no pre-order special right now.',
+      'SPECIAL_NOT_AVAILABLE'
+    );
+  }
+  if (!special.cutoff_at || new Date(special.cutoff_at).getTime() <= Date.now()) {
+    throw ApiError.conflict(
+      "This kitchen's pre-order special has passed its order-before time.",
+      'SPECIAL_CUTOFF_PASSED'
+    );
+  }
+  if (!special.delivery_at) {
+    throw ApiError.conflict(
+      'This special is missing a delivery time.',
+      'SPECIAL_MISSING_DELIVERY_AT'
+    );
+  }
+  return { scheduledFor: new Date(special.delivery_at), specialText: special.text };
+}
+
+/**
+ * The kitchen brings far orders itself, so they can't be for right now, and
+ * a scheduled one must leave the kitchen time to cook and then travel there.
+ */
+function assertFarOrderTiming(vendor, quote, { orderType, scheduledFor, prepMinutes }) {
+  if (orderType === 'immediate') {
+    throw ApiError.conflict(
+      `This address is ${Math.round(quote.distance_km)} km from ${vendor.name || 'the kitchen'}, so the kitchen brings the food itself. Schedule the order so they have time to travel.`,
+      'SCHEDULE_FAR_ORDER'
+    );
+  }
+  if (!scheduledFor) return;
+  const needMinutes = prepMinutes + Math.ceil(quote.duration_minutes ?? quote.distance_km * 2);
+  if (scheduledFor.getTime() < Date.now() + needMinutes * 60 * 1000) {
+    const hours = Math.ceil(needMinutes / 60);
+    throw ApiError.conflict(
+      `${vendor.name || 'The kitchen'} needs about ${hours} hour${hours === 1 ? '' : 's'} to prepare and travel ${Math.round(quote.distance_km)} km. Pick a later time.`,
+      'FAR_ORDER_TOO_SOON'
+    );
+  }
+}
 
 class OrderService {
   paymentMethods() {
@@ -509,35 +589,173 @@ class OrderService {
     return { paymentStatus: 'paid', payment, amount };
   }
 
+  /**
+   * The basket's checkout: reads the request, checks the cart and the
+   * seller, prices the order (food, products and delivery), creates it and
+   * charges it. Validation order matters: the first problem found is the one
+   * the customer sees.
+   */
   async checkout(customerId, body) {
-    // Pickup: the customer collects at the kitchen, so no address is needed
-    // and no delivery fee is charged. Only their note is kept.
-    const fulfillment = parseFulfillment(body?.fulfillment);
-    const isPickup = fulfillment === 'pickup';
-    const deliveryLocation = isPickup
-      ? { note: typeof body?.delivery_location?.note === 'string' ? body.delivery_location.note.trim().slice(0, 300) : '' }
-      : parseDeliveryLocation(body?.delivery_location);
-    const paymentMethod = parsePaymentMethod(body?.payment_method);
-    const paymentDetails = parsePaymentDetails(paymentMethod, body?.payment_details);
-    // Before anything is created: no order without a way to really pay.
-    assertPaymentsAvailable(paymentMethod);
-    const simulate = body?.payment_simulate;
-    const orderType = parseOrderType(body?.order_type);
-    let scheduledFor = null;
+    const request = this.#parseCheckout(body);
+    const { isPickup, deliveryLocation, paymentMethod, paymentDetails, simulate, orderType } = request;
+    let { scheduledFor } = request;
     let specialText = '';
-
-    if (orderType === 'scheduled') {
-      // The kitchen type sets the real notice / days-ahead window (checked
-      // below, once the kitchen is known); this only rejects past or absurd slots.
-      scheduledFor = parseScheduledFor(body?.scheduled_for, {
-        minLeadMinutes: 0,
-        maxDaysAhead: 366,
-      });
-    }
 
     // One basket, one order: the seller's dishes and its store products
     // together. `service` picks the basket (food unless the app says grocery).
     const service = parseSellerService(body?.service);
+    const { entries, productEntries, vendorId } = await this.#checkoutCart(customerId, service);
+    const vendor = await this.#checkoutVendor(vendorId, service, orderType);
+    if (orderType === 'preorder') ({ scheduledFor, specialText } = preorderSpecial(vendor));
+
+    const items = entries.map((entry) => ({
+      item_type: 'menu',
+      menu_item_id: entry.menu_item_id._id,
+      name: entry.menu_item_id.name,
+      price_rwf: entry.menu_item_id.price_rwf,
+      quantity: entry.quantity,
+      subtotal_rwf: entry.menu_item_id.price_rwf * entry.quantity,
+      image_url: entry.menu_item_id.image_url || '',
+    }));
+    // Store products: priced now for the kitchen's rules; their stock is taken
+    // just before the order is created (storeStock.reserve).
+    if (productEntries.length) await moduleService.assertActive(vendor._id, 'store', { audience: 'public' });
+    const wantedProducts = productEntries.map((entry) => ({
+      product_id: entry.product_id._id,
+      variant_id: entry.variant_key && entry.variant_key !== 'none' ? entry.variant_key : null,
+      quantity: entry.quantity,
+      substitution: entry.substitution || 'similar',
+    }));
+    const productPreview = productEntries.map((entry) => {
+      const variant = entry.variant_key && entry.variant_key !== 'none' ? (entry.product_id.variants || []).find((v) => String(v._id) === entry.variant_key) : null;
+      // The price right now (a promotional price while its promotion is on), as storeStock.reserve charges it.
+      return storeStock.sellingPrice(entry.product_id, variant).price_rwf * entry.quantity;
+    });
+
+    const subtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productPreview.reduce((sum, n) => sum + n, 0);
+    // Preparation time of this order: its slowest dish (each dish has its own time).
+    const prepMinutes = orderPrepMinutes(entries.map((entry) => entry.menu_item_id), vendor);
+    // Type rules: advance-only kitchens, notice, minimum order, basket size
+    // and daily capacity (config/vendorTypes.js RULES).
+    await vendorOrderingService.assertOrderAllowed(vendor, {
+      orderType,
+      scheduledFor,
+      subtotal,
+      itemCount: items.reduce((sum, item) => sum + item.quantity, 0) + wantedProducts.reduce((sum, item) => sum + item.quantity, 0),
+    });
+    // Delivery is priced by road distance from the kitchen to the drop-off and
+    // charged on top of the food; the rider receives it in full. Pickup is free.
+    // Beyond the platform delivery range a nationwide kitchen brings the food
+    // itself for its own travel fee ('vendor_delivery'); other kitchens can't.
+    const quote = isPickup
+      ? { fulfillment: 'pickup', delivery_fee_rwf: 0, distance_km: null, distance_source: null, duration_minutes: 0 }
+      : deliveryPricingService.assertDeliverable(await deliveryPricingService.quote(vendor, deliveryLocation));
+    const kitchenBrings = quote.fulfillment === 'vendor_delivery';
+    if (kitchenBrings) assertFarOrderTiming(vendor, quote, { orderType, scheduledFor, prepMinutes });
+
+    // Pickup and kitchen-delivered orders are completed with the customer's code.
+    const usesCode = isPickup || kitchenBrings;
+    const fee = quote.delivery_fee_rwf;
+    const total = subtotal + fee;
+    const etaMinutes = prepMinutes + (isPickup ? 0 : quote.duration_minutes ?? 15);
+    const now = new Date();
+
+    // Store products: take their stock now (never oversold), then one order holds everything.
+    const productLines = wantedProducts.length ? await storeStock.reserve(vendor._id, wantedProducts) : [];
+    const orderedSubtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productLines.reduce((sum, line) => sum + line.subtotal_rwf, 0);
+    if (orderedSubtotal !== subtotal) {
+      await storeStock.release(productLines);
+      throw ApiError.conflict('A price in your cart just changed. Check your cart and try again.', 'CART_PRICE_CHANGED');
+    }
+    // Each dish goes to the department that prepares it (one ticket each); store products to the store ticket.
+    const orderNumber = generateOrderNumber();
+    const split = await ticketService.buildTickets(vendor._id, [...items, ...productLines], orderNumber);
+    let order;
+    try {
+      order = await orderRepository.create({
+        order_number: orderNumber,
+        customer_id: customerId,
+        vendor_id: vendor._id,
+        items: split.items,
+        tickets: split.tickets,
+        subtotal_rwf: subtotal,
+        delivery_fee_rwf: fee,
+        delivery_distance_km: quote.distance_km,
+        delivery_distance_source: quote.distance_source,
+        // The approved route and prices, kept so the fee never changes later.
+        delivery_pricing: deliveryPricingService.pricingRecord(quote),
+        total_rwf: total,
+        fulfillment: quote.fulfillment,
+        // Pickup orders get their code at once (like a delivery code), so the
+        // customer can see it from the start; the kitchen accepts it once ready.
+        ...(usesCode
+          ? { pickup_code: newHandoverCode(), pickup_code_sent_at: now, pickup_code_attempts: 0 }
+          : {}),
+        delivery_location: deliveryLocation,
+        payment_method: paymentMethod,
+        payment_details: paymentDetails,
+        payment_status: 'pending',
+        order_type: orderType,
+        service: serviceOf(vendor.vendor_type),
+        scheduled_for: scheduledFor,
+        special_text: specialText,
+        status: 'placed',
+        status_history: [
+          {
+            status: 'placed',
+            at: now,
+            note: `Order placed (${orders.orderTypeLabels[orderType] || 'Order now'}${isPickup ? ', customer pickup' : kitchenBrings ? ', delivered by the kitchen' : ''})`,
+          },
+        ],
+        eta_minutes: orderType === 'immediate' ? etaMinutes : null,
+        prep_minutes: prepMinutes,
+        estimated_delivery_at:
+          orderType === 'immediate'
+            ? new Date(now.getTime() + etaMinutes * 60 * 1000)
+            : scheduledFor,
+      });
+    } catch (error) {
+      // No order: the products taken for it go back.
+      await storeStock.release(productLines);
+      throw error;
+    }
+
+    const { updatedOrder, payment } = await this.#payAndAnnounce(order, { vendor, paymentMethod, simulate });
+
+    // Products sold: their stock history.
+    if (productLines.length) await storeStock.logMovements(vendor._id, order.items || productLines, { reason: 'order', sign: -1, order, note: 'Sold' });
+
+    // Only this basket: the other service's basket stays.
+    await cartRepository.clear(customerId, service);
+
+    return serializeDetail({ ...order, ...updatedOrder }, vendor, payment);
+  }
+
+  /**
+   * Checkout step 1: the request itself. Pickup needs no address (only the
+   * customer's note is kept). Payment is checked before anything else is
+   * looked up: no order without a way to really pay.
+   */
+  #parseCheckout(body) {
+    const fulfillment = parseFulfillment(body?.fulfillment);
+    const isPickup = fulfillment === 'pickup';
+    const deliveryLocation = isPickup
+      ? { note: cleanText(body?.delivery_location?.note, NOTE_MAX_LENGTH) }
+      : parseDeliveryLocation(body?.delivery_location);
+    const paymentMethod = parsePaymentMethod(body?.payment_method);
+    const paymentDetails = parsePaymentDetails(paymentMethod, body?.payment_details);
+    assertPaymentsAvailable(paymentMethod);
+    const simulate = body?.payment_simulate;
+    const orderType = parseOrderType(body?.order_type);
+    // The kitchen type sets the real notice / days-ahead window (checked
+    // later, once the kitchen is known); this only rejects past or absurd slots.
+    const scheduledFor =
+      orderType === 'scheduled' ? parseScheduledFor(body?.scheduled_for, { minLeadMinutes: 0, maxDaysAhead: 366 }) : null;
+    return { isPickup, deliveryLocation, paymentMethod, paymentDetails, simulate, orderType, scheduledFor };
+  }
+
+  /** Checkout step 2: the basket's lines, all available and all from one seller. */
+  async #checkoutCart(customerId, service) {
     const cartLines = await cartRepository.list(customerId, service);
     const entries = cartLines.filter((entry) => entry.item_type !== 'product' && entry.menu_item_id);
     const productEntries = cartLines.filter((entry) => entry.item_type === 'product' && entry.product_id);
@@ -565,188 +783,28 @@ class OrderService {
         'CART_VENDOR_CONFLICT'
       );
     }
+    return { entries, productEntries, vendorId: vendorIds[0] };
+  }
 
-    const vendor = await vendorRepository.findById(vendorIds[0]);
+  /**
+   * Checkout step 3: the seller takes orders. Immediate orders need the
+   * kitchen open right now; scheduled orders and pre-orders are for later,
+   * when the vendor will have opened again.
+   */
+  async #checkoutVendor(vendorId, service, orderType) {
+    const vendor = await vendorRepository.findById(vendorId);
     if (!vendor || !vendor.is_active) {
       throw ApiError.conflict(`This ${service === 'grocery' ? 'shop' : 'kitchen'} is currently closed.`, 'VENDOR_UNAVAILABLE');
     }
-    // Immediate orders need the kitchen open right now; scheduled orders and
-    // pre-orders are for later, when the vendor will have opened again.
     if (orderType === 'immediate' && !isVendorLive(vendor)) {
       throw ApiError.conflict(
         'This kitchen is closed right now. Schedule your order for later instead.',
         'VENDOR_CLOSED'
       );
     }
-
-    if (orderType === 'preorder') {
-      const special = vendor.special || {};
-      if (!special.is_active || !special.text) {
-        throw ApiError.conflict(
-          'This kitchen has no pre-order special right now.',
-          'SPECIAL_NOT_AVAILABLE'
-        );
-      }
-      if (!special.cutoff_at || new Date(special.cutoff_at).getTime() <= Date.now()) {
-        throw ApiError.conflict(
-          "This kitchen's pre-order special has passed its order-before time.",
-          'SPECIAL_CUTOFF_PASSED'
-        );
-      }
-      if (!special.delivery_at) {
-        throw ApiError.conflict(
-          'This special is missing a delivery time.',
-          'SPECIAL_MISSING_DELIVERY_AT'
-        );
-      }
-      scheduledFor = new Date(special.delivery_at);
-      specialText = special.text;
-    }
-
-    const items = entries.map((entry) => ({
-      item_type: 'menu',
-      menu_item_id: entry.menu_item_id._id,
-      name: entry.menu_item_id.name,
-      price_rwf: entry.menu_item_id.price_rwf,
-      quantity: entry.quantity,
-      subtotal_rwf: entry.menu_item_id.price_rwf * entry.quantity,
-      image_url: entry.menu_item_id.image_url || '',
-    }));
-    // Store products: priced now for the kitchen's rules; their stock is taken
-    // just before the order is created (storeStock.reserve).
-    if (productEntries.length) await require('./kitchen/moduleService').assertActive(vendor._id, 'store', { audience: 'public' });
-    const wantedProducts = productEntries.map((entry) => ({
-      product_id: entry.product_id._id,
-      variant_id: entry.variant_key && entry.variant_key !== 'none' ? entry.variant_key : null,
-      quantity: entry.quantity,
-      substitution: entry.substitution || 'similar',
-    }));
-    const productPreview = productEntries.map((entry) => {
-      const variant = entry.variant_key && entry.variant_key !== 'none' ? (entry.product_id.variants || []).find((v) => String(v._id) === entry.variant_key) : null;
-      // The price right now (a promotional price while its promotion is on), as storeStock.reserve charges it.
-      return require('./kitchen/storeStock').sellingPrice(entry.product_id, variant).price_rwf * entry.quantity;
-    });
-
-    const subtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productPreview.reduce((sum, n) => sum + n, 0);
-    // Preparation time of this order: its slowest dish (each dish has its own time).
-    const prepMinutes = orderPrepMinutes(entries.map((entry) => entry.menu_item_id), vendor);
-    // Type rules: advance-only kitchens, notice, minimum order, basket size
-    // and daily capacity (config/vendorTypes.js RULES).
-    await vendorOrderingService.assertOrderAllowed(vendor, {
-      orderType,
-      scheduledFor,
-      subtotal,
-      itemCount: items.reduce((sum, item) => sum + item.quantity, 0) + wantedProducts.reduce((sum, item) => sum + item.quantity, 0),
-    });
-    // Delivery is priced by road distance from the kitchen to the drop-off and
-    // charged on top of the food; the rider receives it in full. Pickup is free.
-    // Beyond the platform delivery range a nationwide kitchen brings the food
-    // itself for its own travel fee ('vendor_delivery'); other kitchens can't.
-    const quote = isPickup
-      ? { fulfillment: 'pickup', delivery_fee_rwf: 0, distance_km: null, distance_source: null, duration_minutes: 0 }
-      : deliveryPricingService.assertDeliverable(await deliveryPricingService.quote(vendor, deliveryLocation));
-    const kitchenBrings = quote.fulfillment === 'vendor_delivery';
-    if (kitchenBrings && orderType === 'immediate') {
-      throw ApiError.conflict(
-        `This address is ${Math.round(quote.distance_km)} km from ${vendor.name || 'the kitchen'}, so the kitchen brings the food itself. Schedule the order so they have time to travel.`,
-        'SCHEDULE_FAR_ORDER'
-      );
-    }
-    // The kitchen needs time to cook and then travel there.
-    if (kitchenBrings && scheduledFor) {
-      const needMinutes = prepMinutes + Math.ceil(quote.duration_minutes ?? quote.distance_km * 2);
-      if (scheduledFor.getTime() < Date.now() + needMinutes * 60 * 1000) {
-        const hours = Math.ceil(needMinutes / 60);
-        throw ApiError.conflict(
-          `${vendor.name || 'The kitchen'} needs about ${hours} hour${hours === 1 ? '' : 's'} to prepare and travel ${Math.round(quote.distance_km)} km. Pick a later time.`,
-          'FAR_ORDER_TOO_SOON'
-        );
-      }
-    }
-    // Pickup and kitchen-delivered orders are completed with the customer's code.
-    const usesCode = isPickup || kitchenBrings;
-    const fee = quote.delivery_fee_rwf;
-    const total = subtotal + fee;
-    const etaMinutes = prepMinutes + (isPickup ? 0 : quote.duration_minutes ?? 15);
-    const now = new Date();
-
-    // Store products: take their stock now (never oversold), then one order holds everything.
-    const storeStock = require('./kitchen/storeStock');
-    const productLines = wantedProducts.length ? await storeStock.reserve(vendor._id, wantedProducts) : [];
-    const orderedSubtotal = items.reduce((sum, item) => sum + item.subtotal_rwf, 0) + productLines.reduce((sum, line) => sum + line.subtotal_rwf, 0);
-    if (orderedSubtotal !== subtotal) {
-      await storeStock.release(productLines);
-      throw ApiError.conflict('A price in your cart just changed. Check your cart and try again.', 'CART_PRICE_CHANGED');
-    }
-    // Each dish goes to the department that prepares it (one ticket each); store products to the store ticket.
-    const orderNumber = generateOrderNumber();
-    const split = await ticketService.buildTickets(vendor._id, [...items, ...productLines], orderNumber);
-    let order;
-    try {
-      order = await orderRepository.create({
-      order_number: orderNumber,
-      customer_id: customerId,
-      vendor_id: vendor._id,
-      items: split.items,
-      tickets: split.tickets,
-      subtotal_rwf: subtotal,
-      delivery_fee_rwf: fee,
-      delivery_distance_km: quote.distance_km,
-      delivery_distance_source: quote.distance_source,
-      // The approved route and prices, kept so the fee never changes later.
-      delivery_pricing: deliveryPricingService.pricingRecord(quote),
-      total_rwf: total,
-      fulfillment: quote.fulfillment,
-      // Pickup orders get their code at once (like a delivery code), so the
-      // customer can see it from the start; the kitchen accepts it once ready.
-      ...(usesCode
-        ? { pickup_code: String(crypto.randomInt(100000, 1000000)), pickup_code_sent_at: now, pickup_code_attempts: 0 }
-        : {}),
-      delivery_location: deliveryLocation,
-      payment_method: paymentMethod,
-      payment_details: paymentDetails,
-      payment_status: 'pending',
-      order_type: orderType,
-      service: serviceOf(vendor.vendor_type),
-      scheduled_for: scheduledFor,
-      special_text: specialText,
-      status: 'placed',
-      status_history: [
-        {
-          status: 'placed',
-          at: now,
-          note: `Order placed (${orders.orderTypeLabels[orderType] || 'Order now'}${isPickup ? ', customer pickup' : kitchenBrings ? ', delivered by the kitchen' : ''})`,
-        },
-      ],
-      eta_minutes: orderType === 'immediate' ? etaMinutes : null,
-      prep_minutes: prepMinutes,
-      estimated_delivery_at:
-        orderType === 'immediate'
-          ? new Date(now.getTime() + etaMinutes * 60 * 1000)
-          : scheduledFor,
-      });
-    } catch (error) {
-      // No order: the products taken for it go back.
-      await storeStock.release(productLines);
-      throw error;
-    }
-
-    const { updatedOrder, payment } = await this.#payAndAnnounce(order, { vendor, paymentMethod, simulate });
-
-    // Products sold: their stock history.
-    if (productLines.length) await storeStock.logMovements(vendor._id, order.items || productLines, { reason: 'order', sign: -1, order, note: 'Sold' });
-
-    // Only this basket: the other service's basket stays.
-    await cartRepository.clear(customerId, service);
-
-    return serializeDetail({ ...order, ...updatedOrder }, vendor, payment);
+    return vendor;
   }
 
-  /**
-   * After an order is created: charge it, then tell the kitchen (paid orders
-   * only), offer it to delivery workers, send a pickup / handover code, and
-   * let the admins know. Shared by the basket checkout and big-event orders.
-   */
   /**
    * An order just got paid (now, or when the provider confirmed): the kitchen
    * hears about it, nearby delivery workers are offered it, and the customer
@@ -762,7 +820,7 @@ class OrderService {
     // Store products in it: whoever handles store orders hears about it (alert + the dashboard's ring).
     const storeLines = (order.items || []).filter((i) => i.item_type === 'product');
     if (storeLines.length) {
-      require('./kitchen/alertService').emit(order.vendor_id, 'store', {
+      alertService.emit(order.vendor_id, 'store', {
         title: `New store order: ${order.order_number}`,
         body: storeLines.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
         link: '/vendor-dashboard/store?tab=orders',
@@ -771,7 +829,7 @@ class OrderService {
     }
     // A big event: whoever handles event orders hears about it (the admins always do).
     if (order.event?.guests) {
-      require('./kitchen/alertService').emit(order.vendor_id, 'events', {
+      alertService.emit(order.vendor_id, 'events', {
         title: `New big event: ${order.event.guests} guests`,
         body: `${order.event.package_name || 'Event'} · ${kigaliDateTime(order.scheduled_for)} · ${order.order_number}`,
         link: '/vendor-dashboard/bookings',
@@ -840,6 +898,11 @@ class OrderService {
     return this.getDetail(customerId, orderId);
   }
 
+  /**
+   * After an order is created: charge it, then tell the kitchen (paid orders
+   * only), offer it to delivery workers, send a pickup / handover code, and
+   * let the admins know. Shared by the basket checkout and big-event orders.
+   */
   async #payAndAnnounce(order, { vendor, paymentMethod, simulate }) {
     const total = order.total_rwf;
     // Two-part orders (big events) take the deposit now, the balance later.
@@ -915,7 +978,7 @@ class OrderService {
     const vendor = await vendorRepository.findActiveById(body.vendor_id);
     if (!vendor) throw ApiError.notFound('Kitchen not found.', 'VENDOR_NOT_FOUND');
     // New quotes and bookings need the Big events module (booked events carry on either way).
-    await require('./kitchen/moduleService').assertActive(vendor._id, 'big_events', { audience: 'public' });
+    await moduleService.assertActive(vendor._id, 'big_events', { audience: 'public' });
     const offer = eventPackageFor(vendor);
     // The kitchen's packages for these guests (cheapest first), or all of them.
     const packages = (serializeEventOffer(vendor, guests) ?? serializeEventOffer(vendor))?.packages ?? [];
@@ -925,12 +988,11 @@ class OrderService {
     let deliveryLocation;
     let delivery = null;
     if (pickup) {
-      const note = body.delivery_location?.note;
-      deliveryLocation = { note: typeof note === 'string' ? note.trim().slice(0, 300) : '' };
+      deliveryLocation = { note: cleanText(body.delivery_location?.note, NOTE_MAX_LENGTH) };
     } else if (agreement) {
       // The agreed special delivery: its destination, its locked fee.
       const { request, quotation } = agreement;
-      const note = typeof body.delivery_location?.note === 'string' ? body.delivery_location.note.trim().slice(0, 300) : '';
+      const note = cleanText(body.delivery_location?.note, NOTE_MAX_LENGTH);
       deliveryLocation = { ...request.delivery_location, note: note || request.delivery_location.note || '' };
       delivery = {
         status: 'negotiated',
@@ -1076,7 +1138,7 @@ class OrderService {
       });
     }
     const pkg = price.package;
-    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
+    const note = cleanText(body.note, NOTE_MAX_LENGTH);
     if (note) deliveryLocation.note = [deliveryLocation.note, note].filter(Boolean).join(' | ');
 
     const fulfillment = pickup ? 'pickup' : 'vendor_delivery';
@@ -1155,6 +1217,7 @@ class OrderService {
     return serializeDetail({ ...order, ...updatedOrder }, vendor, payment);
   }
 
+  /** The customer's orders, newest first, with refunds and their own reviews. Paged. */
   async list(customerId, query) {
     if (query.status && !orders.statuses.includes(query.status)) {
       throw ApiError.badRequest('status filter is invalid.', {
@@ -1168,7 +1231,7 @@ class OrderService {
     };
 
     const limit = Math.min(
-      parsePositiveInt(query.limit, orders ? config.limits.ordersDefault : 10),
+      parsePositiveInt(query.limit, config.limits.ordersDefault),
       config.limits.ordersMax
     );
     const page = parsePositiveInt(query.page, 1);
@@ -1191,7 +1254,7 @@ class OrderService {
     // The customer's own ratings of the delivered orders on this page (POST /orders/:id/review).
     const delivered = list.filter((order) => order.status === 'delivered').map((order) => order._id);
     const reviews = new Map(
-      (delivered.length ? await require('../models').Feedback.find({ order_id: { $in: delivered } }).select('order_id rating comment').lean() : [])
+      (delivered.length ? await Feedback.find({ order_id: { $in: delivered } }).select('order_id rating comment').lean() : [])
         .map((f) => [String(f.order_id), { rating: f.rating, comment: f.comment || '' }])
     );
     const detailed = await Promise.all(
@@ -1228,19 +1291,21 @@ class OrderService {
     return deliveryCodeService.resend(customerId, orderId);
   }
 
+  /** One order in full; also makes sure a ready delivery's code was sent. */
   async getDetail(customerId, orderId) {
     const order = await this.#withPickupCode(await this.#loadOrder(customerId, orderId));
     const { vendor, payment, delivery } = await this.#loadWithVendor(order);
     await this.#ensureDeliveryCodeNotification(order, delivery);
     const detail = serializeDetail(order, vendor, payment, delivery, await refundService.forOrder(order._id));
     // The customer's own rating of this order, once given (POST /orders/:id/review).
-    const review = order.status === 'delivered' ? await require('../models').Feedback.findOne({ order_id: order._id }).select('rating comment').lean() : null;
+    const review = order.status === 'delivered' ? await Feedback.findOne({ order_id: order._id }).select('rating comment').lean() : null;
     return { ...detail, my_review: review ? { rating: review.rating, comment: review.comment || '' } : null };
   }
 
   /** The customer answers the kitchen about a dish it can't make. */
   async respondToIssue(customerId, orderId, issueId, body = {}) {
     const order = await this.#loadOrder(customerId, orderId);
+    // (Required here: customerIssueService itself requires this file.)
     await require('./kitchen/customerIssueService').respond(order, issueId, body?.choice, { customerId });
     return this.getDetail(customerId, orderId);
   }
@@ -1250,10 +1315,10 @@ class OrderService {
    * started it, otherwise the department answers (orderChangeService).
    */
   async changeItem(customerId, orderId, body = {}) {
-    const order = await require('./kitchen/ticketService').ensureTickets(await this.#loadOrder(customerId, orderId));
-    const customer = await require('../models').Customer.findById(customerId).select('name').lean();
+    const order = await ticketService.ensureTickets(await this.#loadOrder(customerId, orderId));
+    const customer = await Customer.findById(customerId).select('name').lean();
     const actor = { type: 'customer', id: String(customerId), name: customer?.name || 'Customer' };
-    const { result, refund_rwf: refund } = await require('./kitchen/orderChangeService').fromCustomer(order, body, actor);
+    const { result, refund_rwf: refund } = await orderChangeService.fromCustomer(order, body, actor);
     // The usual order detail, plus what happened: changed now, or asked the kitchen.
     return { ...(await this.getDetail(customerId, orderId)), change_result: { result, refund_rwf: refund } };
   }
@@ -1274,11 +1339,12 @@ class OrderService {
     return refundService.listForCustomer(customerId);
   }
 
+  /** The tracking screen, plus refund, the kitchen's own courier and the packing station. */
   async track(customerId, orderId) {
     const order = await this.#withPickupCode(await this.#loadOrder(customerId, orderId));
     const { vendor, payment, delivery } = await this.#loadWithVendor(order);
     await this.#ensureDeliveryCodeNotification(order, delivery);
-    const packing = await require('../models').PackingTask.findOne({ order_id: order._id, kind: { $in: ['delivery', 'pickup'] }, status: { $ne: 'cancelled' } }).select('status packed_at').lean();
+    const packing = await PackingTask.findOne({ order_id: order._id, kind: { $in: ['delivery', 'pickup'] }, status: { $ne: 'cancelled' } }).select('status packed_at').lean();
     return {
       ...serializeTracking(order, vendor, payment, delivery),
       refund: await refundService.forOrder(order._id),
@@ -1437,6 +1503,10 @@ class OrderService {
     return this.track(customerId, orderId);
   }
 
+  /**
+   * The customer cancels before the order is collected or a delivery worker
+   * accepted it. A paid order becomes a refund owed to the customer.
+   */
   async cancel(customerId, orderId, body) {
     const order = await this.#loadOrder(customerId, orderId);
 
@@ -1454,8 +1524,7 @@ class OrderService {
     }
     await deliveryService.assertCancellable(order._id);
 
-    const reason =
-      typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+    const reason = cleanText(body?.reason, REASON_MAX_LENGTH);
 
     // A paid order's money becomes a refund owed to the customer; the payment
     // shows "refunded" once the money has actually been sent back.
@@ -1484,6 +1553,7 @@ class OrderService {
     return serializeDetail(updated, vendor, payment, null, refund);
   }
 
+  /** Pays an unpaid order again (after a declined payment); two-part orders pay the deposit. */
   async pay(customerId, orderId, body) {
     const order = await this.#loadOrder(customerId, orderId);
 
@@ -1565,7 +1635,7 @@ class OrderService {
       note: `Balance of ${amount.toLocaleString('en-US')} RWF paid`,
     });
     // Fully paid: now the customer gets the handover code.
-    const code = String(crypto.randomInt(100000, 1000000));
+    const code = newHandoverCode();
     const updated = await orderRepository.update(order._id, {
       'deposit.balance_paid_at': now,
       amount_paid_rwf: (order.amount_paid_rwf ?? order.deposit.deposit_rwf) + amount,
@@ -1653,13 +1723,11 @@ class OrderService {
 
     const now = new Date();
     const update = { status: nextStatus };
+    const note = cleanText(body?.note, REASON_MAX_LENGTH);
 
     if (nextStatus === 'cancelled') {
       update.cancelled_at = now;
-      update.cancel_reason =
-        typeof body?.note === 'string' && body.note.trim()
-          ? body.note.trim().slice(0, 200)
-          : 'Cancelled by kitchen';
+      update.cancel_reason = note || 'Cancelled by kitchen';
     }
 
     let rider = order.rider;
@@ -1681,10 +1749,7 @@ class OrderService {
     await orderRepository.pushHistory(order._id, {
       status: nextStatus,
       at: now,
-      note:
-        typeof body?.note === 'string' && body.note.trim()
-          ? body.note.trim().slice(0, 200)
-          : orders.statusLabels[nextStatus],
+      note: note || orders.statusLabels[nextStatus],
     });
 
     // Keep the money in step with the status change.

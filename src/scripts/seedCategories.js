@@ -9,6 +9,7 @@
 const mongoose = require('mongoose');
 const config = require('../config');
 const { Category, MenuItem, Vendor, Commission } = require('../models');
+const { escapeRegex } = require('../utils/regex');
 
 const FOOD_CATEGORIES = [
   'Local Food',
@@ -47,8 +48,6 @@ for (const entry of TYPE_CATEGORIES) {
   FOOD_CATEGORIES.push(entry.name);
   CATEGORY_VENDOR_TYPES[entry.name] = entry.vendor_types;
 }
-
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const run = async () => {
   await mongoose.connect(config.mongoUri);

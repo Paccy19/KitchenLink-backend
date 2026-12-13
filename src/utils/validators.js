@@ -1,4 +1,5 @@
 const ApiError = require('./ApiError');
+const { DAY_MS } = require('./time');
 const config = require('../config');
 const { assertInRwanda } = require('./geo');
 
@@ -216,7 +217,7 @@ function parseScheduledFor(raw, { minLeadMinutes, maxDaysAhead } = {}) {
     });
   }
   const maxAhead = Number(maxDaysAhead) || 7;
-  if (value.getTime() > now + maxAhead * 24 * 60 * 60 * 1000) {
+  if (value.getTime() > now + maxAhead * DAY_MS) {
     throw ApiError.badRequest('scheduled_for is too far ahead.', {
       scheduled_for: `expected within the next ${maxAhead} days`,
     });

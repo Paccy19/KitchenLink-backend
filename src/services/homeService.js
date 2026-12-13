@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const config = require('../config');
 const popularity = require('../config/popularity');
+const { DAY_MS } = require('./popularity/scoring');
 const ApiError = require('../utils/ApiError');
 const vendorRepository = require('../repositories/vendorRepository');
 const categoryRepository = require('../repositories/categoryRepository');
@@ -85,17 +86,18 @@ class HomeService {
   async #popularDishes({ vendorIds = null }) {
     const limit = config.limits.feedDishes;
     const dishes = (await menuItemRepository.findPopular({ vendorIds, limit })).map((dish) => serializePopularDish(dish));
-    const since = new Date(Date.now() - popularity.newDays * 24 * 60 * 60 * 1000);
+    const since = new Date(Date.now() - popularity.newDays * DAY_MS);
     const newDish = await menuItemRepository.findNewForPopular({ vendorIds, since });
     if (!newDish) return dishes;
-    const listed = dishes.find((dish) => dish.id === String(newDish._id));
-    if (listed) {
-      listed.is_new = true;
+    const alreadyListed = dishes.find((dish) => dish.id === String(newDish._id));
+    if (alreadyListed) {
+      alreadyListed.is_new = true;
       return dishes;
     }
 
-    const at = Math.min(Math.max(popularity.newSlotPosition - 1, 0), dishes.length);
-    dishes.splice(at, 0, serializePopularDish(newDish, { isNew: true }));
+    // newSlotPosition counts from 1; a short list gets the dish at its end.
+    const insertAt = Math.min(Math.max(popularity.newSlotPosition - 1, 0), dishes.length);
+    dishes.splice(insertAt, 0, serializePopularDish(newDish, { isNew: true }));
     return dishes.slice(0, limit);
   }
 

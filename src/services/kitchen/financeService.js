@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
 const { parseObjectId, parseOptionalText, parseRequiredText } = require('../../utils/vendorValidators');
@@ -22,7 +23,7 @@ const parseDate = (raw, field) => {
 };
 const range = (query) => {
   const to = query.to ? parseDate(query.to, 'to') : new Date();
-  const from = query.from ? parseDate(query.from, 'from') : new Date(to.getTime() - 30 * 86400000);
+  const from = query.from ? parseDate(query.from, 'from') : new Date(to.getTime() - 30 * DAY_MS);
   if (to <= from) throw ApiError.badRequest('The end must be after the start.', { to: 'before from' });
   return { from, to };
 };

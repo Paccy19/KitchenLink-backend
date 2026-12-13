@@ -1,3 +1,13 @@
+/**
+ * Serializers: turn database records into the JSON the API sends, in the
+ * shapes API_CONTRACT.md documents. Every response goes through here, so
+ * field names, key order and null-versus-missing are part of the contract;
+ * test/unit/serializers.snapshot.test.js records the exact output.
+ *
+ * Sections: shared helpers, catalogue (categories, vendors, dishes, the
+ * vendor's own account and menu), vendor orders, delivery and drivers,
+ * notifications and withdrawals, admin.
+ */
 const config = require('../config');
 const { isVendorLive } = require('./vendorPresence');
 const { isKitchenReady } = require('./deliveryReady');
@@ -8,6 +18,61 @@ const { vendorTypeLabel, orderingRulesFor, nationwideFor, isTypeLocked, serviceO
 const { groceryItemFields } = require('./productUnits');
 const { usesHandoverCode, isKitchenDelivered, balanceUnpaid } = require('./fulfillment');
 const { isPrivateRef } = require('./uploads');
+const { contentsOf } = require('./orderContents');
+
+/** Used for "expected ready" when neither the order nor the kitchen gives a preparation time. */
+const DEFAULT_PREP_MINUTES = 30;
+
+// What the customer sees while it is being prepared: their products are packed, not cooked.
+const PREPARING_LABEL = { products: 'Preparing your products', mixed: 'Preparing your order' };
+
+/* ---------------------------- shared helpers ---------------------------- */
+
+/** A GeoJSON point's [longitude, latitude], or [null, null] without one. */
+const lngLatOf = (doc) => doc.location?.coordinates ?? [null, null];
+
+/** The document when a reference was populated, else null (a bare id is not a document). */
+const populatedOrNull = (ref) => (ref && typeof ref === 'object' ? ref : null);
+
+const round1 = (value) =>
+  typeof value === 'number' ? Math.round(value * 10) / 10 : null;
+
+/** The fields every order line starts with, wherever an order is shown. */
+const orderItemBase = (item) => ({
+  menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
+  item_type: item.item_type || 'menu',
+  product_id: item.product_id ? String(item.product_id) : null,
+  name: item.name,
+  price_rwf: item.price_rwf,
+  quantity: item.quantity,
+  subtotal_rwf: item.subtotal_rwf,
+  image_url: item.image_url || null,
+});
+
+/** The admin's commission for an order (null = the commission rules apply). */
+const serializeCommissionOverride = (override) =>
+  override
+    ? {
+        percent: override.percent,
+        reason: override.reason || '',
+        set_at: override.set_at,
+      }
+    : null;
+
+const serializeCommissionHistory = (history) =>
+  (history || []).map((entry) => ({
+    from_percent: entry.from_percent ?? null,
+    to_percent: entry.to_percent ?? null,
+    commission_rwf: entry.commission_rwf ?? null,
+    vendor_payout_rwf: entry.vendor_payout_rwf ?? null,
+    reason: entry.reason || '',
+    at: entry.at,
+  }));
+
+// The commission can be changed until the kitchen is paid (or the order refunded).
+const isCommissionEditable = (order) => ['unpaid', 'held'].includes(order.settlement_status || 'unpaid');
+
+const orderTypeLabel = (order) => config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now';
 
 /**
  * Verification documents: private files have no public URL; they are opened
@@ -26,13 +91,7 @@ const serializeVerificationDocuments = (vendor, downloadBase) =>
     };
   });
 
-const round1 = (value) =>
-  typeof value === 'number' ? Math.round(value * 10) / 10 : null;
-
 /** A vendor's pending request to change their type (null when none). */
-// What the customer sees while it is being prepared: their products are packed, not cooked.
-const PREPARING_LABEL = { products: 'Preparing your products', mixed: 'Preparing your order' };
-
 function serializeVendorTypeRequest(vendor) {
   const request = vendor.vendor_type_request;
   if (!request?.vendor_type) return null;
@@ -44,6 +103,9 @@ function serializeVendorTypeRequest(vendor) {
   };
 }
 
+/* ------------------------------ catalogue ------------------------------ */
+
+/** A food category. */
 function serializeCategory(category) {
   return {
     id: String(category._id),
@@ -55,7 +117,7 @@ function serializeCategory(category) {
 
 /** Compact vendor card used in feed / nearby / search lists. */
 function serializeVendorCard(vendor, { distanceKm } = {}) {
-  const [lng, lat] = vendor.location?.coordinates ?? [null, null];
+  const [lng, lat] = lngLatOf(vendor);
   return {
     id: String(vendor._id),
     name: vendor.name,
@@ -80,6 +142,7 @@ function serializeVendorCard(vendor, { distanceKm } = {}) {
   };
 }
 
+/** A vendor card on the nearby map/list, with its neighbourhood. */
 function serializeNearbyVendor(vendor, { distanceKm } = {}) {
   return {
     ...serializeVendorCard(vendor, { distanceKm }),
@@ -146,6 +209,7 @@ function serializeDishListing(dish, { nextOpening = null } = {}) {
   };
 }
 
+/** A dish in search results. */
 function serializeSearchDish(dish, { distanceKm } = {}) {
   return {
     id: String(dish._id),
@@ -163,6 +227,7 @@ function serializeSearchDish(dish, { distanceKm } = {}) {
   };
 }
 
+/** A dish on a kitchen's public menu, with its options. */
 function serializeMenuItem(item, options = []) {
   return {
     id: String(item._id),
@@ -207,8 +272,9 @@ function serializeVendorSpecialCard(vendor) {
   };
 }
 
+/** A kitchen's public page; `menu` is passed through as built by the caller. */
 function serializeVendorStorefront(vendor, { menu, distanceKm } = {}) {
-  const [lng, lat] = vendor.location?.coordinates ?? [null, null];
+  const [lng, lat] = lngLatOf(vendor);
   return {
     id: String(vendor._id),
     name: vendor.name,
@@ -235,7 +301,7 @@ function serializeVendorStorefront(vendor, { menu, distanceKm } = {}) {
 
 /** Authenticated vendor profile (never exposes the password hash). */
 function serializeVendorAccount(vendor) {
-  const [lng, lat] = vendor.location?.coordinates ?? [null, null];
+  const [lng, lat] = lngLatOf(vendor);
   return {
     id: String(vendor._id),
     name: vendor.name,
@@ -286,6 +352,7 @@ function serializeVendorAccount(vendor) {
   };
 }
 
+/** One choice in a dish's option group. */
 function serializeMenuItemOption(option) {
   return {
     id: String(option._id),
@@ -297,6 +364,7 @@ function serializeMenuItemOption(option) {
   };
 }
 
+/** A dish as the kitchen edits it (adds notes, recipe, counts and the system's popularity score). */
 function serializeVendorMenuItem(item, options = []) {
   const category = item.category_id;
   const categoryPopulated =
@@ -328,6 +396,8 @@ function serializeVendorMenuItem(item, options = []) {
     updated_at: item.updated_at,
   };
 }
+
+/* ----------------------------- vendor orders ----------------------------- */
 
 const toVendorStatus = (status) =>
   config.vendor.internalToVendorStatus[status] || status;
@@ -379,6 +449,12 @@ function serializeOrderEvent(order) {
   };
 }
 
+/**
+ * An order as the kitchen sees it: vendor statuses (new/accepted/...), the
+ * actions allowed right now, tickets, table and money.
+ * @param {object} order
+ * @param {{customer?: object}} [options] the customer, when the caller loaded them
+ */
 function serializeVendorOrder(order, { customer } = {}) {
   const status = toVendorStatus(order.status);
   const actions = vendorOrderActions(order, status);
@@ -432,14 +508,7 @@ function serializeVendorOrder(order, { customer } = {}) {
         }
       : null,
     items: (order.items || []).map((item) => ({
-      menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
-      item_type: item.item_type || 'menu',
-      product_id: item.product_id ? String(item.product_id) : null,
-      name: item.name,
-      price_rwf: item.price_rwf,
-      quantity: item.quantity,
-      subtotal_rwf: item.subtotal_rwf,
-      image_url: item.image_url || null,
+      ...orderItemBase(item),
       id: item._id ? String(item._id) : null,
       ...(item.item_type === 'product' ? groceryItemFields(item) : {}),
       department_id: item.department_id ? String(item.department_id) : null,
@@ -480,30 +549,14 @@ function serializeVendorOrder(order, { customer } = {}) {
     vendor_payout_rwf: order.vendor_payout_rwf ?? 0,
     rider_payout_rwf: order.rider_payout_rwf ?? 0,
     settlement_status: order.settlement_status || 'unpaid',
-    // The admin's commission for this order (null = the commission rules).
-    commission_override: order.commission_override
-      ? {
-          percent: order.commission_override.percent,
-          reason: order.commission_override.reason || '',
-          set_at: order.commission_override.set_at,
-        }
-      : null,
-    commission_history: (order.commission_history || []).map((entry) => ({
-      from_percent: entry.from_percent ?? null,
-      to_percent: entry.to_percent ?? null,
-      commission_rwf: entry.commission_rwf ?? null,
-      vendor_payout_rwf: entry.vendor_payout_rwf ?? null,
-      reason: entry.reason || '',
-      at: entry.at,
-    })),
-    // Until the kitchen is paid (or the order refunded).
-    commission_editable: ['unpaid', 'held'].includes(order.settlement_status || 'unpaid'),
+    commission_override: serializeCommissionOverride(order.commission_override),
+    commission_history: serializeCommissionHistory(order.commission_history),
+    commission_editable: isCommissionEditable(order),
     payment_method: order.payment_method,
     payment_status: order.payment_status,
     order_type: order.order_type || 'immediate',
     service: order.service || 'food',
-    order_type_label:
-      config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
+    order_type_label: orderTypeLabel(order),
     scheduled_for: order.scheduled_for ?? null,
     special_text: order.special_text || '',
     delivery_location: { ...order.delivery_location },
@@ -519,6 +572,7 @@ function serializeVendorOrder(order, { customer } = {}) {
   };
 }
 
+/** The kitchen dashboard's counters and money totals (net of commission). */
 function serializeVendorDashboard({
   todayOrders,
   pendingOrders,
@@ -565,7 +619,7 @@ const deliveryStatusLabel = (status) =>
 
 /** Authenticated driver profile (never exposes the password hash). */
 function serializeDriverAccount(driver) {
-  const [lng, lat] = driver.location?.coordinates ?? [null, null];
+  const [lng, lat] = lngLatOf(driver);
   return {
     id: String(driver._id),
     name: driver.name,
@@ -596,6 +650,23 @@ function serializeDriverAccount(driver) {
   };
 }
 
+/** When a kitchen still cooking should be done: order time + its preparation time (null once ready). */
+function expectedReadyAt(delivery, order, vendor) {
+  if (isKitchenReady(delivery) || !order?.created_at) return null;
+  const prepMinutes = Number(order.prep_minutes) || Number(vendor?.estimated_prep_time) || DEFAULT_PREP_MINUTES;
+  return new Date(new Date(order.created_at).getTime() + prepMinutes * 60000);
+}
+
+/**
+ * A delivery job as drivers (and the delivery screens) see it.
+ * @param {object} delivery
+ * @param {object} [options]
+ * @param {object} [options.order] the order, for its items, progress and preparation time
+ * @param {object} [options.vendor] the kitchen, when not populated on the delivery
+ * @param {object} [options.customer] the customer, when not populated on the delivery
+ * @param {number} [options.distanceFromDriverKm]
+ * @param {boolean} [options.revealCustomer=true] false hides the customer's phone and the order progress
+ */
 function serializeDelivery(delivery, options = {}) {
   const {
     order,
@@ -603,20 +674,14 @@ function serializeDelivery(delivery, options = {}) {
     revealCustomer = true,
   } = options;
 
-  const vendor =
-    options.vendor ||
-    (delivery.vendor_id && typeof delivery.vendor_id === 'object'
-      ? delivery.vendor_id
-      : null);
-  const customer =
-    options.customer ||
-    (delivery.customer_id && typeof delivery.customer_id === 'object'
-      ? delivery.customer_id
-      : null);
+  const vendor = options.vendor || populatedOrNull(delivery.vendor_id);
+  const customer = options.customer || populatedOrNull(delivery.customer_id);
 
-  const vendorVendor = vendor && vendor.name ? vendor : null;
-  const vendorLocation = vendorVendor?.location?.coordinates;
-  const [vLng, vLat] = Array.isArray(vendorLocation) ? vendorLocation : [null, null];
+  // Only a vendor record with a name counts; otherwise the pickup address stands in.
+  const knownVendor = vendor && vendor.name ? vendor : null;
+  const vendorCoordinates = knownVendor?.location?.coordinates;
+  const [vLng, vLat] = Array.isArray(vendorCoordinates) ? vendorCoordinates : [null, null];
+  const pickupRules = deliverySettings.current();
 
   return {
     id: String(delivery._id),
@@ -626,14 +691,14 @@ function serializeDelivery(delivery, options = {}) {
     status_label: deliveryStatusLabel(delivery.status),
     allowed_next_statuses: config.delivery.transitions[delivery.status] || [],
     driver_id: delivery.driver_id ? String(delivery.driver_id._id || delivery.driver_id) : null,
-    vendor: vendorVendor
+    vendor: knownVendor
       ? {
-          id: String(vendorVendor._id),
-          name: vendorVendor.name,
-          phone: vendorVendor.phone || null,
-          avatar_url: vendorVendor.profile_image_url || null,
-          address: vendorVendor.address || delivery.pickup_location?.address || null,
-          neighborhood: vendorVendor.neighborhood || delivery.pickup_location?.neighborhood || null,
+          id: String(knownVendor._id),
+          name: knownVendor.name,
+          phone: knownVendor.phone || null,
+          avatar_url: knownVendor.profile_image_url || null,
+          address: knownVendor.address || delivery.pickup_location?.address || null,
+          neighborhood: knownVendor.neighborhood || delivery.pickup_location?.neighborhood || null,
           latitude: vLat ?? delivery.pickup_location?.latitude ?? null,
           longitude: vLng ?? delivery.pickup_location?.longitude ?? null,
         }
@@ -672,29 +737,21 @@ function serializeDelivery(delivery, options = {}) {
     // Offered at placement: the kitchen may still be cooking.
     kitchen_ready: isKitchenReady(delivery),
     ready_at: delivery.ready_at ?? null,
-    expected_ready_at:
-      isKitchenReady(delivery) || !order?.created_at
-        ? null
-        : new Date(
-            new Date(order.created_at).getTime() + (Number(order.prep_minutes) || Number(vendorVendor?.estimated_prep_time) || 30) * 60000
-          ),
+    expected_ready_at: expectedReadyAt(delivery, order, knownVendor),
     // This worker's own pickup clock (fixed when it started)...
     pickup_started_at: delivery.pickup_started_at ?? null,
     pickup_warn_at: delivery.pickup_warn_at ?? null,
     pickup_due_at: delivery.pickup_due_at ?? null,
     pickup_reassign_at: delivery.pickup_reassign_at ?? null,
     // ...and the admin's current rules, shown before accepting.
-    pickup_rules: (() => {
-      const rules = deliverySettings.current();
-      return {
-        warning_minutes: rules.warning_minutes,
-        charge_after_minutes: rules.charge_after_minutes,
-        reassign_after_minutes: rules.reassign_after_minutes,
-      };
-    })(),
+    pickup_rules: {
+      warning_minutes: pickupRules.warning_minutes,
+      charge_after_minutes: pickupRules.charge_after_minutes,
+      reassign_after_minutes: pickupRules.reassign_after_minutes,
+    },
     pickup_grace_minutes: delivery.pickup_started_at && delivery.pickup_due_at
       ? Math.round((new Date(delivery.pickup_due_at) - new Date(delivery.pickup_started_at)) / 60000)
-      : deliverySettings.current().charge_after_minutes,
+      : pickupRules.charge_after_minutes,
     late_pickup: delivery.late_pickup?.flagged_at
       ? {
           flagged_at: delivery.late_pickup.flagged_at,
@@ -733,14 +790,7 @@ function serializeDelivery(delivery, options = {}) {
     created_at: delivery.created_at,
     updated_at: delivery.updated_at,
     items: (order?.items || []).map((item) => ({
-      menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
-      item_type: item.item_type || 'menu',
-      product_id: item.product_id ? String(item.product_id) : null,
-      name: item.name,
-      price_rwf: item.price_rwf,
-      quantity: item.quantity,
-      subtotal_rwf: item.subtotal_rwf,
-      image_url: item.image_url || null,
+      ...orderItemBase(item),
       options: (item.options || []).map((option) => ({
         group_name: option.group_name || 'Options',
         name: option.name,
@@ -757,6 +807,9 @@ function serializeDelivery(delivery, options = {}) {
   };
 }
 
+/* ----------------------- notifications and withdrawals ----------------------- */
+
+/** An in-app notification (legacy delivery codes are hidden). */
 function serializeNotification(notification) {
   // Delivery codes are never shown in the app any more: older notifications
   // that still hold one are shown without it.
@@ -778,6 +831,7 @@ function serializeNotification(notification) {
   };
 }
 
+/** A payout request as the vendor or driver who made it sees it. */
 function serializeWithdrawal(withdrawal) {
   return {
     id: String(withdrawal._id),
@@ -797,6 +851,11 @@ function serializeWithdrawal(withdrawal) {
 
 /* -------------------------------- admin -------------------------------- */
 
+/**
+ * An admin account with its role and permissions.
+ * @param {object} admin
+ * @param {{usesDefaultPassword?: boolean}} [options] adds `uses_default_password` only when given
+ */
 function serializeAdmin(admin, { usesDefaultPassword } = {}) {
   return {
     id: String(admin._id),
@@ -816,8 +875,9 @@ function serializeAdmin(admin, { usesDefaultPassword } = {}) {
   };
 }
 
+/** A vendor for the admin screens: review state, documents, balances. */
 function serializeAdminVendor(vendor) {
-  const [lng, lat] = vendor.location?.coordinates ?? [null, null];
+  const [lng, lat] = lngLatOf(vendor);
   return {
     id: String(vendor._id),
     name: vendor.name,
@@ -859,6 +919,7 @@ function serializeAdminVendor(vendor) {
   };
 }
 
+/** A customer account for the admin screens. */
 function serializeAdminCustomer(customer) {
   return {
     id: String(customer._id),
@@ -872,8 +933,14 @@ function serializeAdminCustomer(customer) {
   };
 }
 
+/** Whether a driver's last reported position is recent enough for dispatch to use it. */
+const isFreshForDispatch = (updatedAt) =>
+  Boolean(updatedAt) &&
+  Date.now() - new Date(updatedAt).getTime() <= dispatchSettingsService.current().location_max_age_minutes * 60000;
+
+/** A driver for the admin screens, with account state and live position. */
 function serializeAdminDriver(driver) {
-  const [lng, lat] = driver.location?.coordinates ?? [null, null];
+  const [lng, lat] = lngLatOf(driver);
   return {
     id: String(driver._id),
     name: driver.name,
@@ -905,10 +972,7 @@ function serializeAdminDriver(driver) {
       heading: driver.location_heading ?? null,
       speed_mps: driver.location_speed_mps ?? null,
       accuracy_m: driver.location_accuracy_m ?? null,
-      counts_for_dispatch:
-        Boolean(driver.location_updated_at) &&
-        Date.now() - new Date(driver.location_updated_at).getTime() <=
-          dispatchSettingsService.current().location_max_age_minutes * 60000,
+      counts_for_dispatch: isFreshForDispatch(driver.location_updated_at),
     },
     created_at: driver.created_at,
     updated_at: driver.updated_at,
@@ -936,33 +1000,44 @@ function serializeDeliveryPricing(pricing) {
   };
 }
 
+/**
+ * The customer-facing label of an order status, worded for what the order
+ * holds (products are packed, not cooked) and how it reaches the customer.
+ */
+function customerStatusLabel(order, contents) {
+  return (
+    (order.status === 'preparing' && PREPARING_LABEL[contents]) ||
+    (order.fulfillment === 'pickup' && config.orders.pickupStatusLabels[order.status]) ||
+    (isKitchenDelivered(order) && config.orders.vendorDeliveryStatusLabels[order.status]) ||
+    config.orders.statusLabels[order.status] ||
+    order.status
+  );
+}
+
+/** An order with everything an admin may see: parties, money, pricing and handover state. */
 function serializeAdminOrder(order) {
-  const vendor = order.vendor_id && typeof order.vendor_id === 'object' ? order.vendor_id : null;
-  const customer =
-    order.customer_id && typeof order.customer_id === 'object' ? order.customer_id : null;
-  const driver = order.driver_id && typeof order.driver_id === 'object' ? order.driver_id : null;
+  const vendor = populatedOrNull(order.vendor_id);
+  const customer = populatedOrNull(order.customer_id);
+  const driver = populatedOrNull(order.driver_id);
+  const contents = contentsOf(order);
+  const maxPickupAttempts = dispatchSettingsService.current().pickup_code_max_attempts;
 
   return {
     id: String(order._id),
     order_number: order.order_number,
     status: order.status,
-    status_label:
-      (order.status === 'preparing' && PREPARING_LABEL[require('./orderContents').contentsOf(order)]) ||
-      (order.fulfillment === 'pickup' && config.orders.pickupStatusLabels[order.status]) ||
-      (isKitchenDelivered(order) && config.orders.vendorDeliveryStatusLabels[order.status]) ||
-      config.orders.statusLabels[order.status] ||
-      order.status,
+    status_label: customerStatusLabel(order, contents),
     fulfillment: order.fulfillment || 'delivery',
     fulfillment_label: config.orders.fulfillmentLabels[order.fulfillment || 'delivery'],
-    contents: require('./orderContents').contentsOf(order),
+    contents,
     // Pickup and kitchen-delivered orders: where the handover stands (the code itself is never sent).
     pickup:
       usesHandoverCode(order)
         ? {
             code_sent_at: order.pickup_code_sent_at ?? null,
             wrong_attempts: order.pickup_code_attempts || 0,
-            max_attempts: dispatchSettingsService.current().pickup_code_max_attempts,
-            locked: (order.pickup_code_attempts || 0) >= dispatchSettingsService.current().pickup_code_max_attempts,
+            max_attempts: maxPickupAttempts,
+            locked: (order.pickup_code_attempts || 0) >= maxPickupAttempts,
             collected_at: order.collected_at ?? null,
           }
         : null,
@@ -985,14 +1060,7 @@ function serializeAdminOrder(order) {
       ? { id: String(driver._id), name: driver.name, phone: driver.phone || null }
       : null,
     items: (order.items || []).map((item) => ({
-      menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
-      item_type: item.item_type || 'menu',
-      product_id: item.product_id ? String(item.product_id) : null,
-      name: item.name,
-      price_rwf: item.price_rwf,
-      quantity: item.quantity,
-      subtotal_rwf: item.subtotal_rwf,
-      image_url: item.image_url || null,
+      ...orderItemBase(item),
       ...(item.item_type === 'product' ? groceryItemFields(item) : {}),
     })),
     subtotal_rwf: order.subtotal_rwf,
@@ -1006,30 +1074,14 @@ function serializeAdminOrder(order) {
     vendor_payout_rwf: order.vendor_payout_rwf ?? 0,
     rider_payout_rwf: order.rider_payout_rwf ?? 0,
     settlement_status: order.settlement_status || 'unpaid',
-    // The admin's commission for this order (null = the commission rules).
-    commission_override: order.commission_override
-      ? {
-          percent: order.commission_override.percent,
-          reason: order.commission_override.reason || '',
-          set_at: order.commission_override.set_at,
-        }
-      : null,
-    commission_history: (order.commission_history || []).map((entry) => ({
-      from_percent: entry.from_percent ?? null,
-      to_percent: entry.to_percent ?? null,
-      commission_rwf: entry.commission_rwf ?? null,
-      vendor_payout_rwf: entry.vendor_payout_rwf ?? null,
-      reason: entry.reason || '',
-      at: entry.at,
-    })),
-    // Until the kitchen is paid (or the order refunded).
-    commission_editable: ['unpaid', 'held'].includes(order.settlement_status || 'unpaid'),
+    commission_override: serializeCommissionOverride(order.commission_override),
+    commission_history: serializeCommissionHistory(order.commission_history),
+    commission_editable: isCommissionEditable(order),
     payment_method: order.payment_method,
     payment_status: order.payment_status,
     order_type: order.order_type || 'immediate',
     service: order.service || 'food',
-    order_type_label:
-      config.orders.orderTypeLabels[order.order_type || 'immediate'] || 'Order now',
+    order_type_label: orderTypeLabel(order),
     scheduled_for: order.scheduled_for ?? null,
     special_text: order.special_text || '',
     delivery_location: { ...order.delivery_location },
@@ -1038,7 +1090,7 @@ function serializeAdminOrder(order) {
     estimated_delivery_at: order.estimated_delivery_at ?? null,
     status_history: (order.status_history || []).map((entry) => ({
       status: entry.status,
-      label: (entry.status === 'preparing' && PREPARING_LABEL[require('./orderContents').contentsOf(order)]) || config.orders.statusLabels[entry.status] || entry.status,
+      label: (entry.status === 'preparing' && PREPARING_LABEL[contents]) || config.orders.statusLabels[entry.status] || entry.status,
       at: entry.at,
       note: entry.note || '',
     })),
@@ -1078,10 +1130,7 @@ function serializePlatformAccount(account = {}) {
 
 /** A single platform money-ledger entry. */
 function serializeTransaction(transaction = {}) {
-  const order =
-    transaction.order_id && typeof transaction.order_id === 'object'
-      ? transaction.order_id
-      : null;
+  const order = populatedOrNull(transaction.order_id);
   return {
     id: String(transaction._id),
     type: transaction.type,
@@ -1100,10 +1149,10 @@ function serializeTransaction(transaction = {}) {
   };
 }
 
+/** A customer payment for the admin screens. */
 function serializeAdminPayment(payment) {
-  const order = payment.order_id && typeof payment.order_id === 'object' ? payment.order_id : null;
-  const customer =
-    payment.customer_id && typeof payment.customer_id === 'object' ? payment.customer_id : null;
+  const order = populatedOrNull(payment.order_id);
+  const customer = populatedOrNull(payment.customer_id);
   return {
     id: String(payment._id),
     order_id: order ? String(order._id) : String(payment.order_id),
@@ -1122,6 +1171,7 @@ function serializeAdminPayment(payment) {
   };
 }
 
+/** A vendor or driver payout request for the admin screens, with where to send the money. */
 function serializeAdminWithdrawal(withdrawal) {
   const populated = (ref) => (ref && typeof ref === 'object' && ref._id ? ref : null);
   const vendor = populated(withdrawal.vendor_id);
@@ -1160,15 +1210,10 @@ function serializeAdminWithdrawal(withdrawal) {
   };
 }
 
+/** A commission rule (global, per vendor type, vendor or category). */
 function serializeAdminCommission(commission) {
-  const vendor =
-    commission.vendor_id && typeof commission.vendor_id === 'object'
-      ? commission.vendor_id
-      : null;
-  const category =
-    commission.category_id && typeof commission.category_id === 'object'
-      ? commission.category_id
-      : null;
+  const vendor = populatedOrNull(commission.vendor_id);
+  const category = populatedOrNull(commission.category_id);
   return {
     id: String(commission._id),
     name: commission.name,
@@ -1189,6 +1234,7 @@ function serializeAdminCommission(commission) {
   };
 }
 
+/** A complaint with its conversation and internal notes. */
 function serializeAdminComplaint(complaint) {
   return {
     id: String(complaint._id),
@@ -1232,6 +1278,7 @@ function serializeAdminComplaint(complaint) {
   };
 }
 
+/** One entry of the admin audit log. */
 function serializeAdminAction(log) {
   return {
     id: String(log._id),

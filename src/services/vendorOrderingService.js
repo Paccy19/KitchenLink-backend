@@ -1,19 +1,18 @@
 const mongoose = require('mongoose');
+const { DAY_MS, KIGALI_OFFSET_HOURS, startOfDay, localDateKey } = require('../utils/time');
 const ApiError = require('../utils/ApiError');
 const { Order } = require('../models');
 const { orderingRulesFor, vendorTypeLabel } = require('../config/vendorTypes');
 
 // Kitchens work on Kigali days (UTC+2, no daylight saving).
-const KIGALI_OFFSET_MS = 2 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Start/end of the Kigali day containing `date`. */
 function kigaliDay(date) {
-  const start = Math.floor((date.getTime() + KIGALI_OFFSET_MS) / DAY_MS) * DAY_MS - KIGALI_OFFSET_MS;
+  const start = startOfDay(date, KIGALI_OFFSET_HOURS).getTime();
   return { start: new Date(start), end: new Date(start + DAY_MS) };
 }
 
-const kigaliDayKey = (date) => new Date(kigaliDay(date).start.getTime() + KIGALI_OFFSET_MS).toISOString().slice(0, 10);
+const kigaliDayKey = (date) => localDateKey(date, KIGALI_OFFSET_HOURS);
 
 const formatLead = (minutes) => {
   if (minutes >= 24 * 60 && minutes % (24 * 60) === 0) {

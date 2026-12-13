@@ -1,4 +1,5 @@
 const ApiError = require('../../utils/ApiError');
+const { DAY_MS } = require('../../utils/time');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { DiningTable, Invoice, KitchenStaff, Order, PackingTask, Reservation, ServiceRequest, TableSession, Vendor, WaitlistEntry } = require('../../models');
 const alerts = require('./alertService');
@@ -181,7 +182,7 @@ class SessionService {
     const filter = { vendor_id: kitchen.vendorId };
     if (query.status === 'closed') {
       filter.status = 'closed';
-      const since = query.from ? new Date(query.from) : new Date(Date.now() - 86400000);
+      const since = query.from ? new Date(query.from) : new Date(Date.now() - DAY_MS);
       if (Number.isNaN(since.getTime())) throw ApiError.badRequest('Pick a valid date.', { from: 'expected a date' });
       filter.closed_at = { $gte: since };
     } else filter.status = 'active';

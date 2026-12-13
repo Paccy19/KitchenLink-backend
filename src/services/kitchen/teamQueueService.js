@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { KIGALI_OFFSET_HOURS, startOfDay } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { Order, Vendor, Department, KitchenStaff, StaffNotification } = require('../../models');
@@ -41,10 +42,7 @@ const isManager = (kitchen, dept) => kitchen.isAdmin || MANAGER_PERMISSIONS.some
 const deptOf = (ticket) => (ticket.department_id ? String(ticket.department_id) : null);
 const itemsOf = (order, ticket) => (order.items || []).filter((i) => String(i.ticket_id) === String(ticket._id) && i.service_status !== 'cancelled');
 const actorName = (actor) => actor?.name || '';
-const kigaliDayStart = (now = new Date()) => {
-  const offset = 2 * 3600 * 1000; // Africa/Kigali, no daylight saving
-  return new Date(Math.floor((now.getTime() + offset) / 86_400_000) * 86_400_000 - offset);
-};
+const kigaliDayStart = (now = new Date()) => startOfDay(now, KIGALI_OFFSET_HOURS);
 
 /** The ticket's stage in the queue. */
 function stageOf(order, ticket) {

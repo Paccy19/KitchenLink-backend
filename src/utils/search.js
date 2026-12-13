@@ -1,11 +1,11 @@
 const ApiError = require('./ApiError');
+const { escapeRegex } = require('./regex');
 
 const MAX_QUERY_LENGTH = 100;
 const MAX_TOKENS = 5;
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+// Kept under its old name for anything that imports it from here.
+const escapeRegExp = escapeRegex;
 
 function tokenize(rawQuery) {
   if (typeof rawQuery !== 'string' || rawQuery.trim() === '') {

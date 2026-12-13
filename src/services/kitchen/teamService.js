@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { sendSms } = require('../../utils/sms');
@@ -113,8 +114,8 @@ class TeamService {
 
   /** "Manage employee schedules" (everyone sees their own shifts). */
   async shifts(kitchen, query = {}) {
-    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - 86400000);
-    const to = query.to ? parseDate(query.to, 'to') : new Date(from.getTime() + 14 * 86400000);
+    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - DAY_MS);
+    const to = query.to ? parseDate(query.to, 'to') : new Date(from.getTime() + 14 * DAY_MS);
     const filter = { vendor_id: kitchen.vendorId, starts_at: { $lt: to }, ends_at: { $gt: from } };
     if (!kitchen.can('staff.schedules')) {
       if (!kitchen.staff) kitchen.assert('staff.schedules');
@@ -308,7 +309,7 @@ class TeamService {
     const today = rules.localDay(new Date()).ymd;
     const ymd = /^\d{4}-\d{2}-\d{2}$/.test(String(query.date || '')) ? String(query.date) : today;
     const dayStart = rules.atTime(ymd, '00:00');
-    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const dayEnd = new Date(dayStart.getTime() + DAY_MS);
     const now = new Date();
     const [staff, shifts, entries, roles] = await Promise.all([
       KitchenStaff.find({ vendor_id: kitchen.vendorId, deleted_at: null, is_current: { $ne: false } }).select('name job_title is_active work_hours role_ids').sort({ name: 1 }).lean(),
@@ -375,7 +376,7 @@ class TeamService {
   /** "Manage employee attendance": the register (filtered), with totals per employee. */
   async attendance(kitchen, query = {}) {
     kitchen.assert('staff.attendance');
-    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - 7 * 86400000);
+    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - 7 * DAY_MS);
     const to = query.to ? parseDate(query.to, 'to') : new Date();
     const filter = { vendor_id: kitchen.vendorId, clock_in_at: { $gte: from, $lte: to } };
     if (query.staff_id && mongoose.isValidObjectId(query.staff_id)) filter.staff_id = new ObjectId(query.staff_id);

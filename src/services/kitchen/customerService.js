@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
+const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
 const { parseObjectId, parseOptionalText, parseRequiredText } = require('../../utils/vendorValidators');
@@ -78,7 +80,7 @@ class CustomerService {
     const { limit, page, offset } = parsePagination(query, { defaultLimit: 30, maxLimit: 100 });
     const filter = { vendor_id: kitchen.vendorId, deleted_at: null };
     if (typeof query.q === 'string' && query.q.trim()) {
-      const rx = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = escapeRegex(query.q.trim());
       filter.$or = [{ name: { $regex: rx, $options: 'i' } }, { phone: { $regex: rx } }, { tags: { $regex: rx, $options: 'i' } }];
     }
     const [rows, total] = await Promise.all([KitchenCustomer.find(filter).sort({ updated_at: -1 }).skip(offset).limit(limit).lean(), KitchenCustomer.countDocuments(filter)]);
@@ -253,10 +255,10 @@ class CustomerService {
       customerIds = rows.map((r) => r.customer_id);
     } else {
       // Everyone who ordered in the last 90 days.
-      customerIds = await Order.distinct('customer_id', { vendor_id: kitchen.vendorId, customer_id: { $ne: null }, created_at: { $gte: new Date(Date.now() - 90 * 86400000) } });
+      customerIds = await Order.distinct('customer_id', { vendor_id: kitchen.vendorId, customer_id: { $ne: null }, created_at: { $gte: new Date(Date.now() - 90 * DAY_MS) } });
     }
     // At most 3 broadcasts a day, so customers aren't flooded.
-    const today = await mongoose.model('KitchenActivity').countDocuments({ vendor_id: kitchen.vendorId, action: 'customer.notified', created_at: { $gte: new Date(Date.now() - 86400000) } });
+    const today = await mongoose.model('KitchenActivity').countDocuments({ vendor_id: kitchen.vendorId, action: 'customer.notified', created_at: { $gte: new Date(Date.now() - DAY_MS) } });
     if (today >= 3) throw ApiError.tooMany('You can message customers 3 times a day at most.', 'CUSTOMER_NOTIFY_LIMIT');
     const recipients = customerIds.slice(0, 2000);
     await notificationService.notifyCustomers(recipients, { type: 'general', title: `${vendor.name}: ${title}`, body: text, link: `/vendor/${kitchen.vendorId}` });

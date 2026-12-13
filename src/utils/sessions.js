@@ -1,10 +1,10 @@
 const ApiError = require('./ApiError');
+const { DAY_MS } = require('./time');
 const { RevokedToken, SessionActivity } = require('../models');
 
 // Activity is written at most this often per session (not on every request).
 const ACTIVITY_WRITE_EVERY_MS = 60 * 1000;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Session revocation for every account type (customer, vendor, driver, admin):
@@ -91,7 +91,7 @@ async function assertNotIdle(payload, idleMinutes) {
   if (!activity || now - new Date(activity.last_seen_at).getTime() > ACTIVITY_WRITE_EVERY_MS) {
     await SessionActivity.updateOne(
       { jti: payload.jti },
-      { $set: { last_seen_at: new Date(now), expires_at: new Date(payload.exp ? payload.exp * 1000 : now + 86400000) } },
+      { $set: { last_seen_at: new Date(now), expires_at: new Date(payload.exp ? payload.exp * 1000 : now + DAY_MS) } },
       { upsert: true }
     );
   }

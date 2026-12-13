@@ -1,4 +1,5 @@
 const config = require('../config');
+const { DAY_MS } = require('../utils/time');
 const ApiError = require('../utils/ApiError');
 const { serializeVendorSpecial } = require('../utils/serializers');
 const vendorRepository = require('../repositories/vendorRepository');
@@ -47,7 +48,7 @@ class VendorSpecialService {
         { delivery_at: 'expected a time at or after cutoff_at' }
       );
     }
-    const maxAhead = specialConfig.maxDaysAhead * 24 * 60 * 60 * 1000;
+    const maxAhead = specialConfig.maxDaysAhead * DAY_MS;
     if (deliveryAt.getTime() > now + maxAhead) {
       throw ApiError.badRequest('special.delivery_at is too far ahead.', {
         delivery_at: `expected within the next ${specialConfig.maxDaysAhead} days`,

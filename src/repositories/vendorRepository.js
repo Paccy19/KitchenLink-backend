@@ -1,9 +1,7 @@
 const { Vendor } = require('../models');
 const { liveVendorFilter, liveVendorExpr } = require('../utils/vendorPresence');
 const { eventsMongoFilter } = require('../config/eventPackages');
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 /** Narrows a query to the given vendor type codes (no-op when none). */
 const withVendorTypes = (query, vendorTypes) => {

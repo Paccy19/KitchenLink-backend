@@ -1,8 +1,6 @@
 const mongoose = require('mongoose');
 const { Order } = require('../models');
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 class OrderRepository {
   async create(doc) {
