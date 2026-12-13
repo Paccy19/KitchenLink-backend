@@ -1,3 +1,15 @@
+/**
+ * Paying at the table, seat by seat. Each seat (its own QR code and dining
+ * session) owes for its own orders. A guest can pay their seat, or other
+ * seats that granted them permission with a one-time code (authorize, then
+ * join); staff can record cash or other in-person payments for any seats.
+ *
+ * Every payment names exact amounts per seat and the balance version the
+ * payer saw, so nobody pays for a bill that changed in the meantime. The
+ * seat orders are locked (payment_lock_id) while a payment is in flight,
+ * and a successful payment is allocated to the orders and their table
+ * invoice exactly once, however many times the provider reports it.
+ */
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
@@ -13,6 +25,11 @@ const activity = require('./activityService');
 
 const AUTHORIZATION_TTL_MS = 15 * 60 * 1000;
 const MAX_SELECTED_SEATS = 20;
+/** Highest amount accepted for one seat in one payment (RWF). */
+const MAX_SEAT_AMOUNT_RWF = 100000000;
+/** Authorization codes are 32 characters (24 random bytes, base64url); spaces are ignored when typed. */
+const AUTHORIZATION_CODE_LENGTH = { min: 24, max: 80 };
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{16,128}$/;
 const IN_PERSON_METHODS = access.IN_PERSON_METHODS.map((method) => method.id);
 const hash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 const constantTimeEqual = (left, right) => {
@@ -21,6 +38,104 @@ const constantTimeEqual = (left, right) => {
   const b = Buffer.from(right);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
+
+/** The client's idempotency key, checked; its hash is what is stored. */
+function parseIdempotencyKey(rawKey) {
+  if (typeof rawKey !== 'string' || !IDEMPOTENCY_KEY.test(rawKey)) {
+    throw ApiError.badRequest('A valid idempotency_key is required.', { idempotency_key: 'expected 16-128 safe characters' });
+  }
+  return hash(rawKey);
+}
+
+/** The selected seats, amounts and versions in a stable order, for the request hash. */
+const selectionFingerprint = (selections) =>
+  selections
+    .map((entry) => [String(entry.customer_session_id), entry.amount_rwf, entry.balance_version])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+
+/** Why a selected seat can't be paid now, as an error code. */
+const notPayableCode = (balance) =>
+  balance?.payment_status === 'staff_reconciliation_required'
+    ? 'LEGACY_PAYMENT_RECONCILIATION_REQUIRED'
+    : balance?.payment_status === 'payment_pending'
+      ? 'SEAT_PAYMENT_PENDING'
+      : 'SEAT_NOT_PAYABLE';
+
+/** A permission still in force that lets `payerId` pay for another seat. */
+const isActiveGrant = (grant, payerId, now) =>
+  grant.status === 'authorized' &&
+  String(grant.payer_customer_session_id) === String(payerId) &&
+  grant.expires_at > now;
+
+/**
+ * Splits one seat's selected amount across that seat's orders, oldest first.
+ * Returns the allocation lines and what could not be placed (non-zero means
+ * the seat needs staff reconciliation).
+ */
+function splitAcrossOrders(balance, selection, authorizationId) {
+  const lines = [];
+  let remaining = selection.amount_rwf;
+  for (const row of balance.orders) {
+    if (row.due <= 0 || !row.invoice || !row.version) continue;
+    const amount = Math.min(row.due, remaining);
+    lines.push({
+      order_id: row.order._id,
+      invoice_id: row.invoice._id,
+      customer_session_id: selection.customer_session_id,
+      seat_number: balance.seat_number,
+      amount_rwf: amount,
+      authorization_id: authorizationId,
+      balance_version: row.version,
+    });
+    remaining -= amount;
+    if (!remaining) break;
+  }
+  return { lines, remaining };
+}
+
+/** A seat's payment state from its orders' amounts. */
+const seatPaymentStatus = ({ hasError, pending, outstanding, paid, orderCount }) =>
+  hasError
+    ? 'staff_reconciliation_required'
+    : pending
+      ? 'payment_pending'
+      : outstanding === 0 && orderCount
+        ? 'paid'
+        : paid > 0
+          ? 'partially_paid'
+          : 'unpaid';
+
+const unlockOrders = (paymentId) =>
+  Order.updateMany({ payment_lock_id: paymentId }, { $set: { payment_lock_id: null, payment_lock_expires_at: null } });
+
+/** Gives up a payment attempt before any money moved: the orders are unlocked and the attempt marked failed. */
+async function abandonAttempt(paymentId, failureReason) {
+  await unlockOrders(paymentId);
+  await Payment.updateOne({ _id: paymentId, status: 'processing' }, {
+    $set: { status: 'failed', failure_reason: failureReason },
+  });
+}
+
+/**
+ * Locks the planned orders to this payment. False when one is already paid,
+ * cancelled or locked by another attempt (the caller then abandons).
+ */
+async function lockOrders(payment, planned, { vendorId, tableSessionId }) {
+  const orderIds = [...new Set(planned.map((entry) => String(entry.order_id)))];
+  const reserved = await Order.updateMany(
+    {
+      _id: { $in: orderIds },
+      vendor_id: vendorId,
+      table_session_id: tableSessionId,
+      payment_status: { $ne: 'paid' },
+      status: { $ne: 'cancelled' },
+      payment_lock_id: null,
+    },
+    { $set: { payment_lock_id: payment._id, payment_lock_expires_at: null } }
+  );
+  const reservedCount = reserved.modifiedCount ?? reserved.nModified ?? 0;
+  return reservedCount === orderIds.length;
+}
 
 function serializedPayment(payment) {
   const amountsBySeat = new Map();
@@ -81,6 +196,37 @@ function orderVersion(order, invoice, discount) {
   }));
 }
 
+/**
+ * From a table's successful payments: the total paid per order, and per seat
+ * the list of payments that covered it (one row per payment reference).
+ */
+function paidAmounts(successfulPayments, tableSession) {
+  const paidByOrder = new Map();
+  const paymentHistory = new Map();
+  const sessionById = new Map((tableSession.customer_sessions || []).map((session) => [String(session._id), session]));
+  for (const payment of successfulPayments) {
+    for (const allocation of payment.allocations || []) {
+      const key = String(allocation.order_id);
+      paidByOrder.set(key, (paidByOrder.get(key) || 0) + allocation.amount_rwf);
+      const seatKey = String(allocation.customer_session_id);
+      const row = paymentHistory.get(seatKey) || [];
+      let history = row.find((entry) => entry.reference === payment.reference);
+      if (!history) {
+        history = {
+          reference: payment.reference,
+          amount_rwf: 0,
+          paid_at: payment.paid_at || null,
+          payer_seat_number: sessionById.get(String(payment.payer_customer_session_id))?.seat_number ?? null,
+        };
+        row.push(history);
+      }
+      history.amount_rwf += allocation.amount_rwf;
+      paymentHistory.set(seatKey, row);
+    }
+  }
+  return { paidByOrder, paymentHistory };
+}
+
 class TablePaymentService {
   async #resolve(token, customer, sessionKey) {
     const table = await tableService.findByToken(token);
@@ -105,6 +251,7 @@ class TablePaymentService {
     ) || null;
   }
 
+  /** A seat lets someone else pay for it: a one-time code, valid 15 minutes (or until the seat's session ends). */
   async createAuthorization(token, customer, sessionKey) {
     const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const now = new Date();
@@ -143,10 +290,11 @@ class TablePaymentService {
     };
   }
 
+  /** The payer enters another seat's code: from now on they may pay that seat. Never one's own code. */
   async acceptAuthorization(token, customer, sessionKey, rawCode) {
     const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const code = typeof rawCode === 'string' ? rawCode.replace(/\s/g, '') : '';
-    if (code.length < 24 || code.length > 80) {
+    if (code.length < AUTHORIZATION_CODE_LENGTH.min || code.length > AUTHORIZATION_CODE_LENGTH.max) {
       throw ApiError.badRequest('Enter a valid payment authorization code.', { code: 'invalid' });
     }
     const now = new Date();
@@ -219,6 +367,7 @@ class TablePaymentService {
     };
   }
 
+  /** The seat that gave permission takes it back (not while a payment is using it). */
   async revokeAuthorization(token, customer, sessionKey, authorizationId) {
     const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const id = parseObjectId(authorizationId, 'authorization_id');
@@ -254,6 +403,14 @@ class TablePaymentService {
     return { authorization_id: String(id), status: 'revoked' };
   }
 
+  /**
+   * Each given seat's balance: what its orders cost on the table invoice
+   * (minus their share of any discount), what was paid, and a version hash of
+   * those numbers that a payment must quote back. Orders the seat flow can't
+   * account for (no table invoice, unallocated payments, a delivery fee, a bad
+   * discount) mark the seat for staff reconciliation instead.
+   * `ignorePaymentId`: the attempt being made, whose own lock doesn't count.
+   */
   async #seatBalances(tableSession, customerSessions, ownSessionId, ignorePaymentId = null) {
     const sessionIds = customerSessions.map((entry) => entry._id);
     const orders = await Order.find({
@@ -271,29 +428,7 @@ class TablePaymentService {
       status: 'successful',
       'allocations.order_id': { $in: orderIds },
     }).select('allocations reference paid_at payer_customer_session_id').lean();
-    const paidByOrder = new Map();
-    const paymentHistory = new Map();
-    const sessionById = new Map((tableSession.customer_sessions || []).map((session) => [String(session._id), session]));
-    for (const payment of successfulPayments) {
-      for (const allocation of payment.allocations || []) {
-        const key = String(allocation.order_id);
-        paidByOrder.set(key, (paidByOrder.get(key) || 0) + allocation.amount_rwf);
-        const seatKey = String(allocation.customer_session_id);
-        const row = paymentHistory.get(seatKey) || [];
-        let history = row.find((entry) => entry.reference === payment.reference);
-        if (!history) {
-          history = {
-            reference: payment.reference,
-            amount_rwf: 0,
-            paid_at: payment.paid_at || null,
-            payer_seat_number: sessionById.get(String(payment.payer_customer_session_id))?.seat_number ?? null,
-          };
-          row.push(history);
-        }
-        history.amount_rwf += allocation.amount_rwf;
-        paymentHistory.set(seatKey, row);
-      }
-    }
+    const { paidByOrder, paymentHistory } = paidAmounts(successfulPayments, tableSession);
 
     const orderRows = new Map();
     for (const order of orders) {
@@ -357,15 +492,7 @@ class TablePaymentService {
         seat_number: session.seat_number,
         balance_rwf: outstanding,
         paid_rwf: paid,
-        payment_status: hasError
-          ? 'staff_reconciliation_required'
-          : pending
-            ? 'payment_pending'
-            : outstanding === 0 && rows.length
-              ? 'paid'
-              : paid > 0
-                ? 'partially_paid'
-                : 'unpaid',
+        payment_status: seatPaymentStatus({ hasError, pending, outstanding, paid, orderCount: rows.length }),
         payable: !hasError && !pending && outstanding > 0,
         balance_version: balanceVersion,
         orders: rows,
@@ -374,14 +501,11 @@ class TablePaymentService {
     });
   }
 
+  /** The seats this guest may pay: their own and those that authorized them, with balances. */
   async payableSeats(token, customer, sessionKey) {
     const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const now = new Date();
-    const grants = (tableSession.payment_authorizations || []).filter((entry) =>
-      entry.status === 'authorized' &&
-      String(entry.payer_customer_session_id) === String(customerSession._id) &&
-      entry.expires_at > now
-    );
+    const grants = (tableSession.payment_authorizations || []).filter((entry) => isActiveGrant(entry, customerSession._id, now));
     const allowed = [customerSession];
     for (const grant of grants) {
       const beneficiary = this.#activeCustomerSession(tableSession, grant.beneficiary_customer_session_id, now);
@@ -415,7 +539,7 @@ class TablePaymentService {
       if (seen.has(key)) throw ApiError.badRequest('A seat can only be selected once.', { seats: 'duplicate seat' });
       seen.add(key);
       const amount = Number(entry?.amount_rwf);
-      if (!Number.isInteger(amount) || amount <= 0 || amount > 100000000) {
+      if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SEAT_AMOUNT_RWF) {
         throw ApiError.badRequest('Each seat amount must be a positive whole number of RWF.', { [`seats[${index}].amount_rwf`]: 'expected a positive integer' });
       }
       if (typeof entry?.balance_version !== 'string' || !/^[a-f0-9]{64}$/.test(entry.balance_version)) {
@@ -425,21 +549,21 @@ class TablePaymentService {
     });
   }
 
+  /**
+   * A guest pays selected seats by mobile money. Body: { idempotency_key,
+   * payment_details: { phone }, seats: [{ customer_session_id, amount_rwf,
+   * balance_version }] }. The same key returns the same attempt; a different
+   * request with it is refused.
+   */
   async initiatePayment(token, customer, sessionKey, body = {}) {
     const { table, vendor, tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
-    const rawKey = body.idempotency_key;
-    if (typeof rawKey !== 'string' || !/^[A-Za-z0-9._:-]{16,128}$/.test(rawKey)) {
-      throw ApiError.badRequest('A valid idempotency_key is required.', { idempotency_key: 'expected 16-128 safe characters' });
-    }
+    const idempotencyKeyHash = parseIdempotencyKey(body.idempotency_key);
     const selections = this.#parseSelection(body.seats);
     const details = parsePaymentDetails('mobile_money', body.payment_details);
-    const idempotencyKeyHash = hash(rawKey);
     const requestHash = hash(JSON.stringify({
       method: 'mobile_money',
       phone: details.phone,
-      seats: selections
-        .map((entry) => [String(entry.customer_session_id), entry.amount_rwf, entry.balance_version])
-        .sort((a, b) => a[0].localeCompare(b[0])),
+      seats: selectionFingerprint(selections),
     }));
     const previous = await Payment.findOne({
       payer_customer_session_id: customerSession._id,
@@ -465,10 +589,8 @@ class TablePaymentService {
       if (!selectedSession) throw ApiError.notFound('One of the selected seats is no longer active.', 'SEAT_SESSION_NOT_FOUND');
       if (String(selectedSession._id) !== String(customerSession._id)) {
         const grant = (tableSession.payment_authorizations || []).find((entry) =>
-          entry.status === 'authorized' &&
-          String(entry.payer_customer_session_id) === String(customerSession._id) &&
-          String(entry.beneficiary_customer_session_id) === String(selectedSession._id) &&
-          entry.expires_at > now
+          isActiveGrant(entry, customerSession._id, now) &&
+          String(entry.beneficiary_customer_session_id) === String(selectedSession._id)
         );
         if (!grant) throw ApiError.forbidden('The customer in one selected seat has not authorized this payment.', 'PAYMENT_AUTHORIZATION_REQUIRED');
         authorizationBySession.set(String(selectedSession._id), grant._id);
@@ -482,12 +604,7 @@ class TablePaymentService {
     for (const selection of selections) {
       const balance = balanceBySession.get(String(selection.customer_session_id));
       if (!balance?.payable) {
-        const code = balance?.payment_status === 'staff_reconciliation_required'
-          ? 'LEGACY_PAYMENT_RECONCILIATION_REQUIRED'
-          : balance?.payment_status === 'payment_pending'
-            ? 'SEAT_PAYMENT_PENDING'
-            : 'SEAT_NOT_PAYABLE';
-        throw ApiError.conflict('A selected seat cannot be paid right now. Refresh the balances and try again.', code);
+        throw ApiError.conflict('A selected seat cannot be paid right now. Refresh the balances and try again.', notPayableCode(balance));
       }
       if (!constantTimeEqual(balance.balance_version, selection.balance_version)) {
         throw ApiError.conflict('A selected seat balance changed. Review the updated breakdown before paying.', 'SEAT_BALANCE_CHANGED');
@@ -495,22 +612,8 @@ class TablePaymentService {
       if (selection.amount_rwf > balance.balance_rwf) {
         throw ApiError.badRequest('A selected amount is more than that seat currently owes.', { amount_rwf: `at most ${balance.balance_rwf}` });
       }
-      let remaining = selection.amount_rwf;
-      for (const row of balance.orders) {
-        if (row.due <= 0 || !row.invoice || !row.version) continue;
-        const amount = Math.min(row.due, remaining);
-        planned.push({
-          order_id: row.order._id,
-          invoice_id: row.invoice._id,
-          customer_session_id: selection.customer_session_id,
-          seat_number: balance.seat_number,
-          amount_rwf: amount,
-          authorization_id: authorizationBySession.get(String(selection.customer_session_id)) || null,
-          balance_version: row.version,
-        });
-        remaining -= amount;
-        if (!remaining) break;
-      }
+      const { lines, remaining } = splitAcrossOrders(balance, selection, authorizationBySession.get(String(selection.customer_session_id)) || null);
+      planned.push(...lines);
       if (remaining) throw ApiError.conflict('This seat balance needs staff reconciliation before it can be paid online.', 'LEGACY_PAYMENT_RECONCILIATION_REQUIRED');
     }
 
@@ -557,27 +660,12 @@ class TablePaymentService {
       return serializedPayment(raced);
     }
 
-    const orderIds = [...new Set(planned.map((entry) => String(entry.order_id)))];
-    const reserved = await Order.updateMany(
-      {
-        _id: { $in: orderIds },
-        vendor_id: vendor._id,
-        table_session_id: tableSession._id,
-        payment_status: { $ne: 'paid' },
-        status: { $ne: 'cancelled' },
-        payment_lock_id: null,
-      },
-      { $set: { payment_lock_id: payment._id, payment_lock_expires_at: null } }
-    );
-    const reservedCount = reserved.modifiedCount ?? reserved.nModified ?? 0;
-    if (reservedCount !== orderIds.length) {
-      await Order.updateMany({ payment_lock_id: payment._id }, { $set: { payment_lock_id: null, payment_lock_expires_at: null } });
-      await Payment.updateOne({ _id: payment._id, status: 'processing' }, {
-        $set: { status: 'failed', failure_reason: 'A selected seat is being paid by another attempt.' },
-      });
+    if (!(await lockOrders(payment, planned, { vendorId: vendor._id, tableSessionId: tableSession._id }))) {
+      await abandonAttempt(payment._id, 'A selected seat is being paid by another attempt.');
       throw ApiError.conflict('A selected seat is being paid by another attempt. Refresh and try again.', 'SEAT_PAYMENT_PENDING');
     }
 
+    // The seats, and their permissions, may have ended while the order locks were taken.
     const activeTableSession = await TableSession.findOne({
       _id: tableSession._id,
       status: 'active',
@@ -589,17 +677,12 @@ class TablePaymentService {
     const consentStillActive = selections.every((selection) => {
       if (String(selection.customer_session_id) === String(customerSession._id)) return true;
       return (activeTableSession?.payment_authorizations || []).some((grant) =>
-        grant.status === 'authorized' &&
-        String(grant.payer_customer_session_id) === String(customerSession._id) &&
-        String(grant.beneficiary_customer_session_id) === String(selection.customer_session_id) &&
-        grant.expires_at > new Date()
+        isActiveGrant(grant, customerSession._id, new Date()) &&
+        String(grant.beneficiary_customer_session_id) === String(selection.customer_session_id)
       );
     });
     if (!livePayer || !sessionsStillActive || !consentStillActive) {
-      await Order.updateMany({ payment_lock_id: payment._id }, { $set: { payment_lock_id: null, payment_lock_expires_at: null } });
-      await Payment.updateOne({ _id: payment._id, status: 'processing' }, {
-        $set: { status: 'failed', failure_reason: 'Seat session or payment authorization ended before payment.' },
-      });
+      await abandonAttempt(payment._id, 'Seat session or payment authorization ended before payment.');
       throw ApiError.conflict('A selected seat session or payment authorization ended. Refresh and try again.', 'PAYMENT_AUTHORIZATION_REQUIRED');
     }
 
@@ -610,10 +693,7 @@ class TablePaymentService {
       return !balance || balance.balance_version !== selection.balance_version || selection.amount_rwf > balance.balance_rwf;
     });
     if (changed) {
-      await Order.updateMany({ payment_lock_id: payment._id }, { $set: { payment_lock_id: null, payment_lock_expires_at: null } });
-      await Payment.updateOne({ _id: payment._id, status: 'processing' }, {
-        $set: { status: 'failed', failure_reason: 'Seat balance changed before payment initiation.' },
-      });
+      await abandonAttempt(payment._id, 'Seat balance changed before payment initiation.');
       throw ApiError.conflict('A selected seat balance changed. Review the updated breakdown before paying.', 'SEAT_BALANCE_CHANGED');
     }
 
@@ -645,6 +725,7 @@ class TablePaymentService {
     return serializedPayment(latest);
   }
 
+  /** The payer asks how their payment is going; a processing payment is asked from Paypack. */
   async checkPayment(token, customer, sessionKey, paymentId) {
     const { tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
     const id = parseObjectId(paymentId, 'payment_id');
@@ -662,6 +743,11 @@ class TablePaymentService {
     return serializedPayment(payment);
   }
 
+  /**
+   * Paypack reported on a seat payment (webhook, or checkPayment). Returns
+   * false when the reference is not a seat payment (the caller then tries
+   * other kinds), true otherwise. Safe to call repeatedly.
+   */
   async settleProviderPayment(providerReference, providerStatus) {
     const payment = await Payment.findOne({
       provider_reference: String(providerReference),
@@ -674,10 +760,7 @@ class TablePaymentService {
         { _id: payment._id, status: { $in: ['processing', 'pending'] } },
         { $set: { status: 'failed', failure_reason: 'Paypack reported that this payment failed.' } }
       );
-      await Order.updateMany(
-        { payment_lock_id: payment._id },
-        { $set: { payment_lock_id: null, payment_lock_expires_at: null } }
-      );
+      await unlockOrders(payment._id);
       return true;
     }
     if (providerStatus !== 'successful') return true;
@@ -690,6 +773,11 @@ class TablePaymentService {
     return true;
   }
 
+  /**
+   * Applies a successful payment to its invoices and orders, once. Refuses
+   * (staff reconciliation) when an order or invoice changed since the payer
+   * saw the balance.
+   */
   async #allocateSuccessfulPayment(payment) {
     if (!payment || payment.status !== 'successful') return;
     const orderIds = [...new Set((payment.allocations || []).map((entry) => String(entry.order_id)))];
@@ -831,6 +919,7 @@ class TablePaymentService {
     );
   }
 
+  /** Staff record an in-person payment (cash, card machine...) for selected seats. Same rules as a guest's payment. */
   async recordStaffPayment(kitchen, tableId, body = {}) {
     const tableObjectId = parseObjectId(tableId, 'table_id');
     const table = await DiningTable.findOne({
@@ -846,24 +935,18 @@ class TablePaymentService {
     }).lean();
     if (!tableSession) throw ApiError.conflict('This table has no active dining session.', 'TABLE_SESSION_NOT_ACTIVE');
 
-    const rawKey = body.idempotency_key;
-    if (typeof rawKey !== 'string' || !/^[A-Za-z0-9._:-]{16,128}$/.test(rawKey)) {
-      throw ApiError.badRequest('A valid idempotency_key is required.', { idempotency_key: 'expected 16-128 safe characters' });
-    }
+    const idempotencyKeyHash = parseIdempotencyKey(body.idempotency_key);
     const selections = this.#parseSelection(body.seats);
     const method = String(body.method || '');
     if (!IN_PERSON_METHODS.includes(method)) {
       throw ApiError.badRequest('Pick how the customer paid.', { method: `expected one of: ${IN_PERSON_METHODS.join(', ')}` });
     }
     const referenceText = parseOptionalText(body.reference, { field: 'reference', max: 80 }) || '';
-    const idempotencyKeyHash = hash(rawKey);
     const idempotencyScope = `staff:${kitchen.vendorId}:${tableSession._id}`;
     const requestHash = hash(JSON.stringify({
       method,
       reference: referenceText,
-      seats: selections
-        .map((entry) => [String(entry.customer_session_id), entry.amount_rwf, entry.balance_version])
-        .sort((a, b) => a[0].localeCompare(b[0])),
+      seats: selectionFingerprint(selections),
     }));
     const replay = async (payment) => {
       if (payment.request_hash !== requestHash) {
@@ -893,12 +976,7 @@ class TablePaymentService {
     for (const selection of selections) {
       const balance = balanceBySession.get(String(selection.customer_session_id));
       if (!balance?.payable) {
-        const code = balance?.payment_status === 'staff_reconciliation_required'
-          ? 'LEGACY_PAYMENT_RECONCILIATION_REQUIRED'
-          : balance?.payment_status === 'payment_pending'
-            ? 'SEAT_PAYMENT_PENDING'
-            : 'SEAT_NOT_PAYABLE';
-        throw ApiError.conflict('A selected seat cannot be paid right now. Refresh the balances and try again.', code);
+        throw ApiError.conflict('A selected seat cannot be paid right now. Refresh the balances and try again.', notPayableCode(balance));
       }
       if (balance.balance_version !== selection.balance_version) {
         throw ApiError.conflict('A selected seat balance changed. Refresh and confirm the amount again.', 'SEAT_BALANCE_CHANGED');
@@ -906,22 +984,8 @@ class TablePaymentService {
       if (selection.amount_rwf > balance.balance_rwf) {
         throw ApiError.badRequest('A selected amount is more than that seat currently owes.', { amount_rwf: `at most ${balance.balance_rwf}` });
       }
-      let remaining = selection.amount_rwf;
-      for (const row of balance.orders) {
-        if (row.due <= 0 || !row.invoice || !row.version) continue;
-        const amount = Math.min(row.due, remaining);
-        planned.push({
-          order_id: row.order._id,
-          invoice_id: row.invoice._id,
-          customer_session_id: selection.customer_session_id,
-          seat_number: balance.seat_number,
-          amount_rwf: amount,
-          authorization_id: null,
-          balance_version: row.version,
-        });
-        remaining -= amount;
-        if (!remaining) break;
-      }
+      const { lines, remaining } = splitAcrossOrders(balance, selection, null);
+      planned.push(...lines);
       if (remaining) throw ApiError.conflict('This seat needs staff reconciliation before it can be paid.', 'LEGACY_PAYMENT_RECONCILIATION_REQUIRED');
     }
     const total = planned.reduce((sum, entry) => sum + entry.amount_rwf, 0);
@@ -955,24 +1019,8 @@ class TablePaymentService {
       return replay(raced);
     }
 
-    const orderIds = [...new Set(planned.map((entry) => String(entry.order_id)))];
-    const reserved = await Order.updateMany(
-      {
-        _id: { $in: orderIds },
-        vendor_id: kitchen.vendorId,
-        table_session_id: tableSession._id,
-        payment_status: { $ne: 'paid' },
-        status: { $ne: 'cancelled' },
-        payment_lock_id: null,
-      },
-      { $set: { payment_lock_id: payment._id, payment_lock_expires_at: null } }
-    );
-    const reservedCount = reserved.modifiedCount ?? reserved.nModified ?? 0;
-    if (reservedCount !== orderIds.length) {
-      await Order.updateMany({ payment_lock_id: payment._id }, { $set: { payment_lock_id: null, payment_lock_expires_at: null } });
-      await Payment.updateOne({ _id: payment._id, status: 'processing' }, {
-        $set: { status: 'failed', failure_reason: 'A selected seat is being paid by another attempt.' },
-      });
+    if (!(await lockOrders(payment, planned, { vendorId: kitchen.vendorId, tableSessionId: tableSession._id }))) {
+      await abandonAttempt(payment._id, 'A selected seat is being paid by another attempt.');
       throw ApiError.conflict('A selected seat is being paid by another attempt. Refresh and try again.', 'SEAT_PAYMENT_PENDING');
     }
     const currentTableSession = await TableSession.findOne({ _id: tableSession._id, status: 'active' }).lean();
@@ -986,10 +1034,7 @@ class TablePaymentService {
       return !balance || balance.balance_version !== selection.balance_version || selection.amount_rwf > balance.balance_rwf;
     });
     if (changed) {
-      await Order.updateMany({ payment_lock_id: payment._id }, { $set: { payment_lock_id: null, payment_lock_expires_at: null } });
-      await Payment.updateOne({ _id: payment._id, status: 'processing' }, {
-        $set: { status: 'failed', failure_reason: 'Seat balance changed before recording payment.' },
-      });
+      await abandonAttempt(payment._id, 'Seat balance changed before recording payment.');
       throw ApiError.conflict('A selected seat balance changed. Refresh and confirm the amount again.', 'SEAT_BALANCE_CHANGED');
     }
 
@@ -1014,6 +1059,7 @@ class TablePaymentService {
     return this.#seatBalances(tableSession, customerSessions, null);
   }
 
+  /** The till: every active seat's balance at a table. */
   async staffSeatBalances(kitchen, tableId) {
     const id = parseObjectId(tableId, 'table_id');
     const table = await DiningTable.findOne({ _id: id, vendor_id: kitchen.vendorId, deleted_at: null }).lean();
