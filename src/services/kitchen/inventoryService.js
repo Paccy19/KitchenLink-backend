@@ -217,7 +217,9 @@ class InventoryService {
     if (low && !item.low_stock_alerted_at) {
       const claimed = await InventoryItem.findOneAndUpdate({ _id: item._id, low_stock_alerted_at: null }, { $set: { low_stock_alerted_at: new Date() } });
       if (claimed) {
-        require('./alertService').emit(item.vendor_id, 'stock', {
+        // The staff alert is saved before the stock change answers; the vendor's
+        // in-app/SMS notification below stays in the background.
+        await require('./alertService').emit(item.vendor_id, 'stock', {
           title: item.quantity <= 0 ? `${item.name} is out of stock` : `${item.name} is running low`,
           body: `${item.quantity} ${item.unit} left`,
           link: '/vendor-dashboard/inventory',
