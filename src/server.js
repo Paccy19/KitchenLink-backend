@@ -267,4 +267,10 @@ const shutdown = async (signal) => {
 process.once('SIGINT', () => shutdown('SIGINT'));
 process.once('SIGTERM', () => shutdown('SIGTERM'));
 
-start();
+// Anything that fails outside start()'s own try (the settings check, the
+// warnings) still ends the process with exit code 1, so a process manager sees
+// a failed boot, not a normal stop.
+start().catch((error) => {
+  console.error('[startup] failed:', error);
+  process.exit(1);
+});
