@@ -31,16 +31,11 @@ async function applyAsDriver(token, overrides = {}) {
   const form = new FormData();
   const fields = {
     full_name: 'Eric Driver',
-    national_id_number: '1199080012345678',
-    licence_number: 'RW-DL-445566',
-    licence_expiry: later(24 * 365),
-    vehicle: JSON.stringify({ make: 'Toyota', model: 'Corolla', colour: 'Silver', plate_number: 'RAB 123 C', year: 2015, seats: 3 }),
+    vehicle: JSON.stringify({ make: 'Toyota Corolla', colour: 'Silver', plate_number: 'RAB 123 C', seats: 3 }),
     ...overrides,
   };
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append('licence', new Blob([PDF], { type: 'application/pdf' }), 'licence.pdf');
-  form.append('national_id', new Blob([PDF], { type: 'application/pdf' }), 'id.pdf');
-  form.append('vehicle_registration', new Blob([PDF], { type: 'application/pdf' }), 'reg.pdf');
   form.append('profile_photo', new Blob([PNG], { type: 'image/png' }), 'me.png');
   const res = await fetch(`${h.baseUrl()}/taxi/driver`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
   return { status: res.status, body: await res.json() };
@@ -83,18 +78,19 @@ test('taxi is closed until the server opens it', async () => {
   assert.deepEqual(ok(await h.api('GET', '/taxi/status')).payment_methods, ['mobile_money'], 'paid in the app, like an order');
 });
 
-test('driver mode: apply with documents, wait for verification, then post a ride (no price to set)', async () => {
+test('driver mode: apply with a licence photo and the car, wait for verification, then post a ride (no price to set)', async () => {
   const c = await h.createCustomer('Aline Driver');
   const form = new FormData();
-  form.append('national_id_number', '1199080012345678');
-  const noDocs = await fetch(`${h.baseUrl()}/taxi/driver`, { method: 'POST', headers: { Authorization: `Bearer ${c.token}` }, body: form });
-  assert.equal(noDocs.status, 400);
-  assert.equal(await applyAsDriver(c.token, { national_id_number: '123' }).then((r) => r.status), 400, 'a Rwandan ID has 16 digits');
+  form.append('vehicle', JSON.stringify({ make: 'Toyota Corolla', colour: 'Silver', plate_number: 'RAB 123 C', seats: 3 }));
+  const noLicence = await fetch(`${h.baseUrl()}/taxi/driver`, { method: 'POST', headers: { Authorization: `Bearer ${c.token}` }, body: form });
+  assert.equal(noLicence.status, 400);
+  assert.deepEqual(Object.keys((await noLicence.json()).error.details), ['licence'], 'only the licence photo is missing: no ID, licence number or registration asked');
+  assert.equal(await applyAsDriver(c.token, { vehicle: JSON.stringify({ make: 'Toyota', colour: 'Red', plate_number: '!', seats: 3 }) }).then((r) => r.status), 400, 'a plate has letters and digits');
 
   const applied = ok(await applyAsDriver(c.token), 201);
   assert.equal(applied.driver.status, 'pending');
   assert.equal(applied.can_publish, false);
-  assert.equal(applied.driver.documents.length, 3);
+  assert.equal(applied.driver.documents.length, 1);
   const pending = await publish(c.token);
   assert.equal(pending.status, 403);
   assert.equal(pending.body.error.code, 'DRIVER_NOT_VERIFIED');
@@ -132,7 +128,7 @@ test('the rides list: every upcoming ride with a free seat, soonest first, a des
   assert.ok(ids.indexOf(sooner.id) < ids.indexOf(later2.id), 'soonest first');
   assert.ok(!ids.includes(draft.id), 'drafts are not listed');
   const ride = rides.find((r) => r.id === sooner.id);
-  assert.equal(ride.driver.vehicle.make, 'Toyota');
+  assert.equal(ride.driver.vehicle.make, 'Toyota Corolla');
   assert.equal(ride.driver.phone, undefined, 'no phone numbers');
   assert.ok(ride.price_per_seat_rwf > 0);
   assert.equal(ok(await h.api('GET', '/taxi/rides')).rides.length >= 2, true, 'no sign-in needed to look');

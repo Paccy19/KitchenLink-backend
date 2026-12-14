@@ -355,9 +355,10 @@ class TaxiService {
 
   /**
    * POST /taxi/driver — become a driver (or send corrected details while
-   * pending / after a rejection). Multipart: fields + files `licence`,
-   * `national_id`, `vehicle_registration` (required the first time),
-   * `insurance` and `profile_photo` (optional).
+   * pending / after a rejection). Kept short: a photo of the driving licence
+   * (`licence`, required the first time) and the car: `vehicle` { make (the
+   * car, e.g. "Toyota Corolla"), colour, plate_number, seats }. The name and
+   * phone come from the account; `profile_photo` is optional.
    */
   async applyDriver(customer, body = {}, files = {}) {
     assertOpen();
@@ -370,25 +371,17 @@ class TaxiService {
       throw ApiError.conflict(existing.status === 'approved' ? 'You are already a verified driver.' : 'Your driver account is suspended. Contact KitchenLink support.', 'DRIVER_EXISTS');
     }
     const vehicle = typeof body.vehicle === 'string' ? (() => { try { return JSON.parse(body.vehicle); } catch { return null; } })() : body.vehicle;
-    if (!vehicle || typeof vehicle !== 'object') throw ApiError.badRequest('vehicle is required.', { vehicle: 'expected { make, model, colour, plate_number, year, seats }' });
-    const nationalId = text(body.national_id_number, { field: 'national_id_number', max: 20, required: true }).replace(/\s/g, '');
-    if (!/^\d{16}$/.test(nationalId)) throw ApiError.badRequest('national_id_number must be the 16 digits of a Rwandan ID.', { national_id_number: 'expected 16 digits' });
+    if (!vehicle || typeof vehicle !== 'object') throw ApiError.badRequest('Tell us about your car.', { vehicle: 'expected { make, colour, plate_number, seats }' });
     const plate = text(vehicle.plate_number, { field: 'vehicle.plate_number', max: 12, required: true }).toUpperCase().replace(/\s+/g, ' ');
-    if (!/^[A-Z0-9 ]{5,12}$/.test(plate)) throw ApiError.badRequest('vehicle.plate_number is not a valid plate (e.g. RAB 123 C).', { 'vehicle.plate_number': 'expected letters and digits' });
-    const expiry = parseDate(body.licence_expiry, 'licence_expiry');
-    if (expiry.getTime() < Date.now()) throw ApiError.badRequest('Your driving licence has expired.', { licence_expiry: 'must be in the future' });
+    if (!/^[A-Z0-9 ]{5,12}$/.test(plate)) throw ApiError.badRequest('That is not a valid plate number (e.g. RAB 123 C).', { 'vehicle.plate_number': 'expected letters and digits' });
     const fields = {
-      full_name: text(body.full_name ?? account.name, { field: 'full_name', max: 80, required: true, min: 3 }),
+      full_name: text(body.full_name || account.name, { field: 'full_name', max: 80, required: true, min: 2 }),
       phone: account.phone_number,
-      national_id_number: nationalId,
-      licence_number: text(body.licence_number, { field: 'licence_number', max: 30, required: true, min: 5 }),
-      licence_expiry: expiry,
       vehicle: {
-        make: text(vehicle.make, { field: 'vehicle.make', max: 40, required: true }),
-        model: text(vehicle.model, { field: 'vehicle.model', max: 40, required: true }),
-        colour: text(vehicle.colour, { field: 'vehicle.colour', max: 30 }),
+        make: text(vehicle.make, { field: 'vehicle.make', max: 60, required: true }),
+        model: text(vehicle.model, { field: 'vehicle.model', max: 40 }),
+        colour: text(vehicle.colour, { field: 'vehicle.colour', max: 30, required: true }),
         plate_number: plate,
-        year: vehicle.year === undefined || vehicle.year === null || vehicle.year === '' ? null : wholeNumber(vehicle.year, { field: 'vehicle.year', min: 1980, max: new Date().getFullYear() + 1 }),
         seats: wholeNumber(vehicle.seats, { field: 'vehicle.seats', min: 1, max: T().seatsMax }),
       },
     };
@@ -403,9 +396,8 @@ class TaxiService {
       if (index >= 0) docs[index] = doc;
       else docs.push(doc);
     }
-    const missing = ['licence', 'national_id', 'vehicle_registration'].filter((kind) => !docs.some((d) => d.kind === kind));
-    if (missing.length) {
-      throw ApiError.badRequest(`Add a photo or PDF of your ${missing.map((k) => labels[k].toLowerCase()).join(', ')}.`, Object.fromEntries(missing.map((k) => [k, 'required'])));
+    if (!docs.some((d) => d.kind === 'licence')) {
+      throw ApiError.badRequest('Add a photo of your driving licence.', { licence: 'required' });
     }
     const photo = (files.profile_photo || [])[0];
     const update = {
@@ -423,7 +415,7 @@ class TaxiService {
     notificationService.notifyAdmin({
       type: 'driver_application',
       title: existing ? 'Taxi driver updated their application' : 'New taxi driver application',
-      body: `${driver.full_name} (${driver.vehicle.make} ${driver.vehicle.model}, ${driver.vehicle.plate_number}) wants to drive passengers.`,
+      body: `${driver.full_name} (${[driver.vehicle.make, driver.vehicle.model].filter(Boolean).join(' ')}, ${driver.vehicle.plate_number}) wants to drive passengers.`,
       link: '/admin-dashboard/people/taxi-drivers',
     }).catch(() => null);
     return { driver: serializeDriver(driver, { full: true }), can_publish: false };

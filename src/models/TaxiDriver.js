@@ -14,20 +14,23 @@ const taxiDriverSchema = new mongoose.Schema(
     full_name: { type: String, required: true, trim: true },
     // The account's phone (verified by its sign-in code) at application time.
     phone: { type: String, required: true, trim: true },
-    national_id_number: { type: String, required: true, trim: true },
-    licence_number: { type: String, required: true, trim: true },
-    licence_expiry: { type: Date, required: true },
+    // Older applications only: new drivers send just the licence photo and their car.
+    national_id_number: { type: String, default: '', trim: true },
+    licence_number: { type: String, default: '', trim: true },
+    licence_expiry: { type: Date, default: null },
     profile_photo_url: { type: String, default: '' },
     vehicle: {
       make: { type: String, required: true, trim: true },
-      model: { type: String, required: true, trim: true },
+      // The car is one field ("Toyota Corolla") in `make`; model only on older applications.
+      model: { type: String, default: '', trim: true },
       colour: { type: String, default: '', trim: true },
       plate_number: { type: String, required: true, trim: true, uppercase: true },
       year: { type: Number, min: 1980, default: null },
       // Passenger seats (the driver not counted).
       seats: { type: Number, min: 1, max: 8, required: true },
     },
-    // Licence, national ID, vehicle registration (private files: admins only).
+    // The driving licence (private files: admins only); older applications also
+    // have a national ID, vehicle registration or insurance.
     verification_documents: [
       {
         _id: false,
