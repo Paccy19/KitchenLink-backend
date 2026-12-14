@@ -11,6 +11,10 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// The snapshot records the dispatch radius, so pin it before the test server
+// loads the config: otherwise it comes from each machine's .env (8 locally,
+// the code default 7.5 in CI, which has no .env), and CI fails on "radius_km".
+process.env.DELIVERY_RADIUS_KM = '8';
 const h = require('../helpers/testServer');
 
 const SNAPSHOT_FILE = path.join(__dirname, '__snapshots__', 'delivery.snapshot.json');
