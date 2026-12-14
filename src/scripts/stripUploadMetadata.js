@@ -33,4 +33,7 @@ const { stripImageFileMetadata } = require('../utils/imageMetadata');
     }
   }
   console.log(`Done: ${cleaned} image(s) saved without metadata; ${skipped} other file(s) left as they are.`);
-})();
+})().catch((error) => {
+  console.error('[strip:metadata] failed:', error);
+  process.exit(1);
+});
