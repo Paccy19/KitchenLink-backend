@@ -1,7 +1,7 @@
 // Snapshot of the delivery worker flows (services/deliveryService.js),
 // recorded before its readability refactor (B7) so the refactor can prove
 // nothing changed. Each step records the response and, for the order
-// involved, its Order, Delivery, notifications and ledger entries, plus the
+// involved, its Order, Delivery and ledger entries, plus the
 // state of every test driver. Ids, times, codes, hashes and phone numbers are
 // masked; clock-dependent checks (late pickups) run with a fixed "now".
 //
@@ -67,18 +67,15 @@ async function records(orderId) {
     .sort({ name: 1 })
     .lean();
   if (!orderId) return { drivers: driverState.map(strip) };
-  const [order, deliveries, notifications, ledger] = await Promise.all([
+  const [order, deliveries, ledger] = await Promise.all([
     models.Order.findById(orderId).select('status status_history payment_status settlement_status rider_payout_rwf vendor_payout_rwf commission_rwf delivery_fee_rwf rider driver_id cancelled_at cancel_reason').lean(),
     models.Delivery.find({ order_id: orderId }).sort({ _id: 1 }).lean(),
-    models.Notification.find({ order_id: orderId }).select('type title body').sort({ _id: 1 }).lean(),
     models.Transaction.find({ order_id: orderId }).sort({ _id: 1 }).lean(),
   ]);
   return {
     order: order && strip(order),
     // Offers go to several workers at once, so their order in the lists is not meaningful.
     deliveries: deliveries.map(strip).map(sortOffers),
-    // Several notifications can be written at the same moment: sorted by content, not by write order.
-    notifications: notifications.map(({ type, title, body }) => ({ type, title, body })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
     ledger: ledger.map((t) => ({ type: t.type, direction: t.direction, status: t.status, amount_rwf: t.amount_rwf, description: t.description })),
     drivers: driverState.map(strip),
   };
@@ -131,8 +128,23 @@ const codeSentAfter = (count) => {
   return mail ? mail.text.match(/ is (\d{6})\b/)[1] : null;
 };
 
+// Notifications are sent in the background, so they are recorded when sent
+// (every notify* call, masked) and compared as one sorted list at the end.
+const notificationsSent = [];
+function recordNotifications(service) {
+  for (const key of Object.getOwnPropertyNames(Object.getPrototypeOf(service))) {
+    if (!key.startsWith('notify') || typeof service[key] !== 'function') continue;
+    const original = service[key].bind(service);
+    service[key] = (...args) => {
+      notificationsSent.push(JSON.stringify(masked({ notify: key, args })));
+      return original(...args);
+    };
+  }
+}
+
 before(async () => {
   await h.start();
+  recordNotifications(require('../../src/services/notificationService'));
   models = require('../../src/models');
   config = require('../../src/config');
   ({ signToken } = require('../../src/utils/jwt'));
@@ -249,6 +261,8 @@ test('delivery flows give exactly the recorded responses and records', async () 
   await job('assert cancellable: no delivery accepted', () => deliveryService.assertCancellable(fourth).then(() => 'ok'), fourth);
 
   /* ------------------------------ compare ------------------------------ */
+  await settle();
+  steps.push({ name: 'notifications sent (sorted)', notifications: notificationsSent.sort().map((n) => JSON.parse(n)) });
   const text = (value) => JSON.stringify(value, null, 2);
   if (process.env.UPDATE_SNAPSHOTS === '1') {
     fs.mkdirSync(path.dirname(SNAPSHOT_FILE), { recursive: true });

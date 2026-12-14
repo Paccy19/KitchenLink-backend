@@ -774,28 +774,6 @@
           "updated_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -984,28 +962,6 @@
           "updated_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -1191,28 +1147,6 @@
           "late_history": [],
           "created_at": "<time>",
           "updated_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
         }
       ],
       "ledger": [
@@ -1574,33 +1508,6 @@
           "assigned_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -1808,33 +1715,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
         }
       ],
       "ledger": [
@@ -2228,33 +2108,6 @@
           "assigned_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -2462,33 +2315,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
         }
       ],
       "ledger": [
@@ -2813,38 +2639,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -3181,38 +2975,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -3567,48 +3329,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -4016,48 +3736,6 @@
           "picked_up_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -4304,48 +3982,6 @@
           "updated_at": "<time>",
           "assigned_at": "<time>",
           "picked_up_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -4597,48 +4233,6 @@
           "updated_at": "<time>",
           "assigned_at": "<time>",
           "picked_up_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -5073,53 +4667,6 @@
           "out_for_delivery_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -5383,53 +4930,6 @@
           "assigned_at": "<time>",
           "picked_up_at": "<time>",
           "out_for_delivery_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -5698,53 +5198,6 @@
           "out_for_delivery_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -6005,53 +5458,6 @@
           "assigned_at": "<time>",
           "picked_up_at": "<time>",
           "out_for_delivery_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -6317,53 +5723,6 @@
           "assigned_at": "<time>",
           "picked_up_at": "<time>",
           "out_for_delivery_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -6855,63 +6214,6 @@
           "delivered_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order completed",
-          "body": "<order_number> was delivered. 4,250 RWF was added to your wallet."
-        },
-        {
-          "type": "order_update",
-          "title": "Order delivered",
-          "body": "<order_number> was delivered. Enjoy your meal!"
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -7209,63 +6511,6 @@
           "otp_verified_at": "<time>",
           "completed_at": "<time>",
           "delivered_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery worker is on the way",
-          "body": "Your delivery worker is on the way with order <order_number>. Have the confirmation code we sent by email to de•••••••••••••••@kitchenlink.test ready, and give it to them only once you have your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_ready",
-          "title": "Food is ready — collect it now",
-          "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Amani accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order completed",
-          "body": "<order_number> was delivered. 4,250 RWF was added to your wallet."
-        },
-        {
-          "type": "order_update",
-          "title": "Order delivered",
-          "body": "<order_number> was delivered. Enjoy your meal!"
         }
       ],
       "ledger": [
@@ -8602,38 +7847,6 @@
           "updated_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -9041,48 +8254,6 @@
           "assigned_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -9311,48 +8482,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -9585,53 +8714,6 @@
           "assigned_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -9860,53 +8942,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -10144,63 +9179,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -10462,93 +9440,6 @@
           "assigned_at": null
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -10804,93 +9695,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": null
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -11283,93 +10087,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": null
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -11859,103 +10576,6 @@
           "assigned_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Diane accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -12267,103 +10887,6 @@
           "assigned_at": null
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Diane accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -12650,118 +11173,6 @@
           "created_at": "<time>",
           "updated_at": "<time>",
           "assigned_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_update",
-          "title": "Order assigned to you",
-          "body": "Support assigned you <order_number>. The food is ready. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker assigned",
-          "body": "Amani was assigned to <order_number> by support and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker assigned",
-          "body": "Amani will deliver <order_number>."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Diane accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -13276,118 +11687,6 @@
           "picked_up_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_update",
-          "title": "Order assigned to you",
-          "body": "Support assigned you <order_number>. The food is ready. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker assigned",
-          "body": "Amani was assigned to <order_number> by support and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker assigned",
-          "body": "Amani will deliver <order_number>."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Diane accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -13691,118 +11990,6 @@
           "updated_at": "<time>",
           "assigned_at": "<time>",
           "picked_up_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order taken away — too late",
-          "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it."
-        },
-        {
-          "type": "delivery_code",
-          "title": "Delivery confirmation code sent",
-          "body": "We sent the confirmation code for order <order_number> by email to de•••••••••••••••@kitchenlink.test. Give it to the delivery worker only after you receive your food."
-        },
-        {
-          "type": "delivery_late",
-          "title": "Late pickup",
-          "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order ready for pickup",
-          "body": "An order at Delivery Snapshot Kitchen is ready to be picked up (Nyarugenge), 0.1 km from you. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_pickup_reminder",
-          "title": "5 minutes left to collect",
-          "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "delivery_update",
-          "title": "Order assigned to you",
-          "body": "Support assigned you <order_number>. The food is ready. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late order re-offered",
-          "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers."
-        },
-        {
-          "type": "late_pickup",
-          "title": "Late pickup",
-          "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker assigned",
-          "body": "Amani was assigned to <order_number> by support and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker assigned",
-          "body": "Amani will deliver <order_number>."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Diane accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
-        },
-        {
-          "type": "order_update",
-          "title": "Finding a new delivery worker",
-          "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker."
-        },
-        {
-          "type": "order_update",
-          "title": "Order accepted",
-          "body": "The kitchen accepted <order_number> and will start preparing it."
         }
       ],
       "ledger": [
@@ -14334,38 +12521,6 @@
           "assigned_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -14736,53 +12891,6 @@
           "cancelled_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order cancelled",
-          "body": "<order_number> was cancelled (Order cancelled by the customer). You don't need to collect it."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order cancelled by the customer",
-          "body": "<order_number> was cancelled: Wrong address Stop preparing it."
-        },
-        {
-          "type": "refund_update",
-          "title": "Refund to send",
-          "body": "5,800 RWF for cancelled order <order_number> goes back to MTN MoMo <phone>."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -15004,53 +13112,6 @@
           "updated_at": "<time>",
           "assigned_at": "<time>",
           "cancelled_at": "<time>"
-        }
-      ],
-      "notifications": [
-        {
-          "type": "delivery_cancelled",
-          "title": "Order cancelled",
-          "body": "<order_number> was cancelled (Order cancelled by the customer). You don't need to collect it."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_taken",
-          "title": "Order assigned to another delivery worker",
-          "body": "<order_number> has been assigned to another delivery worker."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        },
-        {
-          "type": "order_update",
-          "title": "Delivery worker on the way",
-          "body": "Bosco accepted <order_number> and is coming to collect it."
-        },
-        {
-          "type": "order_update",
-          "title": "Order cancelled by the customer",
-          "body": "<order_number> was cancelled: Wrong address Stop preparing it."
-        },
-        {
-          "type": "refund_update",
-          "title": "Refund to send",
-          "body": "5,800 RWF for cancelled order <order_number> goes back to MTN MoMo <phone>."
         }
       ],
       "ledger": [
@@ -15414,28 +13475,6 @@
           "updated_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -15734,28 +13773,6 @@
           "updated_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -15993,28 +14010,6 @@
           "updated_at": "<time>"
         }
       ],
-      "notifications": [
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "delivery_offer",
-          "title": "New order to deliver",
-          "body": "A new order was just placed at Delivery Snapshot Kitchen (Nyarugenge), 0.1 km from you. First to accept delivers it. Earn 800 RWF."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order placed",
-          "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen."
-        },
-        {
-          "type": "order_placed",
-          "title": "New order",
-          "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing."
-        }
-      ],
       "ledger": [
         {
           "type": "order_payment",
@@ -16071,5 +14066,755 @@
         }
       ]
     }
+  },
+  {
+    "name": "notifications sent (sorted)",
+    "notifications": [
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "late_pickup",
+            "title": "Late order re-offered",
+            "body": "<order_number> was taken from Bosco after 31 minutes and offered to other nearby delivery workers.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/orders?order=<id>",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "late_pickup",
+            "title": "Late pickup",
+            "body": "<order_number> has waited over 15 minutes at the kitchen and the delivery worker hasn't collected it. Call a nearby worker to take over, or it will be re-offered automatically.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/deliveries?tab=late",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "order_placed",
+            "title": "New order placed",
+            "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/orders?order=<id>",
+            "data": {
+              "order_id": "<id>",
+              "order_number": "<order_number>",
+              "vendor_name": "Delivery Snapshot Kitchen",
+              "total_rwf": 5800,
+              "payment_status": "paid",
+              "order_type": "immediate",
+              "scheduled_for": null
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "order_placed",
+            "title": "New order placed",
+            "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/orders?order=<id>",
+            "data": {
+              "order_id": "<id>",
+              "order_number": "<order_number>",
+              "vendor_name": "Delivery Snapshot Kitchen",
+              "total_rwf": 5800,
+              "payment_status": "paid",
+              "order_type": "immediate",
+              "scheduled_for": null
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "order_placed",
+            "title": "New order placed",
+            "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/orders?order=<id>",
+            "data": {
+              "order_id": "<id>",
+              "order_number": "<order_number>",
+              "vendor_name": "Delivery Snapshot Kitchen",
+              "total_rwf": 5800,
+              "payment_status": "paid",
+              "order_type": "immediate",
+              "scheduled_for": null
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "order_placed",
+            "title": "New order placed",
+            "body": "<order_number> · 5,800 RWF at Delivery Snapshot Kitchen.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/orders?order=<id>",
+            "data": {
+              "order_id": "<id>",
+              "order_number": "<order_number>",
+              "vendor_name": "Delivery Snapshot Kitchen",
+              "total_rwf": 5800,
+              "payment_status": "paid",
+              "order_type": "immediate",
+              "scheduled_for": null
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyAdmin",
+        "args": [
+          {
+            "type": "refund_update",
+            "title": "Refund to send",
+            "body": "5,800 RWF for cancelled order <order_number> goes back to MTN MoMo <phone>.",
+            "orderId": "<id>",
+            "link": "/admin-dashboard/refunds?refund=<id>"
+          }
+        ]
+      },
+      {
+        "notify": "notifyCustomerOrder",
+        "args": [
+          "<id>",
+          {
+            "orderId": "<id>",
+            "orderNumber": "<order_number>",
+            "title": "Delivery worker assigned",
+            "body": "Amani will deliver <order_number>."
+          }
+        ]
+      },
+      {
+        "notify": "notifyCustomerOrder",
+        "args": [
+          "<id>",
+          {
+            "orderId": "<id>",
+            "orderNumber": "<order_number>",
+            "title": "Finding a new delivery worker",
+            "body": "The delivery worker for <order_number> was delayed, so we're finding you a new one. Sorry for the wait."
+          }
+        ]
+      },
+      {
+        "notify": "notifyCustomerOrder",
+        "args": [
+          "<id>",
+          {
+            "orderId": "<id>",
+            "orderNumber": "<order_number>",
+            "title": "Order accepted",
+            "body": "The kitchen accepted <order_number> and will start preparing it."
+          }
+        ]
+      },
+      {
+        "notify": "notifyCustomerOrder",
+        "args": [
+          "<id>",
+          {
+            "orderId": "<id>",
+            "orderNumber": "<order_number>",
+            "title": "Order accepted",
+            "body": "The kitchen accepted <order_number> and will start preparing it."
+          }
+        ]
+      },
+      {
+        "notify": "notifyCustomerOrder",
+        "args": [
+          "<id>",
+          {
+            "orderId": "<id>",
+            "orderNumber": "<order_number>",
+            "title": "Order delivered",
+            "body": "<order_number> was delivered. Enjoy your meal!"
+          }
+        ]
+      },
+      {
+        "notify": "notifyDeliveryCodeSent",
+        "args": [
+          "<id>",
+          {
+            "orderNumber": "<order_number>",
+            "orderId": "<id>",
+            "channel": "email",
+            "sentTo": "de•••••••••••••••@kitchenlink.test",
+            "reminder": false
+          }
+        ]
+      },
+      {
+        "notify": "notifyDeliveryCodeSent",
+        "args": [
+          "<id>",
+          {
+            "orderNumber": "<order_number>",
+            "orderId": "<id>",
+            "channel": "email",
+            "sentTo": "de•••••••••••••••@kitchenlink.test",
+            "reminder": false
+          }
+        ]
+      },
+      {
+        "notify": "notifyDeliveryCodeSent",
+        "args": [
+          "<id>",
+          {
+            "orderNumber": "<order_number>",
+            "orderId": "<id>",
+            "channel": "email",
+            "sentTo": "de•••••••••••••••@kitchenlink.test",
+            "reminder": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_cancelled",
+            "title": "Order cancelled",
+            "body": "<order_number> was cancelled (Order cancelled by the customer). You don't need to collect it.",
+            "orderId": "<id>",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            },
+            "sms": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_cancelled",
+            "title": "Order taken away — too late",
+            "body": "<order_number> was given to another delivery worker because you didn't collect it within 31 minutes. Don't go to the kitchen for it.",
+            "orderId": "<id>",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>",
+              "reason": "late_pickup"
+            },
+            "sms": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_late",
+            "title": "Late pickup",
+            "body": "<order_number> has been ready for over 15 minutes. Collect it now. If it isn't collected by <hh:mm>, it will be given to another delivery worker.",
+            "orderId": "<id>",
+            "link": "/driver-dashboard/active",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            },
+            "sms": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_pickup_reminder",
+            "title": "5 minutes left to collect",
+            "body": "<order_number> is waiting at the kitchen. Collect it within 5 minutes, or it will be given to another delivery worker at <hh:mm>.",
+            "orderId": "<id>",
+            "link": "/driver-dashboard/active",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            },
+            "sms": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_ready",
+            "title": "Food is ready — collect it now",
+            "body": "<order_number> is ready at the kitchen. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else.",
+            "orderId": "<id>",
+            "link": "/driver-dashboard/active",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>",
+              "pickup_due_at": "<time>"
+            },
+            "sms": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_taken",
+            "title": "Order assigned to another delivery worker",
+            "body": "<order_number> has been assigned to another delivery worker.",
+            "orderId": "<id>",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_taken",
+            "title": "Order assigned to another delivery worker",
+            "body": "<order_number> has been assigned to another delivery worker.",
+            "orderId": "<id>",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_taken",
+            "title": "Order assigned to another delivery worker",
+            "body": "<order_number> has been assigned to another delivery worker.",
+            "orderId": "<id>",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriver",
+        "args": [
+          "<id>",
+          {
+            "type": "delivery_update",
+            "title": "Order assigned to you",
+            "body": "Support assigned you <order_number>. The food is ready. When the food is ready, collect it within 15 minutes. After 30 minutes it goes to someone else.",
+            "orderId": "<id>",
+            "link": "/driver-dashboard/active",
+            "data": {
+              "delivery_id": "<id>",
+              "order_number": "<order_number>"
+            },
+            "sms": true
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": false,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": true,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyDriverOffer",
+        "args": [
+          "<id>",
+          {
+            "vendorName": "Delivery Snapshot Kitchen",
+            "orderNumber": "<order_number>",
+            "pickupNeighborhood": "Nyarugenge",
+            "earningsRwf": 800,
+            "orderId": "<id>",
+            "deliveryId": "<id>",
+            "expiresAt": "<time>",
+            "ready": true,
+            "distanceKm": 0.08024116878452153
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_placed",
+            "title": "New order",
+            "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_placed",
+            "title": "New order",
+            "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_placed",
+            "title": "New order",
+            "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_placed",
+            "title": "New order",
+            "body": "<order_number> · 5,000 RWF of food. Accept it to start preparing.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Delivery worker assigned",
+            "body": "Amani was assigned to <order_number> by support and is coming to collect it.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Delivery worker on the way",
+            "body": "Amani accepted <order_number> and is coming to collect it.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Delivery worker on the way",
+            "body": "Bosco accepted <order_number> and is coming to collect it.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Delivery worker on the way",
+            "body": "Bosco accepted <order_number> and is coming to collect it.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Delivery worker on the way",
+            "body": "Diane accepted <order_number> and is coming to collect it.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Finding a new delivery worker",
+            "body": "The delivery worker for <order_number> was too late to collect it. We're finding a new one — keep the order ready and hand it only to the new worker.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Order cancelled by the customer",
+            "body": "<order_number> was cancelled: Wrong address Stop preparing it.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      },
+      {
+        "notify": "notifyVendor",
+        "args": [
+          "<id>",
+          {
+            "type": "order_update",
+            "title": "Order completed",
+            "body": "<order_number> was delivered. 4,250 RWF was added to your wallet.",
+            "orderId": "<id>",
+            "link": "/vendor-dashboard/orders?order=<id>",
+            "data": {
+              "order_number": "<order_number>"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]
