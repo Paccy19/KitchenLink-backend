@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  # Only src/services/kitchen/ for now (see eslint.config.js); widened after the full-src clean-up.
+  # All of src/ (see eslint.config.js); any finding or warning fails the job.
   lint:
     runs-on: ubuntu-latest
     steps:
