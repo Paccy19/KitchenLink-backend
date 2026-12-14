@@ -499,8 +499,13 @@ class OrderService {
       return null;
     });
     if (!delivery) return;
-    deliveryService.dispatch({ deliveryId: delivery._id }).catch((error) =>
-      console.error(`[delivery] could not offer ${order?.order_number} to delivery workers:`, error.message)
+    // Through runInBackground so tests can wait for it (drain); the failure
+    // message stays the same.
+    runInBackground(
+      'orderService: dispatch',
+      deliveryService.dispatch({ deliveryId: delivery._id }).catch((error) =>
+        console.error(`[delivery] could not offer ${order?.order_number} to delivery workers:`, error.message)
+      )
     );
   }
 
