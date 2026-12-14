@@ -615,28 +615,47 @@ orderSchema.post('findOneAndUpdate', function syncSpecialDelivery(doc) {
 });
 
 // However an order is cancelled (kitchen, customer, admin, sweep), its
-// department tickets stop and its lines leave the bill.
-orderSchema.post('findOneAndUpdate', function cancelTicketsAndBill(doc) {
+// department tickets stop, store products go back on the shelf and its lines
+// leave the bill. When this update is the one that cancels the order, the
+// cancel waits for that work (bug #20), so whoever answered sees it done;
+// the three steps run side by side (one failing never stops the others) and
+// a failure is logged, never thrown into the cancel. Later updates of an
+// already-cancelled order finish any leftover work in the background, as before.
+orderSchema.pre('findOneAndUpdate', function noteCancelling() {
+  const update = this.getUpdate() || {};
+  this._cancelsOrder = (update.$set?.status ?? update.status) === 'cancelled';
+});
+orderSchema.post('findOneAndUpdate', async function cancelTicketsAndBill(doc) {
   if (!doc || doc.status !== 'cancelled') return;
-  const openTickets = (doc.tickets || []).some((t) => t.status !== 'cancelled');
+  const steps = [];
   /* eslint-disable global-require */
-  if (openTickets) {
-    require('../services/kitchen/ticketService')
-      .cascadeFromOrder(doc._id, 'cancelled')
-      .catch((error) => console.error('[tickets] could not cancel the tickets of', doc.order_number, error.message));
+  if ((doc.tickets || []).some((t) => t.status !== 'cancelled')) {
+    steps.push({
+      run: () => require('../services/kitchen/ticketService').cascadeFromOrder(doc._id, 'cancelled'),
+      failed: (error) => console.error('[tickets] could not cancel the tickets of', doc.order_number, error.message),
+    });
   }
   // Store products in it go back on the shelf (once, whoever cancelled).
   if ((doc.items || []).some((item) => item.stock_reserved || item.proposed_substitute?.stock_reserved) && !doc.product_stock_released_at) {
-    require('../services/kitchen/storeStock')
-      .releaseForOrder(doc._id)
-      .catch((error) => console.error('[store] could not return the stock of', doc.order_number, error.message));
+    steps.push({
+      run: () => require('../services/kitchen/storeStock').releaseForOrder(doc._id),
+      failed: (error) => console.error('[store] could not return the stock of', doc.order_number, error.message),
+    });
   }
   if (doc.invoice_id) {
-    require('../services/kitchen/invoiceService')
-      .voidOrderLines(doc._id)
-      .catch((error) => console.error('[invoice] could not update the bill of', doc.order_number, error.message));
+    steps.push({
+      run: () => require('../services/kitchen/invoiceService').voidOrderLines(doc._id),
+      failed: (error) => console.error('[invoice] could not update the bill of', doc.order_number, error.message),
+    });
   }
   /* eslint-enable global-require */
+  if (!steps.length) return;
+  const done = Promise.allSettled(steps.map((step) => Promise.resolve().then(step.run))).then((results) =>
+    results.forEach((result, i) => {
+      if (result.status === 'rejected') steps[i].failed(result.reason);
+    })
+  );
+  if (this._cancelsOrder) await done;
 });
 
 // Live dashboards (GET /vendor/events): every change to an order tells its
