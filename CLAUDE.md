@@ -10,11 +10,13 @@ The reference backend for KitchenLink, a multi-vendor food marketplace in Rwanda
 npm install && cp .env.example .env     # first time
 npm run dev                             # nodemon → http://localhost:4000/api/v1
 npm start
-npm test                                # node --test "test/**/*.test.js"
-node --test test/unit/pricing.test.js   # one file
-node --test --test-name-pattern="fee ranges" test/unit/pricing.test.js   # one test
+npm test                                # node --test --require ./test/helpers/testEnv.js "test/**/*.test.js"
+node --test --require ./test/helpers/testEnv.js test/unit/pricing.test.js   # one file
+node --test --require ./test/helpers/testEnv.js --test-name-pattern="fee ranges" test/unit/pricing.test.js   # one test
 TEST_VERBOSE=1 npm test                 # show server request logs
 ```
+
+Tests never read your `.env`: `test/helpers/testEnv.js` sets `NODE_ENV=test`, and then `src/config` skips dotenv. A test sees only the code defaults and what the tests pin, exactly like CI, which has no `.env`. Keep the `--require` when running a single file. A setting a test depends on must be pinned in `test/helpers/testServer.js` or in the test itself.
 
 There is no build step. `npm run lint` runs ESLint (`no-floating-promises`, type-aware via `tsconfig.lint.json`) on all of `src/` (no findings or warnings allowed); CI runs it too.
 

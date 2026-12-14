@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { drain } = require('../../src/utils/background');
 
 const SNAPSHOT_FILE = path.join(__dirname, '__snapshots__', 'orderService.snapshot.json');
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,8 +50,13 @@ const mask = (text) =>
 
 const masked = (value) => JSON.parse(mask(JSON.stringify(value === undefined ? null : value)));
 
-/** Waits until background work (driver offers, invoices, notifications) has settled. */
+/**
+ * Waits until background work has settled: first everything started with
+ * runInBackground (driver offers among it, #29), then the counts below stop
+ * changing for anything else.
+ */
 async function settle() {
+  await drain();
   let last = '';
   for (let stable = 0, tries = 0; stable < 3 && tries < 40; tries += 1) {
     const counts = await Promise.all([models.Delivery, models.Invoice, models.Notification, models.Transaction, models.Payment].map((m) => m.countDocuments()));
