@@ -524,7 +524,7 @@ class TicketService {
       { $set: { 'tickets.$[t].assigned_staff_id': staff ? staff._id : null, 'tickets.$[t].assigned_staff_name': staff ? staff.name : '' } },
       { arrayFilters: [{ 't._id': ticket._id }] }
     );
-    if (staff) require('./alertService').toStaff(vendor._id, staff._id, { title: `${ticket.code} is yours`, body: `${ticket.department_name} · ${order.table?.label || order.order_number}`, link: '/vendor-dashboard/kitchen' });
+    if (staff) await require('./alertService').toStaff(vendor._id, staff._id, { title: `${ticket.code} is yours`, body: `${ticket.department_name} · ${order.table?.label || order.order_number}`, link: '/vendor-dashboard/kitchen' });
     activity.record(kitchen, { action: 'ticket.assigned', target_type: 'order', target_id: order._id, summary: staff ? `${ticket.code} given to ${staff.name}` : `${ticket.code} unassigned`, department_id: ticket.department_id });
     return { ok: true };
   }

@@ -887,7 +887,7 @@ class ProgrammeService {
       await ProgrammeApplication.updateOne({ _id: application._id }, { $set: { invoice_id: bill._id } });
       application.invoice_id = bill._id;
     }
-    emit(vendorId, 'programme_applications', {
+    await emit(vendorId, 'programme_applications', {
       title: `New application: ${fullName}`,
       body: `${programme.title} – ${cohort.title}${full ? ' (waiting list: the cohort is full)' : ''}`,
       link: '/vendor-dashboard/programmes?tab=applications',

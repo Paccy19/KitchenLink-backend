@@ -125,7 +125,7 @@ async function markOrdersPaid(invoice) {
   // Points are added before the payment answers; a failure is logged, never thrown.
   await require('./customerService').earnForInvoice(invoice._id).catch((error) => console.error('[loyalty]', error.message));
   if (invoice.session_id) {
-    require('./alertService').emit(invoice.vendor_id, 'floor', {
+    await require('./alertService').emit(invoice.vendor_id, 'floor', {
       title: `${invoice.table_label || 'A table'} has paid`,
       body: `${invoice.invoice_number} is settled. The table can be closed once everything is served.`,
       link: '/vendor-dashboard/floor',

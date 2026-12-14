@@ -197,7 +197,7 @@ class PackingService {
       }
     }
     const who = order?.assigned_staff?.id;
-    if (who && ['leftover', 'takeaway'].includes(t.kind)) alerts.toStaff(kitchen.vendorId, who, { type: 'packing', title: `Packed for ${t.table_label || t.order_number}`, body: 'Ready to hand to the guests.', link: '/vendor-dashboard/my-tables' });
+    if (who && ['leftover', 'takeaway'].includes(t.kind)) await alerts.toStaff(kitchen.vendorId, who, { type: 'packing', title: `Packed for ${t.table_label || t.order_number}`, body: 'Ready to hand to the guests.', link: '/vendor-dashboard/my-tables' });
     if (t.kind === 'delivery') await alerts.emit(kitchen.vendorId, 'deliveries', { title: `${t.order_number} is packed`, body: 'Ready for the courier.', link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
     await activity.record(kitchen, { action: 'packing.packed', target_type: 'order', target_id: t.order_id, summary: `Packed ${t.kind} for ${t.table_label || t.order_number}` });
     return view(saved);

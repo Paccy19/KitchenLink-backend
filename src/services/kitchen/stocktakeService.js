@@ -161,7 +161,7 @@ class StocktakeService {
     ).lean();
     if (!saved) throw ApiError.conflict('This stocktake is not being counted any more.', 'STOCKTAKE_NOT_COUNTING');
     await activity.record(kitchen, { action: 'store.stocktake_submitted', target_type: 'stocktake', target_id: st._id, summary: `Submitted stocktake ${st.number} for approval` });
-    require('./alertService').emit(kitchen.vendorId, 'store_stock', { title: `Stocktake ${st.number} to approve`, body: `${saved.lines.filter((l) => l.counted != null && l.counted !== l.expected).length} lines differ`, link: '/vendor-dashboard/store?tab=stocktakes', permission: 'stock.approve_counts' });
+    await require('./alertService').emit(kitchen.vendorId, 'store_stock', { title: `Stocktake ${st.number} to approve`, body: `${saved.lines.filter((l) => l.counted != null && l.counted !== l.expected).length} lines differ`, link: '/vendor-dashboard/store?tab=stocktakes', permission: 'stock.approve_counts' });
     return this.#serialize(saved, kitchen);
   }
 

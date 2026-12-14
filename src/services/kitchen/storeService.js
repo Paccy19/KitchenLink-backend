@@ -585,7 +585,7 @@ class StoreService {
       details: { delta, reason, variant_id: body.variant_id || null, note: text(body.note, 'note', { max: 200 }) || '' },
     });
     if (updated.track_stock && available(updated) <= (updated.low_stock_threshold || 0)) {
-      emit(kitchen.vendorId, 'store_stock', { title: `Low stock: ${p.name}`, body: `${available(updated)} left`, link: '/vendor-dashboard/store', permission: 'stock.thresholds' });
+      await emit(kitchen.vendorId, 'store_stock', { title: `Low stock: ${p.name}`, body: `${available(updated)} left`, link: '/vendor-dashboard/store', permission: 'stock.thresholds' });
     }
     return this.getProduct(kitchen, p._id);
   }
