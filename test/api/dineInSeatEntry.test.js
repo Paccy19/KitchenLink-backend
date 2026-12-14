@@ -181,8 +181,10 @@ test('manual: simultaneous claims of one free seat give it to exactly one guest'
   const won = attempts.filter((r) => r.status === 201);
   const lost = attempts.filter((r) => r.status === 409);
   assert.equal(won.length, 1, JSON.stringify(attempts.map((r) => r.status)));
-  assert.equal(lost.length, 5);
-  assert.ok(lost.every((r) => code(r) === 'SEAT_SESSION_OCCUPIED'));
+  // On failure, say what every loser got, so a rare race can be traced.
+  const losers = JSON.stringify(attempts.filter((r) => r.status !== 201).map((r) => ({ status: r.status, code: code(r), message: r.body?.error?.message })));
+  assert.equal(lost.length, 5, `losers: ${losers}`);
+  assert.ok(lost.every((r) => code(r) === 'SEAT_SESSION_OCCUPIED'), `losers: ${losers}`);
   const sessions = await TableSession.find({ table_id: tables.race.id }).lean();
   const active = sessions.flatMap((s) => s.customer_sessions).filter((s) => s.seat_number === 1 && s.status === 'active');
   assert.equal(active.length, 1);
