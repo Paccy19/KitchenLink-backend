@@ -40,6 +40,8 @@ const mask = (text) =>
     .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<time>')
     .replace(/"(pickup_code|code)":"\d{4,6}"/g, '"$1":"<code>"')
     // Kitchen ticket codes (e.g. "K144BFA") are random too; error codes have no digits.
+    // Kitchen ticket codes: the department prefix and the order number's random part (e.g. "K144BFA", "KFDCDFC").
+    .replace(/"code":"[A-Z]{1,4}[0-9A-F]{6}"/g, '"code":"<ticket_code>"')
     .replace(/"code":"(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,12}"/g, '"code":"<ticket_code>"')
     .replace(/\+?(250)?07\d{8}/g, '<phone>')
     .replace(/kitchenlink_\d+_test/g, '<db>')

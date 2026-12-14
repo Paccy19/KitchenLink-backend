@@ -6,6 +6,8 @@ const mask = (text) =>
     .replace(/OFK-\d{8}-[0-9A-F]{6}/g, '<order_number>')
     .replace(/\b[A-Z_]+-\d{13}-\d{6}\b/g, '<reference>')
     .replace(/\b(SD|DQ|SDQ|QT)-[A-Z0-9-]{4,}\b/g, '<$1-reference>')
+    // Kitchen ticket codes: the department prefix and the order number's random part (e.g. "K144BFA", "KFDCDFC").
+    .replace(/"code":"[A-Z]{1,4}[0-9A-F]{6}"/g, '"code":"<ticket_code>"')
     .replace(/"code":"(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,12}"/g, '"code":"<ticket_code>"')
     .replace(/[0-9a-f]{32,}/g, '<hash>')
     .replace(/[0-9a-f]{24}/g, '<id>')
