@@ -102,7 +102,7 @@ class GroceryService {
     const result = body.accept
       ? await this.#replace(order.vendor_id, actor, order, item, { ...item.proposed_substitute, item_type: 'product', quantity: item.quantity }, { alreadyLogged: true })
       : await this.#remove(order.vendor_id, actor, order, item, { why: 'the customer said no to the replacement' });
-    require('./kitchen/alertService').emit(order.vendor_id, 'store', {
+    await require('./kitchen/alertService').emit(order.vendor_id, 'store', {
       title: `${order.order_number}: ${body.accept ? 'yes' : 'no'} to ${item.proposed_substitute.name}`,
       body: body.accept ? `Pack ${item.proposed_substitute.name} instead of ${item.name}.` : `${item.name} was taken off the order.`,
       link: '/vendor-dashboard/store?tab=orders',

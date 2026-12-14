@@ -242,7 +242,7 @@ class VendorAuthService {
     const ok = staff?.password_hash ? await comparePassword(password, staff.password_hash) : false;
     if (!ok) {
       if (staff) {
-        require('./kitchen/alertService').emit(staff.vendor_id, 'employee_alerts', {
+        await require('./kitchen/alertService').emit(staff.vendor_id, 'employee_alerts', {
           title: `Wrong password for ${staff.name}`,
           body: 'Someone tried to sign in with a wrong password.',
           link: '/vendor-dashboard/activity',
