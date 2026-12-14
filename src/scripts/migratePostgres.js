@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * MongoDB -> PostgreSQL migration for the same-server mirror.
  *

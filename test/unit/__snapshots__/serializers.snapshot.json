@@ -1,0 +1,6593 @@
+{
+  "category_full": {
+    "id": "000000000000000000000001",
+    "name": "Rwandan",
+    "icon_url": "/i.png",
+    "vendor_types": [
+      "restaurant"
+    ]
+  },
+  "category_minimal": {
+    "id": "000000000000000000000070",
+    "name": "Other",
+    "icon_url": null,
+    "vendor_types": []
+  },
+  "vendor_card_full": {
+    "id": "000000000000000000000002",
+    "name": "Mama Kitchen",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "service": "food",
+    "advance_only": false,
+    "nationwide": true,
+    "rating": 4.6,
+    "estimated_prep_time": 25,
+    "distance_km": 2.3,
+    "banner_image_url": "/uploads/banner.jpg",
+    "avatar_url": "/uploads/avatar.jpg",
+    "delivery_available": true,
+    "is_open": true,
+    "location": {
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    }
+  },
+  "vendor_card_minimal": {
+    "id": "000000000000000000000003",
+    "name": "Bare",
+    "vendor_type": "other",
+    "vendor_type_label": "Other",
+    "service": "food",
+    "advance_only": false,
+    "nationwide": false,
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "distance_km": null,
+    "banner_image_url": null,
+    "avatar_url": null,
+    "delivery_available": false,
+    "is_open": true,
+    "location": {
+      "latitude": null,
+      "longitude": null
+    }
+  },
+  "vendor_card_closed_caterer": {
+    "id": "000000000000000000000004",
+    "name": "Big Events",
+    "vendor_type": "caterer",
+    "vendor_type_label": "Caterer",
+    "service": "food",
+    "advance_only": true,
+    "nationwide": true,
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "distance_km": null,
+    "banner_image_url": null,
+    "avatar_url": null,
+    "delivery_available": false,
+    "is_open": false,
+    "location": {
+      "latitude": null,
+      "longitude": null
+    }
+  },
+  "nearby_vendor": {
+    "id": "000000000000000000000002",
+    "name": "Mama Kitchen",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "service": "food",
+    "advance_only": false,
+    "nationwide": true,
+    "rating": 4.6,
+    "estimated_prep_time": 25,
+    "distance_km": 0,
+    "banner_image_url": "/uploads/banner.jpg",
+    "avatar_url": "/uploads/avatar.jpg",
+    "delivery_available": true,
+    "is_open": true,
+    "location": {
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "neighborhood": "Kimihurura"
+  },
+  "nearby_vendor_minimal": {
+    "id": "000000000000000000000003",
+    "name": "Bare",
+    "vendor_type": "other",
+    "vendor_type_label": "Other",
+    "service": "food",
+    "advance_only": false,
+    "nationwide": false,
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "distance_km": null,
+    "banner_image_url": null,
+    "avatar_url": null,
+    "delivery_available": false,
+    "is_open": true,
+    "location": {
+      "latitude": null,
+      "longitude": null
+    },
+    "neighborhood": null
+  },
+  "special_card_full": {
+    "id": "000000000000000000000002",
+    "name": "Mama Kitchen",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "service": "food",
+    "advance_only": false,
+    "nationwide": true,
+    "rating": 4.6,
+    "estimated_prep_time": 25,
+    "distance_km": 1.3,
+    "banner_image_url": "/uploads/banner.jpg",
+    "avatar_url": "/uploads/avatar.jpg",
+    "delivery_available": true,
+    "is_open": true,
+    "location": {
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "neighborhood": "Kimihurura",
+    "special": {
+      "text": "Isombe tomorrow",
+      "cutoff_at": "2026-12-12T12:00:00.000Z",
+      "delivery_at": "2026-12-13T11:00:00.000Z",
+      "is_active": true,
+      "is_orderable": true,
+      "updated_at": "2026-12-12T09:00:00.000Z"
+    }
+  },
+  "special_card_expired": {
+    "id": "000000000000000000000004",
+    "name": "Big Events",
+    "vendor_type": "caterer",
+    "vendor_type_label": "Caterer",
+    "service": "food",
+    "advance_only": true,
+    "nationwide": true,
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "distance_km": 12.3,
+    "banner_image_url": null,
+    "avatar_url": null,
+    "delivery_available": false,
+    "is_open": false,
+    "location": {
+      "latitude": null,
+      "longitude": null
+    },
+    "neighborhood": null,
+    "special": {
+      "text": "",
+      "cutoff_at": "2026-12-12T09:30:00.000Z",
+      "delivery_at": "2026-12-12T20:00:00.000Z",
+      "is_active": true,
+      "is_orderable": false,
+      "updated_at": null
+    }
+  },
+  "special_null": null,
+  "special_empty": null,
+  "special_orderable": {
+    "text": "Isombe tomorrow",
+    "cutoff_at": "2026-12-12T12:00:00.000Z",
+    "delivery_at": "2026-12-13T11:00:00.000Z",
+    "is_active": true,
+    "is_orderable": true,
+    "updated_at": "2026-12-12T09:00:00.000Z"
+  },
+  "special_inactive": {
+    "text": "Isombe tomorrow",
+    "cutoff_at": "2026-12-12T12:00:00.000Z",
+    "delivery_at": "2026-12-13T11:00:00.000Z",
+    "is_active": false,
+    "is_orderable": false,
+    "updated_at": "2026-12-12T09:00:00.000Z"
+  },
+  "special_past_cutoff": {
+    "text": "",
+    "cutoff_at": "2026-12-12T09:30:00.000Z",
+    "delivery_at": "2026-12-12T20:00:00.000Z",
+    "is_active": true,
+    "is_orderable": false,
+    "updated_at": null
+  },
+  "special_no_cutoff": {
+    "text": "",
+    "cutoff_at": null,
+    "delivery_at": "2026-12-12T11:40:00.000Z",
+    "is_active": true,
+    "is_orderable": false,
+    "updated_at": null
+  },
+  "popular_dish_own_prep": {
+    "id": "000000000000000000000071",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "image_url": "/uploads/b.jpg",
+    "is_available": true,
+    "estimated_prep_time": 15,
+    "vendor_name": "Mama Kitchen",
+    "vendor_id": "000000000000000000000002",
+    "is_popular": true,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false,
+    "is_new": false
+  },
+  "popular_dish_vendor_prep_new": {
+    "id": "000000000000000000000072",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "image_url": "/uploads/b.jpg",
+    "is_available": true,
+    "estimated_prep_time": 25,
+    "vendor_name": "Mama Kitchen",
+    "vendor_id": "000000000000000000000002",
+    "is_popular": false,
+    "is_best_seller": true,
+    "is_kitchen_best_seller": false,
+    "is_new": true
+  },
+  "popular_dish_minimal": {
+    "id": "000000000000000000000073",
+    "name": "X",
+    "description": "",
+    "price_rwf": "[undefined]",
+    "image_url": null,
+    "is_available": false,
+    "estimated_prep_time": null,
+    "vendor_name": null,
+    "vendor_id": "000000000000000000000074",
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false,
+    "is_new": false
+  },
+  "dish_listing_open": {
+    "id": "000000000000000000000075",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "image_url": "/uploads/b.jpg",
+    "is_available": true,
+    "is_preorder": true,
+    "preorder_cutoff": "18:00",
+    "has_options": true,
+    "category_id": "000000000000000000000001",
+    "category_name": "Grill",
+    "estimated_prep_time": 12,
+    "rating": 4.6,
+    "vendor_id": "000000000000000000000002",
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "Mama Kitchen",
+      "vendor_type": "restaurant",
+      "vendor_type_label": "Restaurant",
+      "service": "food",
+      "is_open": true,
+      "opens_at": null
+    }
+  },
+  "dish_listing_closed": {
+    "id": "000000000000000000000076",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "image_url": "/uploads/b.jpg",
+    "is_available": true,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "has_options": false,
+    "category_id": null,
+    "category_name": null,
+    "estimated_prep_time": 30,
+    "rating": 0,
+    "vendor_id": "000000000000000000000002",
+    "vendor": {
+      "id": "000000000000000000000004",
+      "name": "Big Events",
+      "vendor_type": "caterer",
+      "vendor_type_label": "Caterer",
+      "service": "food",
+      "is_open": false,
+      "opens_at": "2026-12-12T20:00:00.000Z"
+    }
+  },
+  "dish_listing_no_vendor": {
+    "id": "000000000000000000000077",
+    "name": "X",
+    "description": "",
+    "price_rwf": 100,
+    "image_url": null,
+    "is_available": false,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "has_options": false,
+    "category_id": null,
+    "category_name": null,
+    "estimated_prep_time": null,
+    "rating": 0,
+    "vendor_id": "000000000000000000000078",
+    "vendor": {
+      "id": "000000000000000000000078",
+      "name": null,
+      "vendor_type": null,
+      "vendor_type_label": null,
+      "service": null,
+      "is_open": true,
+      "opens_at": null
+    }
+  },
+  "search_dish_full": {
+    "id": "000000000000000000000079",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "image_url": "/uploads/b.jpg",
+    "vendor_id": "000000000000000000000002",
+    "vendor_name": "Mama Kitchen",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "category_name": "Grill",
+    "distance_km": 4.4,
+    "relevance_score": 0
+  },
+  "search_dish_minimal": {
+    "id": "00000000000000000000007a",
+    "name": "X",
+    "description": "",
+    "price_rwf": "[undefined]",
+    "image_url": null,
+    "vendor_id": "00000000000000000000007b",
+    "vendor_name": null,
+    "vendor_type": null,
+    "vendor_type_label": null,
+    "category_name": null,
+    "distance_km": null,
+    "relevance_score": 0
+  },
+  "menu_item_full": {
+    "id": "00000000000000000000007d",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "is_available": true,
+    "is_preorder": true,
+    "preorder_cutoff": "17:00",
+    "image_url": "/uploads/b.jpg",
+    "estimated_prep_time": 20,
+    "department_id": "00000000000000000000007c",
+    "options": [
+      {
+        "id": "00000000000000000000007e",
+        "group_name": "Size",
+        "name": "Large",
+        "additional_price_rwf": 500,
+        "is_available": true,
+        "sort_order": 2
+      },
+      {
+        "id": "00000000000000000000007f",
+        "group_name": "Options",
+        "name": "Large",
+        "additional_price_rwf": 0,
+        "is_available": false,
+        "sort_order": 0
+      }
+    ],
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": true
+  },
+  "menu_item_department_id": {
+    "id": "000000000000000000000081",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "is_available": true,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "image_url": "/uploads/b.jpg",
+    "estimated_prep_time": null,
+    "department_id": "000000000000000000000080",
+    "options": [],
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false
+  },
+  "menu_item_minimal": {
+    "id": "000000000000000000000082",
+    "name": "X",
+    "description": "",
+    "price_rwf": 1,
+    "is_available": false,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "image_url": null,
+    "estimated_prep_time": null,
+    "department_id": null,
+    "options": [],
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false
+  },
+  "storefront_full": {
+    "id": "000000000000000000000002",
+    "name": "Mama Kitchen",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "service": "food",
+    "rating": 4.6,
+    "estimated_prep_time": 25,
+    "delivery_available": true,
+    "is_open": true,
+    "location": {
+      "neighborhood": "Kimihurura",
+      "address": "KG 7 Ave",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "banner_image_url": "/uploads/banner.jpg",
+    "avatar_url": "/uploads/avatar.jpg",
+    "distance_km": 10,
+    "special": {
+      "text": "Isombe tomorrow",
+      "cutoff_at": "2026-12-12T12:00:00.000Z",
+      "delivery_at": "2026-12-13T11:00:00.000Z",
+      "is_active": true,
+      "is_orderable": true,
+      "updated_at": "2026-12-12T09:00:00.000Z"
+    },
+    "menu": [
+      {
+        "category": "Grill",
+        "items": []
+      }
+    ]
+  },
+  "storefront_minimal": {
+    "id": "000000000000000000000003",
+    "name": "Bare",
+    "vendor_type": "other",
+    "vendor_type_label": "Other",
+    "service": "food",
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "delivery_available": false,
+    "is_open": true,
+    "location": {
+      "neighborhood": null,
+      "address": null,
+      "latitude": null,
+      "longitude": null
+    },
+    "banner_image_url": null,
+    "avatar_url": null,
+    "distance_km": null,
+    "special": null,
+    "menu": "[undefined]"
+  },
+  "vendor_account_full": {
+    "id": "000000000000000000000002",
+    "name": "Mama Kitchen",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "service": "food",
+    "vendor_type_request": {
+      "vendor_type": "caterer",
+      "vendor_type_label": "Caterer",
+      "reason": "We do events now",
+      "requested_at": "2026-12-12T08:20:00.000Z"
+    },
+    "ordering": {
+      "vendor_type": "restaurant",
+      "order_now": true,
+      "min_lead_minutes": 45,
+      "max_days_ahead": 7,
+      "daily_order_limit": null,
+      "min_order_rwf": 0,
+      "max_items_per_order": null,
+      "limit_range": null,
+      "min_order_range": [
+        0,
+        20000
+      ]
+    },
+    "nationwide": {
+      "enabled": true,
+      "source": "admin",
+      "by_type": false,
+      "travel_base_fee_rwf": 4000,
+      "travel_per_km_rwf": 300
+    },
+    "owner_name": "Aline",
+    "description": "Home cooking",
+    "email": "mama@example.com",
+    "phone": "0788000001",
+    "rating": 4.6,
+    "estimated_prep_time": 25,
+    "is_active": true,
+    "is_open": true,
+    "is_live": true,
+    "delivery_available": true,
+    "banner_image_url": "/uploads/banner.jpg",
+    "profile_image_url": "/uploads/avatar.jpg",
+    "food_category_ids": [
+      "000000000000000000000001"
+    ],
+    "food_categories": [
+      "Rwandan"
+    ],
+    "operating_hours": [
+      {
+        "day": "monday",
+        "open_time": "08:00",
+        "close_time": "20:00",
+        "is_closed": false
+      },
+      {
+        "day": "sunday",
+        "open_time": "",
+        "close_time": "",
+        "is_closed": true
+      }
+    ],
+    "special": {
+      "text": "Isombe tomorrow",
+      "cutoff_at": "2026-12-12T12:00:00.000Z",
+      "delivery_at": "2026-12-13T11:00:00.000Z",
+      "is_active": true,
+      "is_orderable": true,
+      "updated_at": "2026-12-12T09:00:00.000Z"
+    },
+    "payment_information": {
+      "mobile_money_number": "0788000001",
+      "account_name": "Aline U."
+    },
+    "verification_status": "approved",
+    "verification_documents": [
+      {
+        "label": "ID",
+        "url": "private-uploads/vendor-docs/id.pdf",
+        "private": false,
+        "download_path": null,
+        "file_type": "pdf",
+        "uploaded_at": "2026-12-06T04:00:00.000Z"
+      },
+      {
+        "label": "Shop photo",
+        "url": "/uploads/shop.JPG",
+        "private": false,
+        "download_path": null,
+        "file_type": "image",
+        "uploaded_at": "2026-12-06T04:00:00.000Z"
+      },
+      {
+        "label": "Website",
+        "url": "https://example.com/licence",
+        "private": false,
+        "download_path": null,
+        "file_type": "other",
+        "uploaded_at": "[undefined]"
+      }
+    ],
+    "available_balance_rwf": 45000,
+    "total_sales_rwf": 320000,
+    "commission_percent": 15,
+    "location": {
+      "neighborhood": "Kimihurura",
+      "address": "KG 7 Ave",
+      "latitude": -1.9536,
+      "longitude": 30.0912,
+      "updated_at": "2026-12-12T09:30:00.000Z",
+      "accuracy_m": 12
+    },
+    "created_at": "2026-10-03T23:20:00.000Z",
+    "updated_at": "2026-12-12T09:50:00.000Z"
+  },
+  "vendor_account_minimal": {
+    "id": "000000000000000000000003",
+    "name": "Bare",
+    "vendor_type": "other",
+    "vendor_type_label": "Other",
+    "service": "food",
+    "vendor_type_request": null,
+    "ordering": {
+      "vendor_type": "other",
+      "order_now": true,
+      "min_lead_minutes": 45,
+      "max_days_ahead": 7,
+      "daily_order_limit": null,
+      "min_order_rwf": 0,
+      "max_items_per_order": null,
+      "limit_range": null,
+      "min_order_range": [
+        0,
+        50000
+      ]
+    },
+    "nationwide": {
+      "enabled": false,
+      "source": "type",
+      "by_type": false,
+      "travel_base_fee_rwf": 5000,
+      "travel_per_km_rwf": 300
+    },
+    "owner_name": null,
+    "description": "",
+    "email": null,
+    "phone": null,
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "is_active": false,
+    "is_open": true,
+    "is_live": true,
+    "delivery_available": false,
+    "banner_image_url": null,
+    "profile_image_url": null,
+    "food_category_ids": [],
+    "food_categories": [],
+    "operating_hours": [],
+    "special": null,
+    "payment_information": {},
+    "verification_status": "pending",
+    "verification_documents": [],
+    "available_balance_rwf": 0,
+    "total_sales_rwf": 0,
+    "commission_percent": 15,
+    "location": {
+      "neighborhood": null,
+      "address": null,
+      "latitude": null,
+      "longitude": null,
+      "updated_at": null,
+      "accuracy_m": null
+    },
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "vendor_account_closed": {
+    "id": "000000000000000000000004",
+    "name": "Big Events",
+    "vendor_type": "caterer",
+    "vendor_type_label": "Caterer",
+    "service": "food",
+    "vendor_type_request": null,
+    "ordering": {
+      "vendor_type": "caterer",
+      "order_now": false,
+      "min_lead_minutes": 1440,
+      "max_days_ahead": 30,
+      "daily_order_limit": null,
+      "min_order_rwf": 20000,
+      "max_items_per_order": null,
+      "limit_range": null,
+      "min_order_range": [
+        5000,
+        500000
+      ]
+    },
+    "nationwide": {
+      "enabled": true,
+      "source": "type",
+      "by_type": true,
+      "travel_base_fee_rwf": 5000,
+      "travel_per_km_rwf": 300
+    },
+    "owner_name": null,
+    "description": "",
+    "email": null,
+    "phone": null,
+    "rating": "[undefined]",
+    "estimated_prep_time": "[undefined]",
+    "is_active": false,
+    "is_open": false,
+    "is_live": false,
+    "delivery_available": false,
+    "banner_image_url": null,
+    "profile_image_url": null,
+    "food_category_ids": [],
+    "food_categories": [],
+    "operating_hours": [],
+    "special": {
+      "text": "",
+      "cutoff_at": "2026-12-12T09:30:00.000Z",
+      "delivery_at": "2026-12-12T20:00:00.000Z",
+      "is_active": true,
+      "is_orderable": false,
+      "updated_at": null
+    },
+    "payment_information": {},
+    "verification_status": "pending",
+    "verification_documents": [],
+    "available_balance_rwf": 0,
+    "total_sales_rwf": 0,
+    "commission_percent": 15,
+    "location": {
+      "neighborhood": null,
+      "address": null,
+      "latitude": "y",
+      "longitude": "x",
+      "updated_at": null,
+      "accuracy_m": null
+    },
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "menu_item_option_minimal": {
+    "id": "000000000000000000000083",
+    "group_name": "Options",
+    "name": "Plain",
+    "additional_price_rwf": 0,
+    "is_available": false,
+    "sort_order": 0
+  },
+  "vendor_menu_item_populated_category": {
+    "id": "000000000000000000000086",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "preparation_time_minutes": 20,
+    "is_available": true,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "is_popular": true,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false,
+    "popularity_score": 12.5,
+    "image_url": "/uploads/b.jpg",
+    "category": {
+      "id": "000000000000000000000001",
+      "name": "Grill"
+    },
+    "options": [
+      {
+        "id": "000000000000000000000087",
+        "group_name": "Size",
+        "name": "Large",
+        "additional_price_rwf": 500,
+        "is_available": true,
+        "sort_order": 2
+      }
+    ],
+    "department_id": "000000000000000000000084",
+    "preparation_notes": "Marinate",
+    "recipe": [
+      {
+        "inventory_item_id": "000000000000000000000085",
+        "quantity": 0.2
+      }
+    ],
+    "orders_count": 40,
+    "created_at": "2026-12-11T17:20:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z"
+  },
+  "vendor_menu_item_category_id": {
+    "id": "000000000000000000000088",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "preparation_time_minutes": 0,
+    "is_available": true,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false,
+    "popularity_score": 0,
+    "image_url": "/uploads/b.jpg",
+    "category": {
+      "id": "000000000000000000000001",
+      "name": null
+    },
+    "options": [],
+    "department_id": null,
+    "preparation_notes": "",
+    "recipe": [],
+    "orders_count": 0,
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "vendor_menu_item_category_null_name": {
+    "id": "000000000000000000000089",
+    "name": "Brochettes",
+    "description": "Goat skewers",
+    "price_rwf": 3500,
+    "preparation_time_minutes": 0,
+    "is_available": true,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false,
+    "popularity_score": 0,
+    "image_url": "/uploads/b.jpg",
+    "category": {
+      "id": "000000000000000000000001",
+      "name": null
+    },
+    "options": [],
+    "department_id": null,
+    "preparation_notes": "",
+    "recipe": [],
+    "orders_count": 0,
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "vendor_menu_item_minimal": {
+    "id": "00000000000000000000008a",
+    "name": "X",
+    "description": "",
+    "price_rwf": 1,
+    "preparation_time_minutes": 0,
+    "is_available": false,
+    "is_preorder": false,
+    "preorder_cutoff": "",
+    "is_popular": false,
+    "is_best_seller": false,
+    "is_kitchen_best_seller": false,
+    "popularity_score": 0,
+    "image_url": null,
+    "category": null,
+    "options": [],
+    "department_id": null,
+    "preparation_notes": "",
+    "recipe": [],
+    "orders_count": 0,
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "order_event_none": null,
+  "order_event_full": {
+    "package_name": "Wedding",
+    "guests": 80,
+    "price_per_plate_rwf": 8000,
+    "menu": [
+      "Rice",
+      "Goat"
+    ],
+    "portion": "full",
+    "service_style_label": "Buffet",
+    "service_details": "",
+    "delivery_details": ""
+  },
+  "vendor_dashboard_defaults": {
+    "today_orders": 1,
+    "pending_orders": 2,
+    "completed_orders": 3,
+    "today_sales_rwf": 1000,
+    "total_sales_rwf": 10001,
+    "available_balance_rwf": 500,
+    "new_orders": 0,
+    "preparing_orders": 0,
+    "ready_orders": 0,
+    "completed_orders_total": 0,
+    "cancelled_orders": 0,
+    "pending_balance_rwf": 0,
+    "commission_percent": 0,
+    "net_earned_rwf": 10001,
+    "withdrawn_rwf": 0
+  },
+  "vendor_dashboard_full": {
+    "today_orders": 4,
+    "pending_orders": 1,
+    "completed_orders": 3,
+    "today_sales_rwf": 20000,
+    "total_sales_rwf": 333333,
+    "available_balance_rwf": 90000,
+    "new_orders": 1,
+    "preparing_orders": 2,
+    "ready_orders": 3,
+    "completed_orders_total": 300,
+    "cancelled_orders": 7,
+    "pending_balance_rwf": 13611,
+    "commission_percent": 12.5,
+    "net_earned_rwf": 291666,
+    "withdrawn_rwf": 100000
+  },
+  "driver_account_full": {
+    "id": "000000000000000000000006",
+    "name": "Eric",
+    "phone": "0788100001",
+    "email": "eric@example.com",
+    "vehicle_type": "bicycle",
+    "plate_number": "RA 123",
+    "license_number": "L-9",
+    "rating": 4.2,
+    "rating_count": 31,
+    "is_online": true,
+    "is_available": false,
+    "status": "busy",
+    "active_deliveries_count": 1,
+    "max_active_deliveries": 3,
+    "completed_deliveries": 120,
+    "total_earnings_rwf": 250000,
+    "available_balance_rwf": 12000,
+    "profile_image_url": "/uploads/eric.jpg",
+    "verification_status": "approved",
+    "current_location": {
+      "latitude": -1.95,
+      "longitude": 30.06,
+      "updated_at": "2026-12-12T09:58:00.000Z"
+    },
+    "created_at": "2026-11-07T16:40:00.000Z",
+    "updated_at": "2026-12-12T09:58:00.000Z"
+  },
+  "driver_account_minimal": {
+    "id": "00000000000000000000008b",
+    "name": "New",
+    "phone": null,
+    "email": null,
+    "vehicle_type": "motorcycle",
+    "plate_number": "",
+    "license_number": "",
+    "rating": 5,
+    "rating_count": 0,
+    "is_online": false,
+    "is_available": false,
+    "status": "offline",
+    "active_deliveries_count": 0,
+    "max_active_deliveries": 3,
+    "completed_deliveries": 0,
+    "total_earnings_rwf": 0,
+    "available_balance_rwf": 0,
+    "profile_image_url": null,
+    "verification_status": "approved",
+    "current_location": {
+      "latitude": null,
+      "longitude": null,
+      "updated_at": null
+    },
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "delivery_populated": {
+    "id": "00000000000000000000008c",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "picked_up",
+    "status_label": "Picked up",
+    "allowed_next_statuses": [
+      "out_for_delivery",
+      "cancelled"
+    ],
+    "driver_id": "000000000000000000000006",
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "Mama Kitchen",
+      "phone": "0788000001",
+      "avatar_url": "/uploads/avatar.jpg",
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "Jean",
+      "phone_number": "0788111222"
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": 1.3,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": "mobile_money",
+    "otp_required": true,
+    "otp_code_sent": true,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": "/uploads/proof.jpg",
+    "has_proof_photo": true,
+    "dispatched_at": "2026-12-12T09:45:00.000Z",
+    "offer_expires_at": "2026-12-12T10:01:00.000Z",
+    "kitchen_ready": true,
+    "ready_at": "2026-12-12T09:55:00.000Z",
+    "expected_ready_at": null,
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": {
+      "status": "picked_up",
+      "label": "Picked up",
+      "history": [
+        {
+          "status": "placed",
+          "label": "Order placed",
+          "at": "2026-12-12T09:00:00.000Z",
+          "note": ""
+        },
+        {
+          "status": "confirmed",
+          "label": "Confirmed by kitchen",
+          "at": "2026-12-12T09:05:00.000Z",
+          "note": "ok"
+        },
+        {
+          "status": "preparing",
+          "label": "Preparing your food",
+          "at": "2026-12-12T09:10:00.000Z",
+          "note": ""
+        },
+        {
+          "status": "ready",
+          "label": "Ready for pickup",
+          "at": "2026-12-12T09:15:00.000Z",
+          "note": ""
+        },
+        {
+          "status": "picked_up",
+          "label": "Picked up",
+          "at": "2026-12-12T09:20:00.000Z",
+          "note": ""
+        }
+      ]
+    },
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000036",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "options": [
+          {
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "status_history": [
+      {
+        "status": "pending",
+        "label": "Pending pickup",
+        "at": "2026-12-12T09:40:00.000Z",
+        "note": "",
+        "by": "system"
+      },
+      {
+        "status": "picked_up",
+        "label": "Picked up",
+        "at": "2026-12-12T09:59:00.000Z",
+        "note": "got it",
+        "by": "driver"
+      }
+    ]
+  },
+  "delivery_hidden_customer": {
+    "id": "00000000000000000000008d",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "pending",
+    "status_label": "Pending pickup",
+    "allowed_next_statuses": [
+      "ready_for_pickup",
+      "accepted",
+      "assigned_to_driver",
+      "cancelled",
+      "rejected"
+    ],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "Mama Kitchen",
+      "phone": "0788000001",
+      "avatar_url": "/uploads/avatar.jpg",
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "Jean",
+      "phone_number": null
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": null,
+    "has_proof_photo": false,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": true,
+    "ready_at": "2026-12-12T09:55:00.000Z",
+    "expected_ready_at": null,
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": null,
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "options": [
+          {
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "status_history": []
+  },
+  "delivery_options_override": {
+    "id": "00000000000000000000008e",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "pending",
+    "status_label": "Pending pickup",
+    "allowed_next_statuses": [
+      "ready_for_pickup",
+      "accepted",
+      "assigned_to_driver",
+      "cancelled",
+      "rejected"
+    ],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000003",
+      "name": "Bare",
+      "phone": null,
+      "avatar_url": null,
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9,
+      "longitude": 30.1
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "Jean",
+      "phone_number": "0788111222"
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": null,
+    "has_proof_photo": false,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": true,
+    "ready_at": "2026-12-12T09:55:00.000Z",
+    "expected_ready_at": null,
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": null,
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [],
+    "status_history": []
+  },
+  "delivery_unpopulated_not_ready": {
+    "id": "00000000000000000000008f",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "pending",
+    "status_label": "Pending pickup",
+    "allowed_next_statuses": [
+      "ready_for_pickup",
+      "accepted",
+      "assigned_to_driver",
+      "cancelled",
+      "rejected"
+    ],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": null,
+      "phone": null,
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": null,
+      "phone_number": null
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": true,
+    "proof_photo_url": "private-uploads/proof/x.jpg",
+    "has_proof_photo": true,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": false,
+    "ready_at": null,
+    "expected_ready_at": "2026-12-12T09:40:00.000Z",
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": {
+      "status": "placed",
+      "label": "Order placed",
+      "history": [
+        {
+          "status": "placed",
+          "label": "Order placed",
+          "at": "2026-12-12T09:00:00.000Z",
+          "note": ""
+        }
+      ]
+    },
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "options": [
+          {
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "status_history": []
+  },
+  "delivery_not_ready_vendor_prep": {
+    "id": "000000000000000000000090",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "pending",
+    "status_label": "Pending pickup",
+    "allowed_next_statuses": [
+      "ready_for_pickup",
+      "accepted",
+      "assigned_to_driver",
+      "cancelled",
+      "rejected"
+    ],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "Mama Kitchen",
+      "phone": "0788000001",
+      "avatar_url": "/uploads/avatar.jpg",
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": null,
+      "phone_number": null
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": null,
+    "has_proof_photo": false,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": false,
+    "ready_at": null,
+    "expected_ready_at": "2026-12-12T09:25:00.000Z",
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": {
+      "status": "placed",
+      "label": "Order placed",
+      "history": [
+        {
+          "status": "placed",
+          "label": "Order placed",
+          "at": "2026-12-12T09:00:00.000Z",
+          "note": ""
+        }
+      ]
+    },
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "options": [
+          {
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "status_history": []
+  },
+  "delivery_not_ready_default_prep": {
+    "id": "000000000000000000000091",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "pending",
+    "status_label": "Pending pickup",
+    "allowed_next_statuses": [
+      "ready_for_pickup",
+      "accepted",
+      "assigned_to_driver",
+      "cancelled",
+      "rejected"
+    ],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": null,
+      "phone": null,
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": null,
+      "phone_number": null
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": null,
+    "has_proof_photo": false,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": false,
+    "ready_at": null,
+    "expected_ready_at": "2026-12-12T09:30:00.000Z",
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": {
+      "status": "placed",
+      "label": "Order placed",
+      "history": [
+        {
+          "status": "placed",
+          "label": "Order placed",
+          "at": "2026-12-12T09:00:00.000Z",
+          "note": ""
+        }
+      ]
+    },
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "options": [
+          {
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "status_history": []
+  },
+  "delivery_late_pickup": {
+    "id": "000000000000000000000092",
+    "order_id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "delivered",
+    "status_label": "Delivered",
+    "allowed_next_statuses": [
+      "completed"
+    ],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": null,
+      "phone": null,
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": null,
+      "phone_number": null
+    },
+    "pickup_location": {
+      "address": "KG 7 Ave",
+      "neighborhood": "Kimihurura",
+      "latitude": -1.9536,
+      "longitude": 30.0912
+    },
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "route_distance_km": 3.5,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": 1200,
+    "promised_earnings_rwf": 1100,
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": null,
+    "has_proof_photo": false,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": true,
+    "ready_at": "2026-12-12T09:55:00.000Z",
+    "expected_ready_at": null,
+    "pickup_started_at": "2026-12-12T09:20:00.000Z",
+    "pickup_warn_at": "2026-12-12T09:30:00.000Z",
+    "pickup_due_at": "2026-12-12T09:35:00.000Z",
+    "pickup_reassign_at": "2026-12-12T09:40:00.000Z",
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": {
+      "flagged_at": "2026-12-12T09:36:00.000Z",
+      "minutes_late": 6,
+      "charge_status": "pending",
+      "charge_rwf": 200,
+      "penalty_percent": 20,
+      "note": ""
+    },
+    "paid_earnings_rwf": 900,
+    "earnings_penalty_rwf": 200,
+    "order_progress": {
+      "status": "delivered",
+      "label": "Delivered",
+      "history": [
+        {
+          "status": "placed",
+          "label": "Order placed",
+          "at": "2026-12-12T09:00:00.000Z",
+          "note": ""
+        },
+        {
+          "status": "delivered",
+          "label": "Delivered",
+          "at": "2026-12-12T09:05:00.000Z",
+          "note": "ok"
+        }
+      ]
+    },
+    "assigned_at": "2026-12-12T09:20:00.000Z",
+    "picked_up_at": "2026-12-12T09:42:00.000Z",
+    "out_for_delivery_at": "2026-12-12T09:43:00.000Z",
+    "delivered_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": "2026-12-12T09:55:00.000Z",
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "created_at": "2026-12-12T09:40:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z",
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000003a",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "options": [
+          {
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "status_history": []
+  },
+  "delivery_cancelled_minimal": {
+    "id": "000000000000000000000093",
+    "order_id": "000000000000000000000094",
+    "order_number": "[undefined]",
+    "status": "cancelled",
+    "status_label": "Cancelled",
+    "allowed_next_statuses": [],
+    "driver_id": null,
+    "vendor": {
+      "id": "000000000000000000000095",
+      "name": null,
+      "phone": null,
+      "address": null,
+      "neighborhood": null,
+      "latitude": null,
+      "longitude": null
+    },
+    "customer": {
+      "id": "000000000000000000000096",
+      "name": null,
+      "phone_number": null
+    },
+    "pickup_location": {},
+    "delivery_location": {},
+    "route_distance_km": null,
+    "distance_from_driver_km": null,
+    "delivery_fee_rwf": "[undefined]",
+    "promised_earnings_rwf": "[undefined]",
+    "payment_method": null,
+    "otp_required": true,
+    "otp_code_sent": false,
+    "otp_customer_has_no_channel": false,
+    "proof_photo_url": null,
+    "has_proof_photo": false,
+    "dispatched_at": null,
+    "offer_expires_at": null,
+    "kitchen_ready": true,
+    "ready_at": null,
+    "expected_ready_at": null,
+    "pickup_started_at": null,
+    "pickup_warn_at": null,
+    "pickup_due_at": null,
+    "pickup_reassign_at": null,
+    "pickup_rules": {
+      "warning_minutes": 10,
+      "charge_after_minutes": 15,
+      "reassign_after_minutes": 30
+    },
+    "pickup_grace_minutes": 15,
+    "late_pickup": null,
+    "paid_earnings_rwf": null,
+    "earnings_penalty_rwf": 0,
+    "order_progress": null,
+    "assigned_at": null,
+    "picked_up_at": null,
+    "out_for_delivery_at": null,
+    "delivered_at": null,
+    "completed_at": null,
+    "cancelled_at": "2026-12-12T09:57:00.000Z",
+    "cancel_reason": "No driver",
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]",
+    "items": [],
+    "status_history": []
+  },
+  "notification_general": {
+    "id": "000000000000000000000097",
+    "type": "general",
+    "title": "Hi",
+    "body": "Hello",
+    "order_id": null,
+    "data": {
+      "a": 1
+    },
+    "sms_status": "pending",
+    "read": true,
+    "read_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:58:00.000Z"
+  },
+  "notification_delivery_code_legacy": {
+    "id": "000000000000000000000098",
+    "type": "delivery_code",
+    "title": "Code",
+    "body": "Your delivery confirmation code was sent to you. Open the order to have it sent again to your verified email.",
+    "order_id": "000000000000000000000099",
+    "data": {
+      "order_number": "KL-1"
+    },
+    "sms_status": "sent",
+    "read": false,
+    "read_at": null,
+    "created_at": "2026-12-12T09:58:00.000Z"
+  },
+  "notification_delivery_code_clean": {
+    "id": "00000000000000000000009a",
+    "type": "delivery_code",
+    "title": "Code",
+    "body": "Sent",
+    "order_id": null,
+    "data": {},
+    "sms_status": "pending",
+    "read": false,
+    "read_at": null,
+    "created_at": "2026-12-12T09:58:00.000Z"
+  },
+  "withdrawal_full": {
+    "id": "00000000000000000000009b",
+    "amount_rwf": 5000,
+    "method": "mobile_money",
+    "method_label": "MTN MoMo",
+    "account_number": "0788",
+    "account_name": "A",
+    "bank_name": "BK",
+    "status": "completed",
+    "reference": "R1",
+    "failure_reason": null,
+    "processed_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:55:00.000Z"
+  },
+  "withdrawal_minimal": {
+    "id": "00000000000000000000009c",
+    "amount_rwf": 1,
+    "method": "bank_transfer",
+    "method_label": "bank_transfer",
+    "account_number": null,
+    "account_name": null,
+    "bank_name": null,
+    "status": "pending",
+    "reference": null,
+    "failure_reason": null,
+    "processed_at": null,
+    "created_at": "2026-12-12T09:55:00.000Z"
+  },
+  "admin_owner_default_password": {
+    "id": "00000000000000000000009d",
+    "name": "Owner",
+    "email": "o@x",
+    "role": "super_admin",
+    "role_label": "Owner",
+    "is_owner": true,
+    "permissions": [
+      "dashboard:read",
+      "orders:read",
+      "orders:write",
+      "deliveries:read",
+      "deliveries:write",
+      "vendors:read",
+      "vendors:write",
+      "drivers:read",
+      "drivers:write",
+      "users:read",
+      "users:write",
+      "categories:read",
+      "categories:write",
+      "complaints:read",
+      "complaints:write",
+      "chats:read",
+      "payments:read",
+      "commissions:read",
+      "payouts:read",
+      "payouts:write",
+      "refunds:read",
+      "refunds:write",
+      "wallet:read",
+      "analytics:read",
+      "commissions:write",
+      "actions:read",
+      "team:manage"
+    ],
+    "is_active": true,
+    "phone": "0788",
+    "two_factor_enabled": true,
+    "uses_default_password": true,
+    "last_login_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:51:00.000Z"
+  },
+  "admin_legacy_role": {
+    "id": "00000000000000000000009e",
+    "name": "Sup",
+    "email": "s@x",
+    "role": "support_agent",
+    "role_label": "Support Agent",
+    "is_owner": false,
+    "permissions": [
+      "orders:read",
+      "deliveries:read",
+      "vendors:read",
+      "drivers:read",
+      "users:read",
+      "refunds:read",
+      "complaints:read",
+      "complaints:write",
+      "chats:read"
+    ],
+    "is_active": false,
+    "phone": null,
+    "two_factor_enabled": false,
+    "last_login_at": null,
+    "created_at": "2026-12-12T09:51:00.000Z"
+  },
+  "admin_finance_password_flag_false": {
+    "id": "00000000000000000000009f",
+    "name": "Fin",
+    "email": "f@x",
+    "role": "finance_officer",
+    "role_label": "Finance Officer",
+    "is_owner": false,
+    "permissions": [
+      "dashboard:read",
+      "orders:read",
+      "payments:read",
+      "commissions:read",
+      "payouts:read",
+      "payouts:write",
+      "refunds:read",
+      "refunds:write",
+      "wallet:read",
+      "analytics:read"
+    ],
+    "is_active": true,
+    "phone": null,
+    "two_factor_enabled": false,
+    "uses_default_password": false,
+    "last_login_at": null,
+    "created_at": "2026-12-12T09:51:00.000Z"
+  },
+  "admin_vendor_full": {
+    "id": "000000000000000000000002",
+    "name": "Mama Kitchen",
+    "owner_name": "Aline",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "service": "food",
+    "vendor_type_request": {
+      "vendor_type": "caterer",
+      "vendor_type_label": "Caterer",
+      "reason": "We do events now",
+      "requested_at": "2026-12-12T08:20:00.000Z"
+    },
+    "vendor_type_locked": true,
+    "ordering": {
+      "vendor_type": "restaurant",
+      "order_now": true,
+      "min_lead_minutes": 45,
+      "max_days_ahead": 7,
+      "daily_order_limit": null,
+      "min_order_rwf": 0,
+      "max_items_per_order": null,
+      "limit_range": null,
+      "min_order_range": [
+        0,
+        20000
+      ]
+    },
+    "nationwide": {
+      "enabled": true,
+      "source": "admin",
+      "by_type": false,
+      "travel_base_fee_rwf": 4000,
+      "travel_per_km_rwf": 300
+    },
+    "phone": "0788000001",
+    "email": "mama@example.com",
+    "neighborhood": "Kimihurura",
+    "address": "KG 7 Ave",
+    "status": "approved",
+    "is_active": true,
+    "is_open": true,
+    "is_featured": true,
+    "rating": 4.6,
+    "delivery_available": true,
+    "total_sales_rwf": 320000,
+    "available_balance_rwf": 45000,
+    "rejection_reason": "",
+    "suspension_reason": "",
+    "documents_reviewed_at": "2026-12-06T20:40:00.000Z",
+    "verification_documents": [
+      {
+        "label": "ID",
+        "url": "private-uploads/vendor-docs/id.pdf",
+        "private": false,
+        "download_path": null,
+        "file_type": "pdf",
+        "uploaded_at": "2026-12-06T04:00:00.000Z"
+      },
+      {
+        "label": "Shop photo",
+        "url": "/uploads/shop.JPG",
+        "private": false,
+        "download_path": null,
+        "file_type": "image",
+        "uploaded_at": "2026-12-06T04:00:00.000Z"
+      },
+      {
+        "label": "Website",
+        "url": "https://example.com/licence",
+        "private": false,
+        "download_path": null,
+        "file_type": "other",
+        "uploaded_at": "[undefined]"
+      }
+    ],
+    "profile_image_url": "/uploads/avatar.jpg",
+    "banner_image_url": "/uploads/banner.jpg",
+    "location": {
+      "latitude": -1.9536,
+      "longitude": 30.0912,
+      "updated_at": "2026-12-12T09:30:00.000Z"
+    },
+    "created_at": "2026-10-03T23:20:00.000Z",
+    "updated_at": "2026-12-12T09:50:00.000Z"
+  },
+  "admin_vendor_minimal": {
+    "id": "000000000000000000000003",
+    "name": "Bare",
+    "owner_name": "",
+    "vendor_type": "other",
+    "vendor_type_label": "Other",
+    "service": "food",
+    "vendor_type_request": null,
+    "vendor_type_locked": true,
+    "ordering": {
+      "vendor_type": "other",
+      "order_now": true,
+      "min_lead_minutes": 45,
+      "max_days_ahead": 7,
+      "daily_order_limit": null,
+      "min_order_rwf": 0,
+      "max_items_per_order": null,
+      "limit_range": null,
+      "min_order_range": [
+        0,
+        50000
+      ]
+    },
+    "nationwide": {
+      "enabled": false,
+      "source": "type",
+      "by_type": false,
+      "travel_base_fee_rwf": 5000,
+      "travel_per_km_rwf": 300
+    },
+    "phone": null,
+    "email": null,
+    "neighborhood": null,
+    "address": null,
+    "status": "approved",
+    "is_active": true,
+    "is_open": true,
+    "is_featured": false,
+    "rating": 0,
+    "delivery_available": false,
+    "total_sales_rwf": 0,
+    "available_balance_rwf": 0,
+    "rejection_reason": "",
+    "suspension_reason": "",
+    "documents_reviewed_at": null,
+    "verification_documents": [],
+    "profile_image_url": null,
+    "banner_image_url": null,
+    "location": {
+      "latitude": null,
+      "longitude": null,
+      "updated_at": null
+    },
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "admin_vendor_closed": {
+    "id": "000000000000000000000004",
+    "name": "Big Events",
+    "owner_name": "",
+    "vendor_type": "caterer",
+    "vendor_type_label": "Caterer",
+    "service": "food",
+    "vendor_type_request": null,
+    "vendor_type_locked": false,
+    "ordering": {
+      "vendor_type": "caterer",
+      "order_now": false,
+      "min_lead_minutes": 1440,
+      "max_days_ahead": 30,
+      "daily_order_limit": null,
+      "min_order_rwf": 20000,
+      "max_items_per_order": null,
+      "limit_range": null,
+      "min_order_range": [
+        5000,
+        500000
+      ]
+    },
+    "nationwide": {
+      "enabled": true,
+      "source": "type",
+      "by_type": true,
+      "travel_base_fee_rwf": 5000,
+      "travel_per_km_rwf": 300
+    },
+    "phone": null,
+    "email": null,
+    "neighborhood": null,
+    "address": null,
+    "status": "pending",
+    "is_active": false,
+    "is_open": false,
+    "is_featured": false,
+    "rating": 0,
+    "delivery_available": false,
+    "total_sales_rwf": 0,
+    "available_balance_rwf": 0,
+    "rejection_reason": "",
+    "suspension_reason": "",
+    "documents_reviewed_at": null,
+    "verification_documents": [],
+    "profile_image_url": null,
+    "banner_image_url": null,
+    "location": {
+      "latitude": null,
+      "longitude": null,
+      "updated_at": null
+    },
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "admin_customer_full": {
+    "id": "000000000000000000000005",
+    "name": "Jean",
+    "phone_number": "0788111222",
+    "profile_image_url": "/p.jpg",
+    "is_verified": true,
+    "is_active": false,
+    "last_login_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:51:00.000Z"
+  },
+  "admin_customer_minimal": {
+    "id": "000000000000000000000005",
+    "name": "Jean",
+    "phone_number": "0788111222",
+    "profile_image_url": null,
+    "is_verified": false,
+    "is_active": true,
+    "last_login_at": null,
+    "created_at": "[undefined]"
+  },
+  "admin_driver_recent_location": {
+    "id": "000000000000000000000006",
+    "name": "Eric",
+    "phone": "0788100001",
+    "email": "eric@example.com",
+    "vehicle_type": "bicycle",
+    "plate_number": "RA 123",
+    "license_number": "L-9",
+    "status": "busy",
+    "verification_status": "approved",
+    "is_online": true,
+    "is_available": false,
+    "is_active": true,
+    "rating": 4.2,
+    "rating_count": 31,
+    "completed_deliveries": 120,
+    "active_deliveries_count": 1,
+    "total_earnings_rwf": 250000,
+    "available_balance_rwf": 12000,
+    "rejection_reason": "",
+    "suspension_reason": "",
+    "profile_image_url": "/uploads/eric.jpg",
+    "location": {
+      "latitude": -1.95,
+      "longitude": 30.06,
+      "updated_at": "2026-12-12T09:58:00.000Z",
+      "heading": 90,
+      "speed_mps": 4.5,
+      "accuracy_m": 8,
+      "counts_for_dispatch": true
+    },
+    "created_at": "2026-11-07T16:40:00.000Z",
+    "updated_at": "2026-12-12T09:58:00.000Z"
+  },
+  "admin_driver_stale_location": {
+    "id": "000000000000000000000006",
+    "name": "Eric",
+    "phone": "0788100001",
+    "email": "eric@example.com",
+    "vehicle_type": "bicycle",
+    "plate_number": "RA 123",
+    "license_number": "L-9",
+    "status": "busy",
+    "verification_status": "approved",
+    "is_online": true,
+    "is_available": false,
+    "is_active": true,
+    "rating": 4.2,
+    "rating_count": 31,
+    "completed_deliveries": 120,
+    "active_deliveries_count": 1,
+    "total_earnings_rwf": 250000,
+    "available_balance_rwf": 12000,
+    "rejection_reason": "",
+    "suspension_reason": "",
+    "profile_image_url": "/uploads/eric.jpg",
+    "location": {
+      "latitude": -1.95,
+      "longitude": 30.06,
+      "updated_at": "2026-12-12T00:00:00.000Z",
+      "heading": 90,
+      "speed_mps": 4.5,
+      "accuracy_m": 8,
+      "counts_for_dispatch": false
+    },
+    "created_at": "2026-11-07T16:40:00.000Z",
+    "updated_at": "2026-12-12T09:58:00.000Z"
+  },
+  "admin_driver_minimal": {
+    "id": "0000000000000000000000a0",
+    "name": "New",
+    "phone": null,
+    "email": null,
+    "vehicle_type": "motorcycle",
+    "plate_number": "",
+    "license_number": "",
+    "status": "offline",
+    "verification_status": "approved",
+    "is_online": false,
+    "is_available": false,
+    "is_active": true,
+    "rating": 5,
+    "rating_count": 0,
+    "completed_deliveries": 0,
+    "active_deliveries_count": 0,
+    "total_earnings_rwf": 0,
+    "available_balance_rwf": 0,
+    "rejection_reason": "",
+    "suspension_reason": "",
+    "profile_image_url": null,
+    "location": {
+      "latitude": null,
+      "longitude": null,
+      "updated_at": null,
+      "heading": null,
+      "speed_mps": null,
+      "accuracy_m": null,
+      "counts_for_dispatch": false
+    },
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]"
+  },
+  "platform_account_empty": {
+    "cash_balance_rwf": 0,
+    "held_balance_rwf": 0,
+    "vendor_payable_rwf": 0,
+    "driver_payable_rwf": 0,
+    "refunds_owed_rwf": 0,
+    "commission_balance_rwf": 0,
+    "reconciliation": {
+      "balanced": true,
+      "unreconciled_rwf": 0
+    },
+    "total_collected_rwf": 0,
+    "total_refunded_rwf": 0,
+    "total_commission_rwf": 0,
+    "total_vendor_earnings_rwf": 0,
+    "total_driver_earnings_rwf": 0,
+    "total_driver_penalties_rwf": 0,
+    "total_vendor_payouts_rwf": 0,
+    "total_driver_payouts_rwf": 0,
+    "computed_at": null
+  },
+  "platform_account_unbalanced": {
+    "cash_balance_rwf": 100,
+    "held_balance_rwf": 50,
+    "vendor_payable_rwf": 30,
+    "driver_payable_rwf": 10,
+    "refunds_owed_rwf": 5,
+    "commission_balance_rwf": 4,
+    "reconciliation": {
+      "balanced": false,
+      "unreconciled_rwf": 1
+    },
+    "total_collected_rwf": 1000,
+    "total_refunded_rwf": 20,
+    "total_commission_rwf": 90,
+    "total_vendor_earnings_rwf": 800,
+    "total_driver_earnings_rwf": 90,
+    "total_driver_penalties_rwf": 3,
+    "total_vendor_payouts_rwf": 700,
+    "total_driver_payouts_rwf": 80,
+    "computed_at": "2026-12-12T10:00:00.000Z"
+  },
+  "transaction_populated_order": {
+    "id": "0000000000000000000000a1",
+    "type": "refund",
+    "direction": "out",
+    "status": "completed",
+    "amount_rwf": 8200,
+    "order_id": "00000000000000000000003c",
+    "order_number": "KL-1001",
+    "vendor_id": "000000000000000000000002",
+    "driver_id": "000000000000000000000006",
+    "customer_id": "000000000000000000000005",
+    "reference": "T1",
+    "description": "Refund",
+    "metadata": {
+      "reason": "x"
+    },
+    "created_at": "2026-12-12T09:59:00.000Z"
+  },
+  "transaction_order_id_only": {
+    "id": "0000000000000000000000a2",
+    "type": "payment",
+    "direction": "in",
+    "status": "completed",
+    "amount_rwf": 100,
+    "order_id": "0000000000000000000000a3",
+    "order_number": null,
+    "vendor_id": null,
+    "driver_id": null,
+    "customer_id": null,
+    "reference": "",
+    "description": "",
+    "metadata": {},
+    "created_at": "2026-12-12T09:59:00.000Z"
+  },
+  "transaction_empty": {
+    "id": "0000000000000000000000a4",
+    "type": "[undefined]",
+    "direction": "[undefined]",
+    "status": "[undefined]",
+    "amount_rwf": "[undefined]",
+    "order_id": null,
+    "order_number": null,
+    "vendor_id": null,
+    "driver_id": null,
+    "customer_id": null,
+    "reference": "",
+    "description": "",
+    "metadata": {},
+    "created_at": "[undefined]"
+  },
+  "admin_payment_populated": {
+    "id": "0000000000000000000000a5",
+    "order_id": "0000000000000000000000a6",
+    "order_number": "KL-9",
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "Jean",
+      "phone_number": "0788111222"
+    },
+    "amount_rwf": 8200,
+    "method": "mobile_money",
+    "provider": "paypack",
+    "status": "refunded",
+    "reference": "P1",
+    "failure_reason": "",
+    "paid_at": "2026-12-12T09:10:00.000Z",
+    "created_at": "2026-12-12T09:09:00.000Z"
+  },
+  "admin_payment_ids_failed": {
+    "id": "0000000000000000000000a7",
+    "order_id": "0000000000000000000000a8",
+    "order_number": null,
+    "customer": {
+      "id": "0000000000000000000000a9",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "amount_rwf": 100,
+    "method": "card",
+    "provider": "sim",
+    "status": "failed",
+    "reference": "P2",
+    "failure_reason": "Declined",
+    "paid_at": null,
+    "created_at": "2026-12-12T09:09:00.000Z"
+  },
+  "admin_withdrawal_vendor_saved_details": {
+    "id": "0000000000000000000000aa",
+    "payee_type": "vendor",
+    "payee_id": "000000000000000000000002",
+    "payee_name": "Mama Kitchen",
+    "payee_phone": "0788000001",
+    "account_number": "0788000001",
+    "account_name": "Aline U.",
+    "bank_name": null,
+    "vendor_id": "000000000000000000000002",
+    "vendor_name": "Mama Kitchen",
+    "driver_id": null,
+    "driver_name": null,
+    "amount_rwf": 20000,
+    "method": "mobile_money",
+    "method_label": "mobile_money",
+    "status": "pending",
+    "reference": null,
+    "failure_reason": null,
+    "processed_at": null,
+    "created_at": "2026-12-12T09:57:00.000Z"
+  },
+  "admin_withdrawal_vendor_bank": {
+    "id": "0000000000000000000000ab",
+    "payee_type": "vendor",
+    "payee_id": "000000000000000000000002",
+    "payee_name": "Mama Kitchen",
+    "payee_phone": "0788000001",
+    "account_number": "0001",
+    "account_name": "Mama Kitchen",
+    "bank_name": "BK",
+    "vendor_id": "000000000000000000000002",
+    "vendor_name": "Mama Kitchen",
+    "driver_id": null,
+    "driver_name": null,
+    "amount_rwf": 20000,
+    "method": "bank_transfer",
+    "method_label": "bank_transfer",
+    "status": "completed",
+    "reference": "W1",
+    "failure_reason": null,
+    "processed_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:57:00.000Z"
+  },
+  "admin_withdrawal_driver": {
+    "id": "0000000000000000000000ac",
+    "payee_type": "driver",
+    "payee_id": "000000000000000000000006",
+    "payee_name": "Eric",
+    "payee_phone": "0788100001",
+    "account_number": "0788100001",
+    "account_name": "Eric",
+    "bank_name": null,
+    "vendor_id": null,
+    "vendor_name": null,
+    "driver_id": "000000000000000000000006",
+    "driver_name": "Eric",
+    "amount_rwf": 5000,
+    "method": "mobile_money",
+    "method_label": "MoMo",
+    "status": "failed",
+    "reference": null,
+    "failure_reason": "Wrong number",
+    "processed_at": null,
+    "created_at": "2026-12-12T09:57:00.000Z"
+  },
+  "admin_withdrawal_unpopulated": {
+    "id": "0000000000000000000000ad",
+    "payee_type": "vendor",
+    "payee_id": "0000000000000000000000ae",
+    "payee_name": null,
+    "payee_phone": null,
+    "account_number": null,
+    "account_name": null,
+    "bank_name": null,
+    "vendor_id": "0000000000000000000000ae",
+    "vendor_name": null,
+    "driver_id": null,
+    "driver_name": null,
+    "amount_rwf": 1,
+    "method": "bank_transfer",
+    "method_label": "bank_transfer",
+    "status": "pending",
+    "reference": null,
+    "failure_reason": null,
+    "processed_at": null,
+    "created_at": "2026-12-12T09:57:00.000Z"
+  },
+  "admin_commission_populated": {
+    "id": "0000000000000000000000af",
+    "name": "Grill deal",
+    "scope": "vendor",
+    "vendor_id": "000000000000000000000002",
+    "vendor_name": "Mama Kitchen",
+    "category_id": "000000000000000000000001",
+    "category_name": "Grill",
+    "vendor_type": "restaurant",
+    "vendor_type_label": "Restaurant",
+    "percentage": 8,
+    "fixed_fee_rwf": 100,
+    "is_active": true,
+    "created_at": "2026-12-12T09:51:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z"
+  },
+  "admin_commission_ids": {
+    "id": "0000000000000000000000b0",
+    "name": "Global",
+    "scope": "global",
+    "vendor_id": "0000000000000000000000b1",
+    "vendor_name": null,
+    "category_id": "0000000000000000000000b2",
+    "category_name": null,
+    "vendor_type": "",
+    "vendor_type_label": "",
+    "percentage": 10,
+    "fixed_fee_rwf": 0,
+    "is_active": false,
+    "created_at": "2026-12-12T09:51:00.000Z",
+    "updated_at": "[undefined]"
+  },
+  "admin_complaint_full": {
+    "id": "0000000000000000000000b3",
+    "reference": "C-1",
+    "subject": "Late",
+    "description": "Very late",
+    "category": "delivery",
+    "priority": "high",
+    "status": "open",
+    "raised_by": {
+      "user_id": "000000000000000000000005",
+      "role": "customer",
+      "name": "Jean",
+      "phone": "0788"
+    },
+    "related": {
+      "order_id": "0000000000000000000000b4",
+      "vendor_id": "000000000000000000000002",
+      "driver_id": "000000000000000000000006"
+    },
+    "assigned_to": "0000000000000000000000b5",
+    "messages": [
+      {
+        "id": "0000000000000000000000b6",
+        "author_role": "customer",
+        "author_name": "Jean",
+        "body": "Where?",
+        "at": "2026-12-12T09:55:00.000Z"
+      },
+      {
+        "id": "0000000000000000000000b7",
+        "author_role": "support",
+        "author_name": "",
+        "body": "Checking",
+        "at": "2026-12-12T09:56:00.000Z"
+      }
+    ],
+    "unread": true,
+    "last_message_at": "2026-12-12T09:56:00.000Z",
+    "notes": [
+      {
+        "author_id": "0000000000000000000000b8",
+        "author_name": "Ann",
+        "body": "Called",
+        "at": "2026-12-12T09:57:00.000Z"
+      },
+      {
+        "author_id": null,
+        "author_name": "Admin",
+        "body": "",
+        "at": "2026-12-12T09:58:00.000Z"
+      }
+    ],
+    "resolved_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:54:00.000Z",
+    "updated_at": "2026-12-12T09:59:00.000Z"
+  },
+  "admin_complaint_minimal": {
+    "id": "0000000000000000000000b9",
+    "reference": "C-2",
+    "subject": "Hi",
+    "description": "",
+    "category": "other",
+    "priority": "low",
+    "status": "open",
+    "raised_by": {
+      "user_id": null,
+      "role": "guest",
+      "name": "",
+      "phone": ""
+    },
+    "related": {
+      "order_id": null,
+      "vendor_id": null,
+      "driver_id": null
+    },
+    "assigned_to": null,
+    "messages": [],
+    "unread": false,
+    "last_message_at": "2026-12-12T09:54:00.000Z",
+    "notes": [],
+    "resolved_at": null,
+    "created_at": "2026-12-12T09:54:00.000Z",
+    "updated_at": "[undefined]"
+  },
+  "admin_action_full": {
+    "id": "0000000000000000000000ba",
+    "admin_id": "0000000000000000000000bb",
+    "admin_name": "Ann",
+    "admin_email": "a@x",
+    "action": "vendor.approve",
+    "target_type": "vendor",
+    "target_id": "v1",
+    "target_label": "Mama",
+    "metadata": {
+      "a": 1
+    },
+    "ip": "127.0.0.1",
+    "created_at": "2026-12-12T09:59:00.000Z"
+  },
+  "admin_action_minimal": {
+    "id": "0000000000000000000000bc",
+    "admin_id": null,
+    "admin_name": "",
+    "admin_email": "",
+    "action": "login",
+    "target_type": "admin",
+    "target_id": "",
+    "target_label": "",
+    "metadata": {},
+    "ip": "",
+    "created_at": "2026-12-12T09:59:00.000Z"
+  },
+  "vendor_order__paid_new_delivery": {
+    "id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "new",
+    "status_label": "New order",
+    "allowed_next_statuses": [
+      "accepted",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000008",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000000a",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__paid_new_delivery": {
+    "id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "placed",
+    "status_label": "Order placed",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__unpaid_mobile_money": {
+    "id": "00000000000000000000000b",
+    "order_number": "KL-1001",
+    "status": "new",
+    "status_label": "New order",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000000d",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000000c",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000000e",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "pending",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__unpaid_mobile_money": {
+    "id": "00000000000000000000000b",
+    "order_number": "KL-1001",
+    "status": "placed",
+    "status_label": "Order placed",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000000d",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "pending",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__preparing_with_cancelled_item": {
+    "id": "000000000000000000000019",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "ready",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000010",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000000f",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000011",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      },
+      {
+        "menu_item_id": "000000000000000000000015",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Chips",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000014",
+        "department_id": "000000000000000000000012",
+        "department_name": "Grill",
+        "ticket_id": "000000000000000000000013",
+        "note": "no salt",
+        "service_status": "cancelled",
+        "options": [
+          {
+            "option_id": "000000000000000000000016",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [
+      {
+        "id": "000000000000000000000017",
+        "code": "G-12",
+        "department_id": "000000000000000000000018",
+        "department_name": "Grill",
+        "status": "preparing",
+        "ready_at": null
+      }
+    ],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "accepted",
+        "label": "Accepted",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing",
+        "at": "2026-12-12T09:10:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__preparing_with_cancelled_item": {
+    "id": "000000000000000000000019",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your food",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000010",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      },
+      {
+        "menu_item_id": "000000000000000000000015",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Chips",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "confirmed",
+        "label": "Confirmed by kitchen",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing your food",
+        "at": "2026-12-12T09:10:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__preparing_products_only": {
+    "id": "000000000000000000000025",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "ready",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": null,
+        "item_type": "product",
+        "product_id": "00000000000000000000001d",
+        "name": "Rice",
+        "price_rwf": 9000,
+        "quantity": 1,
+        "subtotal_rwf": 9000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000001e",
+        "unit": "kg",
+        "unit_amount": 5,
+        "quantity_label": "5 kg",
+        "substitution": null,
+        "substituted_for": null,
+        "proposed_substitute": null,
+        "actual_amount": null,
+        "actual_label": null,
+        "weighed": false,
+        "returned_quantity": 0,
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": []
+      },
+      {
+        "menu_item_id": null,
+        "item_type": "product",
+        "product_id": "000000000000000000000021",
+        "name": "Milk",
+        "price_rwf": 9000,
+        "quantity": 3,
+        "subtotal_rwf": 9000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000022",
+        "unit": "l",
+        "unit_amount": 1,
+        "quantity_label": "3 l",
+        "substitution": "ask",
+        "substituted_for": null,
+        "proposed_substitute": {
+          "name": "Soy milk",
+          "image_url": "",
+          "price_rwf": 1500,
+          "subtotal_rwf": 4500,
+          "quantity_label": "3 l",
+          "proposed_at": "2026-12-12T09:57:00.000Z"
+        },
+        "actual_amount": null,
+        "actual_label": null,
+        "weighed": false,
+        "returned_quantity": 0,
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": []
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "grocery",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      }
+    ]
+  },
+  "admin_order__preparing_products_only": {
+    "id": "000000000000000000000025",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your products",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "products",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": null,
+        "item_type": "product",
+        "product_id": "00000000000000000000001d",
+        "name": "Rice",
+        "price_rwf": 9000,
+        "quantity": 1,
+        "subtotal_rwf": 9000,
+        "image_url": "/uploads/b.jpg",
+        "unit": "kg",
+        "unit_amount": 5,
+        "quantity_label": "5 kg",
+        "substitution": null,
+        "substituted_for": null,
+        "proposed_substitute": null,
+        "actual_amount": null,
+        "actual_label": null,
+        "weighed": false,
+        "returned_quantity": 0
+      },
+      {
+        "menu_item_id": null,
+        "item_type": "product",
+        "product_id": "000000000000000000000021",
+        "name": "Milk",
+        "price_rwf": 9000,
+        "quantity": 3,
+        "subtotal_rwf": 9000,
+        "image_url": "/uploads/b.jpg",
+        "unit": "l",
+        "unit_amount": 1,
+        "quantity_label": "3 l",
+        "substitution": "ask",
+        "substituted_for": null,
+        "proposed_substitute": {
+          "name": "Soy milk",
+          "image_url": "",
+          "price_rwf": 1500,
+          "subtotal_rwf": 4500,
+          "quantity_label": "3 l",
+          "proposed_at": "2026-12-12T09:57:00.000Z"
+        },
+        "actual_amount": null,
+        "actual_label": null,
+        "weighed": false,
+        "returned_quantity": 0
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "grocery",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing your products",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      }
+    ]
+  },
+  "vendor_order__preparing_mixed": {
+    "id": "000000000000000000000030",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "ready",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000002a",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000029",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000002b",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      },
+      {
+        "menu_item_id": null,
+        "item_type": "product",
+        "product_id": "00000000000000000000002c",
+        "name": "Rice",
+        "price_rwf": 9000,
+        "quantity": 1,
+        "subtotal_rwf": 9000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000002d",
+        "unit": "kg",
+        "unit_amount": 5,
+        "quantity_label": "5 kg",
+        "substitution": null,
+        "substituted_for": null,
+        "proposed_substitute": null,
+        "actual_amount": null,
+        "actual_label": null,
+        "weighed": false,
+        "returned_quantity": 0,
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": []
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      }
+    ]
+  },
+  "admin_order__preparing_mixed": {
+    "id": "000000000000000000000030",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your order",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "mixed",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000002a",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      },
+      {
+        "menu_item_id": null,
+        "item_type": "product",
+        "product_id": "00000000000000000000002c",
+        "name": "Rice",
+        "price_rwf": 9000,
+        "quantity": 1,
+        "subtotal_rwf": 9000,
+        "image_url": "/uploads/b.jpg",
+        "unit": "kg",
+        "unit_amount": 5,
+        "quantity_label": "5 kg",
+        "substitution": null,
+        "substituted_for": null,
+        "proposed_substitute": null,
+        "actual_amount": null,
+        "actual_label": null,
+        "weighed": false,
+        "returned_quantity": 0
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing your order",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      }
+    ]
+  },
+  "vendor_order__picked_up": {
+    "id": "000000000000000000000034",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready",
+    "allowed_next_statuses": [],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000036",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000035",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000037",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "accepted",
+        "label": "Accepted",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing",
+        "at": "2026-12-12T09:10:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "ready",
+        "label": "Ready",
+        "at": "2026-12-12T09:15:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "ready",
+        "label": "Ready",
+        "at": "2026-12-12T09:20:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__picked_up": {
+    "id": "000000000000000000000034",
+    "order_number": "KL-1001",
+    "status": "picked_up",
+    "status_label": "Picked up",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": {
+      "id": "000000000000000000000006",
+      "name": "[undefined]",
+      "phone": null
+    },
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000036",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "confirmed",
+        "label": "Confirmed by kitchen",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      },
+      {
+        "status": "preparing",
+        "label": "Preparing your food",
+        "at": "2026-12-12T09:10:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "ready",
+        "label": "Ready for pickup",
+        "at": "2026-12-12T09:15:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "picked_up",
+        "label": "Picked up",
+        "at": "2026-12-12T09:20:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__delivered_paid_out": {
+    "id": "000000000000000000000038",
+    "order_number": "KL-1001",
+    "status": "completed",
+    "status_label": "Completed",
+    "allowed_next_statuses": [],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": "2026-12-12T09:59:00.000Z",
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000003a",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000039",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000003b",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "paid",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": false,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "completed",
+        "label": "Completed",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      }
+    ]
+  },
+  "admin_order__delivered_paid_out": {
+    "id": "000000000000000000000038",
+    "order_number": "KL-1001",
+    "status": "delivered",
+    "status_label": "Delivered",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": "2026-12-12T09:59:00.000Z",
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000003a",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "paid",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": false,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      },
+      {
+        "status": "delivered",
+        "label": "Delivered",
+        "at": "2026-12-12T09:05:00.000Z",
+        "note": "ok"
+      }
+    ]
+  },
+  "vendor_order__refunded_after_cancel": {
+    "id": "00000000000000000000003c",
+    "order_number": "KL-1001",
+    "status": "cancelled",
+    "status_label": "Cancelled",
+    "allowed_next_statuses": [],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": "2026-12-12T09:58:00.000Z",
+    "cancel_reason": "Kitchen closed early",
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000003e",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000003d",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000003f",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "refunded",
+    "commission_override": {
+      "percent": 0,
+      "reason": "Refund",
+      "set_at": "2026-12-12T09:58:00.000Z"
+    },
+    "commission_history": [
+      {
+        "from_percent": 10,
+        "to_percent": 0,
+        "commission_rwf": 0,
+        "vendor_payout_rwf": 0,
+        "reason": "Refund",
+        "at": "2026-12-12T09:58:00.000Z"
+      },
+      {
+        "from_percent": null,
+        "to_percent": null,
+        "commission_rwf": null,
+        "vendor_payout_rwf": null,
+        "reason": "",
+        "at": "2026-12-12T09:59:00.000Z"
+      }
+    ],
+    "commission_editable": false,
+    "payment_method": "mobile_money",
+    "payment_status": "refunded",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__refunded_after_cancel": {
+    "id": "00000000000000000000003c",
+    "order_number": "KL-1001",
+    "status": "cancelled",
+    "status_label": "Cancelled",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": "2026-12-12T09:58:00.000Z",
+    "cancel_reason": "Kitchen closed early",
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000003e",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "refunded",
+    "commission_override": {
+      "percent": 0,
+      "reason": "Refund",
+      "set_at": "2026-12-12T09:58:00.000Z"
+    },
+    "commission_history": [
+      {
+        "from_percent": 10,
+        "to_percent": 0,
+        "commission_rwf": 0,
+        "vendor_payout_rwf": 0,
+        "reason": "Refund",
+        "at": "2026-12-12T09:58:00.000Z"
+      },
+      {
+        "from_percent": null,
+        "to_percent": null,
+        "commission_rwf": null,
+        "vendor_payout_rwf": null,
+        "reason": "",
+        "at": "2026-12-12T09:59:00.000Z"
+      }
+    ],
+    "commission_editable": false,
+    "payment_method": "mobile_money",
+    "payment_status": "refunded",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__walk_in_dine_in_unpaid": {
+    "id": "000000000000000000000042",
+    "order_number": "KL-1001",
+    "status": "accepted",
+    "status_label": "Accepted",
+    "allowed_next_statuses": [
+      "preparing",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "dine_in",
+    "fulfillment_label": "Dine-in",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000044",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000043",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000045",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": {
+      "id": "000000000000000000000040",
+      "label": "T4"
+    },
+    "guest_name": "Table 4 guest",
+    "source": "walk_in",
+    "priority": "rush",
+    "assigned_staff": {
+      "id": "staff-1",
+      "name": "Waiter Ben"
+    },
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": "000000000000000000000041",
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 0,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "in_person",
+    "payment_status": "pending",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {},
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__walk_in_dine_in_unpaid": {
+    "id": "000000000000000000000042",
+    "order_number": "KL-1001",
+    "status": "confirmed",
+    "status_label": "Confirmed by kitchen",
+    "fulfillment": "dine_in",
+    "fulfillment_label": "Dine-in",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": null,
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000044",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 0,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "in_person",
+    "payment_status": "pending",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {},
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__dine_in_pay_before_cooking": {
+    "id": "000000000000000000000046",
+    "order_number": "KL-1001",
+    "status": "new",
+    "status_label": "New order",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "dine_in",
+    "fulfillment_label": "Dine-in",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000048",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000047",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000049",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "in_person",
+    "payment_status": "pending",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__dine_in_pay_before_cooking": {
+    "id": "000000000000000000000046",
+    "order_number": "KL-1001",
+    "status": "placed",
+    "status_label": "Order placed",
+    "fulfillment": "dine_in",
+    "fulfillment_label": "Dine-in",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000048",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "in_person",
+    "payment_status": "pending",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__pickup_ready": {
+    "id": "00000000000000000000004a",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": true,
+    "pickup_attempts_left": 4,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000004c",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000004b",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000004d",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": {
+      "id": "c1",
+      "name": "Packer"
+    },
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__pickup_ready": {
+    "id": "00000000000000000000004a",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready for you to collect",
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "contents": "food",
+    "pickup": {
+      "code_sent_at": "2026-12-12T09:50:00.000Z",
+      "wrong_attempts": 1,
+      "max_attempts": 5,
+      "locked": false,
+      "collected_at": null
+    },
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000004c",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__pickup_locked": {
+    "id": "00000000000000000000004e",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": 0,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000050",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000004f",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000051",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__pickup_locked": {
+    "id": "00000000000000000000004e",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready for you to collect",
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "contents": "food",
+    "pickup": {
+      "code_sent_at": null,
+      "wrong_attempts": 99,
+      "max_attempts": 5,
+      "locked": true,
+      "collected_at": null
+    },
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000050",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__pickup_collected": {
+    "id": "000000000000000000000052",
+    "order_number": "KL-1001",
+    "status": "completed",
+    "status_label": "Completed",
+    "allowed_next_statuses": [],
+    "ready_available_at": null,
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": 5,
+    "collected_at": "2026-12-12T09:59:00.000Z",
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000054",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000053",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000055",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__pickup_collected": {
+    "id": "000000000000000000000052",
+    "order_number": "KL-1001",
+    "status": "delivered",
+    "status_label": "Collected",
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "contents": "food",
+    "pickup": {
+      "code_sent_at": null,
+      "wrong_attempts": 0,
+      "max_attempts": 5,
+      "locked": false,
+      "collected_at": "2026-12-12T09:59:00.000Z"
+    },
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000054",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__kitchen_delivers_scheduled": {
+    "id": "000000000000000000000057",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "ready",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "vendor_delivery",
+    "fulfillment_label": "Delivered by the kitchen",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": true,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": 5,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000059",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000058",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000005a",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": {
+      "staff_id": "000000000000000000000056",
+      "name": "Driver Sam",
+      "status": "on_the_way"
+    },
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "scheduled",
+    "service": "food",
+    "order_type_label": "Scheduled Order",
+    "scheduled_for": "2026-12-12T20:00:00.000Z",
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__kitchen_delivers_scheduled": {
+    "id": "000000000000000000000057",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your food",
+    "fulfillment": "vendor_delivery",
+    "fulfillment_label": "Delivered by the kitchen",
+    "contents": "food",
+    "pickup": {
+      "code_sent_at": null,
+      "wrong_attempts": 0,
+      "max_attempts": 5,
+      "locked": false,
+      "collected_at": null
+    },
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000059",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": {
+      "mode": "per_meter",
+      "distance_m": 8200,
+      "distance_km": null,
+      "distance_source": "route",
+      "duration_minutes": null,
+      "base_fee_rwf": null,
+      "per_meter_rwf": null,
+      "per_km_fee_rwf": null,
+      "min_fee_rwf": null,
+      "max_fee_rwf": null,
+      "range": null,
+      "formula_fee_rwf": null,
+      "fee_rwf": 3000,
+      "priced_at": null
+    },
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "scheduled",
+    "service": "food",
+    "order_type_label": "Scheduled Order",
+    "scheduled_for": "2026-12-12T20:00:00.000Z",
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__scheduled_far_ahead": {
+    "id": "00000000000000000000005b",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": "2026-12-12T19:00:00.000Z",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000005d",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000005c",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000005e",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "scheduled",
+    "service": "food",
+    "order_type_label": "Scheduled Order",
+    "scheduled_for": "2026-12-12T20:00:00.000Z",
+    "special_text": "Ring twice",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__scheduled_far_ahead": {
+    "id": "00000000000000000000005b",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your food",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000005d",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "scheduled",
+    "service": "food",
+    "order_type_label": "Scheduled Order",
+    "scheduled_for": "2026-12-12T20:00:00.000Z",
+    "special_text": "Ring twice",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__scheduled_due_now": {
+    "id": "00000000000000000000005f",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "ready",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000061",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000060",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000062",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "scheduled",
+    "service": "food",
+    "order_type_label": "Scheduled Order",
+    "scheduled_for": "2026-12-12T10:05:00.000Z",
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__scheduled_due_now": {
+    "id": "00000000000000000000005f",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your food",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000061",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "scheduled",
+    "service": "food",
+    "order_type_label": "Scheduled Order",
+    "scheduled_for": "2026-12-12T10:05:00.000Z",
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__event_deposit_balance_unpaid": {
+    "id": "000000000000000000000063",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": {
+      "package_name": "Wedding",
+      "guests": 80,
+      "price_per_plate_rwf": 8000,
+      "menu": [
+        "Rice",
+        "Goat"
+      ],
+      "portion": "full",
+      "service_style_label": "Buffet",
+      "service_details": "",
+      "delivery_details": ""
+    },
+    "deposit": {
+      "deposit_rwf": 320000,
+      "balance_rwf": 320000,
+      "balance_due_at": "2026-12-13T19:20:00.000Z",
+      "balance_paid_at": null,
+      "balance_unpaid": true
+    },
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000065",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000064",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "000000000000000000000066",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "event",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": "2026-12-14T12:00:00.000Z",
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__event_deposit_balance_unpaid": {
+    "id": "000000000000000000000063",
+    "order_number": "KL-1001",
+    "status": "preparing",
+    "status_label": "Preparing your food",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000065",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "event",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": "2026-12-14T12:00:00.000Z",
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__event_deposit_balance_paid": {
+    "id": "000000000000000000000067",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "event": {
+      "package_name": "",
+      "guests": 20,
+      "price_per_plate_rwf": "[undefined]",
+      "menu": [],
+      "portion": "",
+      "service_style_label": "",
+      "service_details": "",
+      "delivery_details": ""
+    },
+    "deposit": {
+      "deposit_rwf": 50000,
+      "balance_rwf": 50000,
+      "balance_due_at": "2026-12-12T08:20:00.000Z",
+      "balance_paid_at": "2026-12-12T09:10:00.000Z",
+      "balance_unpaid": false
+    },
+    "kitchen_delivers": false,
+    "can_confirm_pickup": true,
+    "pickup_attempts_left": 5,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000069",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000068",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000006a",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__event_deposit_balance_paid": {
+    "id": "000000000000000000000067",
+    "order_number": "KL-1001",
+    "status": "ready",
+    "status_label": "Ready for you to collect",
+    "fulfillment": "pickup",
+    "fulfillment_label": "Pickup at the kitchen",
+    "contents": "food",
+    "pickup": {
+      "code_sent_at": null,
+      "wrong_attempts": 0,
+      "max_attempts": 5,
+      "locked": false,
+      "collected_at": null
+    },
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "[undefined]",
+      "neighborhood": null
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "[undefined]",
+      "phone_number": "[undefined]"
+    },
+    "driver": null,
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000069",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": null,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__populated_refs": {
+    "id": "00000000000000000000006b",
+    "order_number": "KL-1001",
+    "status": "new",
+    "status_label": "New order",
+    "allowed_next_statuses": [
+      "accepted",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000006d",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "00000000000000000000006c",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000006e",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "admin_order__populated_refs": {
+    "id": "00000000000000000000006b",
+    "order_number": "KL-1001",
+    "status": "placed",
+    "status_label": "Order placed",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": {
+      "id": "000000000000000000000002",
+      "name": "Mama Kitchen",
+      "neighborhood": "Kimihurura"
+    },
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "Jean",
+      "phone_number": "0788111222"
+    },
+    "driver": {
+      "id": "000000000000000000000006",
+      "name": "Eric",
+      "phone": null
+    },
+    "items": [
+      {
+        "menu_item_id": "00000000000000000000006d",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg"
+      }
+    ],
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "delivery_pricing": {
+      "mode": "range",
+      "distance_m": 3400,
+      "distance_km": 3.4,
+      "distance_source": "google",
+      "duration_minutes": 11,
+      "base_fee_rwf": 500,
+      "per_meter_rwf": 0.2,
+      "per_km_fee_rwf": 200,
+      "min_fee_rwf": 800,
+      "max_fee_rwf": 3000,
+      "range": {
+        "from_km": 3,
+        "to_km": 5
+      },
+      "formula_fee_rwf": 1180,
+      "fee_rwf": 1200,
+      "priced_at": "2026-12-12T08:59:00.000Z"
+    },
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "placed",
+        "label": "Order placed",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  },
+  "vendor_order__minimal_missing_optionals": {
+    "id": "00000000000000000000006f",
+    "order_number": "KL-1",
+    "status": "new",
+    "status_label": "New order",
+    "allowed_next_statuses": [
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": null,
+    "items": [],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": "[undefined]",
+    "delivery_fee_rwf": "[undefined]",
+    "delivery_distance_km": null,
+    "total_amount_rwf": 0,
+    "commission_percent": 0,
+    "commission_rwf": 0,
+    "vendor_payout_rwf": 0,
+    "rider_payout_rwf": 0,
+    "settlement_status": "unpaid",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "[undefined]",
+    "payment_status": "[undefined]",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {},
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": []
+  },
+  "admin_order__minimal_missing_optionals": {
+    "id": "00000000000000000000006f",
+    "order_number": "KL-1",
+    "status": "placed",
+    "status_label": "Order placed",
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "contents": "food",
+    "pickup": null,
+    "created_at": "[undefined]",
+    "updated_at": "[undefined]",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "vendor": null,
+    "customer": null,
+    "driver": null,
+    "items": [],
+    "subtotal_rwf": "[undefined]",
+    "delivery_fee_rwf": "[undefined]",
+    "delivery_distance_km": null,
+    "delivery_pricing": null,
+    "total_amount_rwf": 0,
+    "commission_percent": 0,
+    "commission_rwf": 0,
+    "vendor_payout_rwf": 0,
+    "rider_payout_rwf": 0,
+    "settlement_status": "unpaid",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "[undefined]",
+    "payment_status": "[undefined]",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {},
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": []
+  },
+  "vendor_order__with_customer": {
+    "id": "000000000000000000000007",
+    "order_number": "KL-1001",
+    "status": "new",
+    "status_label": "New order",
+    "allowed_next_statuses": [
+      "accepted",
+      "cancelled"
+    ],
+    "ready_available_at": null,
+    "fulfillment": "delivery",
+    "fulfillment_label": "Delivery",
+    "event": null,
+    "deposit": null,
+    "kitchen_delivers": false,
+    "can_confirm_pickup": false,
+    "pickup_attempts_left": null,
+    "collected_at": null,
+    "created_at": "2026-12-12T09:00:00.000Z",
+    "updated_at": "2026-12-12T09:55:00.000Z",
+    "completed_at": null,
+    "cancelled_at": null,
+    "cancel_reason": null,
+    "customer": {
+      "id": "000000000000000000000005",
+      "name": "Jean",
+      "phone_number": "0788111222"
+    },
+    "items": [
+      {
+        "menu_item_id": "000000000000000000000009",
+        "item_type": "menu",
+        "product_id": null,
+        "name": "Brochettes",
+        "price_rwf": 3500,
+        "quantity": 2,
+        "subtotal_rwf": 7000,
+        "image_url": "/uploads/b.jpg",
+        "id": "000000000000000000000008",
+        "department_id": null,
+        "department_name": null,
+        "ticket_id": null,
+        "note": "",
+        "service_status": "pending",
+        "options": [
+          {
+            "option_id": "00000000000000000000000a",
+            "group_name": "Size",
+            "name": "Large",
+            "additional_price_rwf": 500
+          },
+          {
+            "option_id": null,
+            "group_name": "Options",
+            "name": "Pili pili",
+            "additional_price_rwf": 0
+          }
+        ]
+      }
+    ],
+    "tickets": [],
+    "table": null,
+    "guest_name": null,
+    "source": "marketplace",
+    "priority": "normal",
+    "assigned_staff": null,
+    "collector": null,
+    "kitchen_courier": null,
+    "invoice_id": null,
+    "subtotal_rwf": 7000,
+    "delivery_fee_rwf": 1200,
+    "delivery_distance_km": 3.4,
+    "total_amount_rwf": 8200,
+    "commission_percent": 10,
+    "commission_rwf": 700,
+    "vendor_payout_rwf": 6300,
+    "rider_payout_rwf": 1100,
+    "settlement_status": "held",
+    "commission_override": null,
+    "commission_history": [],
+    "commission_editable": true,
+    "payment_method": "mobile_money",
+    "payment_status": "paid",
+    "order_type": "immediate",
+    "service": "food",
+    "order_type_label": "Order now",
+    "scheduled_for": null,
+    "special_text": "",
+    "delivery_location": {
+      "address": "KN 3 Rd",
+      "latitude": -1.95,
+      "longitude": 30.06
+    },
+    "eta_minutes": null,
+    "prep_minutes": null,
+    "estimated_delivery_at": null,
+    "status_history": [
+      {
+        "status": "new",
+        "label": "New order",
+        "at": "2026-12-12T09:00:00.000Z",
+        "note": ""
+      }
+    ]
+  }
+}

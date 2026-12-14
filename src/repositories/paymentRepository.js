@@ -1,7 +1,5 @@
 const { Payment } = require('../models');
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 class PaymentRepository {
   async create(doc) {

@@ -1,4 +1,6 @@
+const { runInBackground } = require('../../utils/background');
 const crypto = require('crypto');
+const { DAY_MS, HOUR_MS, KIGALI_OFFSET_HOURS, startOfDay, formatKigaliDateTime } = require('../../utils/time');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText, parseRequiredText } = require('../../utils/vendorValidators');
@@ -20,14 +22,13 @@ const UPCOMING = ['pending', 'confirmed', 'booked', 'arrived'];
 const STATUSES = ['pending', 'confirmed', 'arrived', 'seated', 'completed', 'cancelled', 'rejected', 'no_show'];
 const DEFAULTS = { enabled_online: true, duration_minutes: 90, buffer_minutes: 15, max_party: 12, require_confirmation: true, deposit_per_guest_rwf: 0, refund_deposit_hours: 24, keep_deposit_on_no_show: true, preorders: true, preorder_lead_minutes: 0, reminder_minutes: 60 };
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const KIGALI_OFFSET = 2 * 3600000;
+const KIGALI_OFFSET = KIGALI_OFFSET_HOURS * HOUR_MS;
 
 const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 const status = (s) => (s === 'booked' ? 'confirmed' : s);
 const anyOf = (kitchen, perms) => {
   if (!perms.some((p) => kitchen.can(p))) kitchen.assert(perms[0]);
 };
-const kigaliTime = (d) => new Date(d).toLocaleString('en-GB', { timeZone: 'Africa/Kigali', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const serialize = (r, { publicView = false } = {}) => {
   const out = {
@@ -120,7 +121,7 @@ class ReservationService {
   async list(kitchen, query = {}) {
     if (!access.inGroup('reservations').some((p) => kitchen.can(p))) kitchen.assert('reservations.view');
     const from = query.from ? parseWhen(query.from, 'from') : new Date(Date.now() - 6 * 3600000);
-    const to = query.to ? parseWhen(query.to, 'to') : new Date(from.getTime() + 14 * 86400000);
+    const to = query.to ? parseWhen(query.to, 'to') : new Date(from.getTime() + 14 * DAY_MS);
     const filter = { vendor_id: kitchen.vendorId, starts_at: { $gte: from, $lte: to } };
     if (STATUSES.includes(query.status) || query.status === 'booked') filter.status = ['confirmed', 'booked'].includes(query.status) ? { $in: ['confirmed', 'booked'] } : query.status;
     const rows = await Reservation.find(filter).sort({ starts_at: 1 }).limit(300).lean();
@@ -216,7 +217,7 @@ class ReservationService {
       history: [{ status: 'confirmed', at: new Date(), by: kitchen.actor.name, note: 'Booked by the kitchen' }],
       created_by: kitchen.actor,
     });
-    alerts.emit(kitchen.vendorId, 'reservations', { title: `New booking: ${r.name} (${party})`, body: kigaliTime(startsAt), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
+    await alerts.emit(kitchen.vendorId, 'reservations', { title: `New booking: ${r.name} (${party})`, body: formatKigaliDateTime(startsAt), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
     await activity.record(kitchen, { action: 'reservation.created', target_type: 'reservation', target_id: r._id, summary: `Booked ${r.name} for ${party}` });
     return serialize(r.toObject());
   }
@@ -291,7 +292,7 @@ class ReservationService {
 
   async #tellGuest(r, title, body) {
     if (!r.customer_id) return;
-    require('../notificationService').notifyCustomers([r.customer_id], { type: 'general', title, body, link: '/reservations' }).catch(() => null);
+    runInBackground('reservationService: notifyCustomers', require('../notificationService').notifyCustomers([r.customer_id], { type: 'general', title, body, link: '/reservations' }));
   }
 
   async confirm(kitchen, id) {
@@ -302,7 +303,7 @@ class ReservationService {
       await this.#assertTableFree(kitchen.vendorId, r.table_id, new Date(r.starts_at), new Date(r.ends_at), rules.buffer_minutes, r._id);
     }
     const saved = await this.#move(r, 'confirmed', { confirmed_at: new Date() }, { by: kitchen.actor.name });
-    this.#tellGuest(saved, 'Your table is booked', `${saved.party_size} guests, ${kigaliTime(saved.starts_at)}.`);
+    runInBackground('reservationService: #tellGuest', this.#tellGuest(saved, 'Your table is booked', `${saved.party_size} guests, ${formatKigaliDateTime(saved.starts_at)}.`));
     await activity.record(kitchen, { action: 'reservation.confirmed', target_type: 'reservation', target_id: r._id, summary: `Confirmed ${r.name}` });
     return serialize(saved);
   }
@@ -314,7 +315,7 @@ class ReservationService {
     const set = { cancelled_at: new Date() };
     if ((r.deposit?.paid_rwf || 0) > 0) Object.assign(set, { 'deposit.status': 'refunded', 'deposit.settled_at': new Date(), 'deposit.note': 'Booking declined: give the deposit back' });
     const saved = await this.#move(r, 'rejected', set, { by: kitchen.actor.name, note: reason });
-    this.#tellGuest(saved, 'Your booking could not be accepted', reason || 'The kitchen is fully booked at that time.');
+    runInBackground('reservationService: #tellGuest', this.#tellGuest(saved, 'Your booking could not be accepted', reason || 'The kitchen is fully booked at that time.'));
     await activity.record(kitchen, { action: 'reservation.rejected', target_type: 'reservation', target_id: r._id, summary: `Declined ${r.name}${reason ? `: ${reason}` : ''}` });
     return serialize(saved);
   }
@@ -324,7 +325,7 @@ class ReservationService {
     anyOf(kitchen, ['reservations.check_in', 'tables.seat']);
     const r = await this.#load(kitchen, id);
     const saved = await this.#move(r, 'arrived', { arrived_at: new Date() }, { by: kitchen.actor.name });
-    alerts.emit(kitchen.vendorId, 'reservations', { title: `${r.name} (${r.party_size}) has arrived`, body: r.table_label ? `Booked ${r.table_label}` : 'No table assigned yet', link: '/vendor-dashboard/floor', permission: 'tables.seat' });
+    await alerts.emit(kitchen.vendorId, 'reservations', { title: `${r.name} (${r.party_size}) has arrived`, body: r.table_label ? `Booked ${r.table_label}` : 'No table assigned yet', link: '/vendor-dashboard/floor', permission: 'tables.seat' });
     await activity.record(kitchen, { action: 'reservation.arrived', target_type: 'reservation', target_id: r._id, summary: `${r.name} arrived` });
     return serialize(saved);
   }
@@ -376,7 +377,7 @@ class ReservationService {
     } catch (error) {
       // A dish went off the menu: the server takes the order at the table instead.
       await Reservation.updateOne({ _id: r._id }, { $set: { preorder_order_id: null }, $push: { history: { status: 'seated', at: new Date(), by: 'system', note: `Pre-order not sent: ${error.message}` } } });
-      alerts.emit(r.vendor_id, 'reservations', { title: `Pre-order for ${r.name} not sent`, body: error.message, link: '/vendor-dashboard/floor', permission: 'service.order_for_guests' });
+      await alerts.emit(r.vendor_id, 'reservations', { title: `Pre-order for ${r.name} not sent`, body: error.message, link: '/vendor-dashboard/floor', permission: 'service.order_for_guests' });
     }
   }
 
@@ -418,7 +419,7 @@ class ReservationService {
     const { rules } = await this.settings(kitchen.vendorId);
     const set = { cancelled_at: new Date(), ...this.#depositOnCancel(r, rules, body, kitchen) };
     const saved = await this.#move(r, 'cancelled', set, { by: kitchen.actor.name, note: parseOptionalText(body.reason, { field: 'reason', max: 200 }) || '' });
-    this.#tellGuest(saved, 'Your booking was cancelled', `${kigaliTime(saved.starts_at)}.`);
+    runInBackground('reservationService: #tellGuest', this.#tellGuest(saved, 'Your booking was cancelled', `${formatKigaliDateTime(saved.starts_at)}.`));
     await activity.record(kitchen, { action: 'reservation.cancelled', target_type: 'reservation', target_id: r._id, summary: `Cancelled ${r.name}${set['deposit.status'] ? ` (deposit ${set['deposit.status']})` : ''}` });
     return serialize(saved);
   }
@@ -471,7 +472,7 @@ class ReservationService {
     ).lean();
     if (!saved) throw ApiError.conflict('The deposit just changed. Refresh and try again.', 'RESERVATION_CHANGED');
     if (saved.status === 'seated') await this.applyDeposit(saved._id);
-    alerts.emit(kitchen.vendorId, 'reservations', { title: `Deposit received: ${r.name}`, body: `RWF ${amount.toLocaleString('en-US')}`, link: '/vendor-dashboard/reservations', permission: 'reservations.deposits' });
+    await alerts.emit(kitchen.vendorId, 'reservations', { title: `Deposit received: ${r.name}`, body: `RWF ${amount.toLocaleString('en-US')}`, link: '/vendor-dashboard/reservations', permission: 'reservations.deposits' });
     await activity.record(kitchen, { action: 'reservation.deposit', target_type: 'reservation', target_id: r._id, summary: `Deposit RWF ${amount.toLocaleString('en-US')} for ${r.name}`, details: { amount_rwf: amount, method } });
     return serialize(await Reservation.findById(r._id).lean());
   }
@@ -575,7 +576,7 @@ class ReservationService {
     const date = String(query.date || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw ApiError.badRequest('Pick a day.', { date: 'expected YYYY-MM-DD' });
     const dayStart = new Date(new Date(`${date}T00:00:00Z`).getTime() - KIGALI_OFFSET);
-    if (Number.isNaN(dayStart.getTime()) || dayStart.getTime() > Date.now() + 90 * 86400000) throw ApiError.badRequest('Bookings open up to 90 days ahead.', { date: 'too far ahead' });
+    if (Number.isNaN(dayStart.getTime()) || dayStart.getTime() > Date.now() + 90 * DAY_MS) throw ApiError.badRequest('Bookings open up to 90 days ahead.', { date: 'too far ahead' });
     const hours = this.#hoursFor(vendor, dayStart);
     const slots = [];
     if (hours) {
@@ -604,12 +605,12 @@ class ReservationService {
     const { vendor, rules } = await this.#publicVendor(vendorId);
     const startsAt = parseWhen(body.starts_at);
     if (startsAt.getTime() < Date.now() + 30 * 60000) throw ApiError.badRequest('Book at least 30 minutes ahead.', { starts_at: 'too soon' });
-    if (startsAt.getTime() > Date.now() + 90 * 86400000) throw ApiError.badRequest('Bookings open up to 90 days ahead.', { starts_at: 'too far ahead' });
+    if (startsAt.getTime() > Date.now() + 90 * DAY_MS) throw ApiError.badRequest('Bookings open up to 90 days ahead.', { starts_at: 'too far ahead' });
     const party = parseParty(body.party_size, rules.max_party);
     const name = parseRequiredText(body.name ?? customer?.name, { field: 'name', min: 2, max: 80 });
     const phone = parseRequiredText(body.phone ?? customer?.phone, { field: 'phone', min: 9, max: 20 }).replace(/\s+/g, '');
     if (!/^\+?\d{9,15}$/.test(phone)) throw ApiError.badRequest('Enter a valid phone number.', { phone: 'expected digits' });
-    const dayStart = new Date(Math.floor((startsAt.getTime() + KIGALI_OFFSET) / 86400000) * 86400000 - KIGALI_OFFSET);
+    const dayStart = startOfDay(startsAt, KIGALI_OFFSET_HOURS);
     const hours = this.#hoursFor(vendor, dayStart);
     const minute = (startsAt.getTime() - dayStart.getTime()) / 60000;
     if (!hours || minute < hours[0] || minute + rules.duration_minutes > hours[1]) throw ApiError.conflict(`${vendor.name} is closed at that time.`, 'KITCHEN_CLOSED_THEN');
@@ -646,13 +647,13 @@ class ReservationService {
       history: [{ status: rules.require_confirmation ? 'pending' : 'confirmed', at: new Date(), by: name, note: 'Booked online' }],
       created_by: { type: customer ? 'customer' : 'guest', id: customer ? String(customer._id) : null, name },
     });
-    alerts.emit(vendor._id, 'reservations', {
+    await alerts.emit(vendor._id, 'reservations', {
       title: `${rules.require_confirmation ? 'Booking to confirm' : 'New online booking'}: ${name} (${party})`,
-      body: kigaliTime(startsAt),
+      body: formatKigaliDateTime(startsAt),
       link: '/vendor-dashboard/reservations',
       permission: rules.require_confirmation ? 'reservations.confirm' : 'reservations.view',
     });
-    activity.recordSystem(vendor._id, { action: 'reservation.online', target_type: 'reservation', target_id: r._id, summary: `${name} booked online for ${party}` }, { type: 'guest', id: null, name });
+    runInBackground('reservationService: recordSystem', activity.recordSystem(vendor._id, { action: 'reservation.online', target_type: 'reservation', target_id: r._id, summary: `${name} booked online for ${party}` }, { type: 'guest', id: null, name }));
     return { ...serialize(r.toObject(), { publicView: true }), kitchen: { id: String(vendor._id), name: vendor.name }, token };
   }
 
@@ -677,7 +678,7 @@ class ReservationService {
     const set = { status: 'cancelled', cancelled_at: new Date(), ...this.#depositOnCancel(r, rules, {}, null) };
     const saved = await Reservation.findOneAndUpdate({ _id: r._id, status: r.status }, { $set: set, $push: { history: { status: 'cancelled', at: new Date(), by: r.name, note: 'Cancelled by the guest' } } }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.conflict('This booking just changed. Refresh and try again.', 'RESERVATION_CHANGED');
-    alerts.emit(r.vendor_id, 'reservations', { title: `${r.name} cancelled their booking`, body: kigaliTime(r.starts_at), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
+    await alerts.emit(r.vendor_id, 'reservations', { title: `${r.name} cancelled their booking`, body: formatKigaliDateTime(r.starts_at), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
     return this.publicGet(token);
   }
 
@@ -704,8 +705,8 @@ class ReservationService {
       const claimed = await Reservation.updateOne({ _id: r._id, reminder_sent_at: null }, { $set: { reminder_sent_at: now } });
       if (!claimed.modifiedCount) continue;
       sent += 1;
-      alerts.emit(r.vendor_id, 'reservations', { title: `Arriving soon: ${r.name} (${r.party_size})`, body: `${kigaliTime(r.starts_at)}${r.table_label ? ` · ${r.table_label}` : ' · no table yet'}${r.preorder_items?.length ? ' · has a pre-order' : ''}`, link: '/vendor-dashboard/floor', permission: 'tables.seat' });
-      this.#tellGuest(r, 'See you soon', `Your table for ${r.party_size} is booked for ${kigaliTime(r.starts_at)}.`);
+      await alerts.emit(r.vendor_id, 'reservations', { title: `Arriving soon: ${r.name} (${r.party_size})`, body: `${formatKigaliDateTime(r.starts_at)}${r.table_label ? ` · ${r.table_label}` : ' · no table yet'}${r.preorder_items?.length ? ' · has a pre-order' : ''}`, link: '/vendor-dashboard/floor', permission: 'tables.seat' });
+      runInBackground('reservationService: #tellGuest', this.#tellGuest(r, 'See you soon', `Your table for ${r.party_size} is booked for ${formatKigaliDateTime(r.starts_at)}.`));
     }
     return sent;
   }

@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
@@ -122,9 +123,10 @@ async function markOrdersPaid(invoice) {
     if (unpaid) continue;
     await Order.updateOne({ _id: order._id, payment_status: 'pending' }, { $set: { payment_status: 'paid', amount_paid_rwf: order.total_rwf } });
   }
-  require('./customerService').earnForInvoice(invoice._id).catch((error) => console.error('[loyalty]', error.message));
+  // Points are added before the payment answers; a failure is logged, never thrown.
+  await require('./customerService').earnForInvoice(invoice._id).catch((error) => console.error('[loyalty]', error.message));
   if (invoice.session_id) {
-    require('./alertService').emit(invoice.vendor_id, 'floor', {
+    await require('./alertService').emit(invoice.vendor_id, 'floor', {
       title: `${invoice.table_label || 'A table'} has paid`,
       body: `${invoice.invoice_number} is settled. The table can be closed once everything is served.`,
       link: '/vendor-dashboard/floor',
@@ -459,7 +461,7 @@ class InvoiceService {
 ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoice.refunded_rwf ? `<tr><td>Refunded</td><td class="r">− ${esc(rwf(invoice.refunded_rwf))}</td></tr>` : ''}</table>` : ''}
 <table><tr class="t"><td>${due ? 'Still to pay' : 'Paid in full'}</td><td class="r">${due ? esc(rwf(due)) : ''}</td></tr></table>
 <p class="m" style="text-align:center;margin-top:24px">Thank you · KitchenLink</p></body></html>`;
-    activity.record(kitchen, { action: receipt ? 'invoice.receipt' : 'invoice.printed', target_type: 'invoice', target_id: invoice._id, summary: `${receipt ? 'Receipt' : 'Invoice'} ${invoice.invoice_number} printed or downloaded` });
+    runInBackground('invoiceService: record', activity.record(kitchen, { action: receipt ? 'invoice.receipt' : 'invoice.printed', target_type: 'invoice', target_id: invoice._id, summary: `${receipt ? 'Receipt' : 'Invoice'} ${invoice.invoice_number} printed or downloaded` }));
     return { filename: `${receipt ? 'receipt' : 'invoice'}-${invoice.invoice_number}.html`, html };
   }
 

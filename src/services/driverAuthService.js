@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
@@ -60,15 +61,14 @@ class DriverAuthService {
       total_earnings_rwf: 0,
     });
 
-    notificationService
+    runInBackground('driverAuthService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'driver_application',
         title: 'New delivery worker application',
         body: `${name} registered as a delivery worker and may need review.`,
         link: `/admin-dashboard/drivers?driver=${driver._id}`,
         data: { driver_id: String(driver._id), driver_name: name },
-      })
-      .catch(() => null);
+      }));
 
     return { driver: serializeDriverAccount(driver), next: 'login' };
   }

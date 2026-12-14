@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const ApiError = require('../utils/ApiError');
 const { assertInRwanda } = require('../utils/geo');
 const { NAME_MAX_LENGTH, capitalizeName, normalizePhone, toNumber } = require('../utils/validators');
@@ -198,15 +199,14 @@ class VendorProfileService {
       vendor_type_request: { vendor_type: requested, reason, requested_at: new Date() },
     });
     const because = reason ? `: "${reason}"` : '.';
-    notificationService
+    runInBackground('vendorProfileService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'vendor_type_request',
         title: 'Vendor type change requested',
         body: `${vendor.name} asked to change from ${vendorTypeLabel(vendor.vendor_type)} to ${vendorTypeLabel(requested)}${because}`,
         link: `/admin-dashboard/vendors?vendor=${vendor._id}`,
         data: { vendor_id: String(vendor._id), vendor_type: requested },
-      })
-      .catch(() => null);
+      }));
     return { vendor: serializeVendorAccount(updated) };
   }
 

@@ -159,7 +159,6 @@ class AdminPhoneLoginService {
     const challenge = await this.#openChallenge(challenge_token);
     await this.#consume(challenge, 'customer');
     // Required here: authService needs this service (no import cycle at load).
-    // eslint-disable-next-line global-require
     return require('./authService').customerSession(challenge.phone, { name: name ?? challenge.customer_name });
   }
 }

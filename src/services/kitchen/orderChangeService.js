@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { Order, Vendor, Refund } = require('../../models');
@@ -96,9 +97,8 @@ function parseQuantity(raw, item) {
 
 function tell(order, title, body) {
   if (!order.customer_id) return; // a guest at a table sees it on the table page
-  require('../notificationService')
-    .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title, body })
-    .catch(() => null);
+  runInBackground('orderChangeService: notifyCustomerOrder', require('../notificationService')
+    .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title, body }));
 }
 
 const money = (rwf) => `RWF ${Number(rwf || 0).toLocaleString('en-US')}`;
@@ -141,14 +141,14 @@ class OrderChangeService {
       if (quantity === 0 && live(order).length === 1) {
         // A table guest taking off their only dish: the order is cancelled.
         await require('../vendorOrderService').applyStatus(vendor, order, 'cancelled', { note: `The guest took off ${item.name}`, actor });
-        alerts.emit(order.vendor_id, 'order_alerts', { title: `${order.table?.label || order.order_number}: order cancelled by the guest`, body: `${item.name} was the only dish.`, link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue', departmentId: ticketOf(order, item)?.department_id || null });
-        this.#tellServer(order, `${order.table?.label || order.order_number}: order cancelled by the guest`, `${item.name} was the only dish.`);
+        await alerts.emit(order.vendor_id, 'order_alerts', { title: `${order.table?.label || order.order_number}: order cancelled by the guest`, body: `${item.name} was the only dish.`, link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue', departmentId: ticketOf(order, item)?.department_id || null });
+        await this.#tellServer(order, `${order.table?.label || order.order_number}: order cancelled by the guest`, `${item.name} was the only dish.`);
         return { result: 'cancelled', refund_rwf: 0 };
       }
       const { refund } = await this.apply(vendor, order, item, quantity, actor);
       const ticket = ticketOf(order, item);
       const where = order.table?.label || order.order_number;
-      alerts.emit(order.vendor_id, 'order_alerts', {
+      await alerts.emit(order.vendor_id, 'order_alerts', {
         title: `${where}: ${describe(item, quantity)}`,
         body: `The customer changed it before you started.${refund ? ` ${money(refund)} goes back to them.` : ''}`,
         link: '/vendor-dashboard/kitchen',
@@ -156,7 +156,7 @@ class OrderChangeService {
         departmentId: ticket?.department_id || null,
         admins: false,
       });
-      this.#tellServer(order, `${where}: ${describe(item, quantity)}`, 'Changed by the guest.');
+      await this.#tellServer(order, `${where}: ${describe(item, quantity)}`, 'Changed by the guest.');
       return { result: 'changed', refund_rwf: refund };
     }
     // Being made: the department decides.
@@ -180,15 +180,15 @@ class OrderChangeService {
     if (!saved.modifiedCount) throw ApiError.conflict('You already asked to change this dish. Wait for the kitchen to answer.', 'CHANGE_PENDING');
     const where = order.table?.label || order.order_number;
     const title = `${where} asks: ${quantity === 0 ? `remove ${item.quantity}× ${item.name}` : `${item.name} ${item.quantity} → ${quantity}`}`;
-    alerts.emit(order.vendor_id, 'order_alerts', {
+    await alerts.emit(order.vendor_id, 'order_alerts', {
       title,
       body: `${ticket?.code || 'The ticket'} is already started. Stop it, or say it's too late.`,
       link: '/vendor-dashboard/kitchen',
       permission: 'kitchen.view_queue',
       departmentId: ticket?.department_id || null,
     });
-    this.#tellServer(order, title, 'The kitchen is answering.');
-    activity.recordSystem(order.vendor_id, { action: 'order.change_asked', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${title}` }, actor);
+    await this.#tellServer(order, title, 'The kitchen is answering.');
+    runInBackground('orderChangeService: recordSystem', activity.recordSystem(order.vendor_id, { action: 'order.change_asked', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${title}` }, actor));
     return { result: 'asked', refund_rwf: 0 };
   }
 
@@ -255,8 +255,8 @@ class OrderChangeService {
       accept ? `${order.order_number}: ${summary}` : `${order.order_number}: ${request.item_name} is already being made`,
       accept ? (refund ? `${money(refund)} goes back to you.` : 'Your bill was updated.') : reason || "The kitchen couldn't stop it in time, so it stays on your order."
     );
-    this.#tellServer(order, `${order.table?.label || order.order_number}: ${accept ? summary : `kept ${request.item_name} (too late)`}`, `Answered by ${kitchen.actor.name}.`);
-    activity.record(kitchen, { action: accept ? 'order.change_approved' : 'order.change_declined', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${accept ? summary : `kept ${request.item_name}`}`, department_id: ticket?.department_id || null });
+    await this.#tellServer(order, `${order.table?.label || order.order_number}: ${accept ? summary : `kept ${request.item_name} (too late)`}`, `Answered by ${kitchen.actor.name}.`);
+    runInBackground('orderChangeService: record', activity.record(kitchen, { action: accept ? 'order.change_approved' : 'order.change_declined', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${accept ? summary : `kept ${request.item_name}`}`, department_id: ticket?.department_id || null }));
     // Only the answer: department staff don't see the order's prices.
     const fresh = await Order.findById(order._id).lean();
     return { change: serialize(fresh).find((r) => r.id === String(rid)), order_status: fresh.status };
@@ -284,7 +284,7 @@ class OrderChangeService {
     const ticket = ticketOf(order, item);
     const where = order.table?.label || order.order_number;
     if (state === 'in_prep' || quantity > item.quantity) {
-      alerts.emit(order.vendor_id, 'order_alerts', {
+      await alerts.emit(order.vendor_id, 'order_alerts', {
         title: quantity < item.quantity ? `Stop: ${where} ${describe(item, quantity)}` : `${where}: ${describe(item, quantity)}`,
         body: `${ticket?.code || 'Ticket'} changed by ${kitchen.actor.name}.`,
         link: '/vendor-dashboard/kitchen',
@@ -348,7 +348,7 @@ class OrderChangeService {
     if (refund) await require('../refundService').openItemRefund(saved, { amountRwf: refund, reason: note, kind: 'order_change' });
     await require('./invoiceService').syncOrderLines(order._id).catch(() => null);
     await require('./ticketService').syncParent(vendor, saved);
-    activity.recordSystem(order.vendor_id, { action: 'order.edited', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${note}` }, actor || { type: 'customer', name: 'Customer' });
+    runInBackground('orderChangeService: recordSystem', activity.recordSystem(order.vendor_id, { action: 'order.edited', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${note}` }, actor || { type: 'customer', name: 'Customer' }));
     return { order: await Order.findById(order._id).lean(), refund };
   }
 
@@ -387,7 +387,8 @@ class OrderChangeService {
   /** The table's server (or the order's), so the floor knows too. */
   #tellServer(order, title, body) {
     const staffId = order.assigned_staff?.type === 'staff' ? order.assigned_staff.id : null;
-    if (staffId) alerts.toStaff(order.vendor_id, staffId, { title, body, link: '/vendor-dashboard/my-tables' });
+    if (staffId) return alerts.toStaff(order.vendor_id, staffId, { title, body, link: '/vendor-dashboard/my-tables' });
+    return null;
   }
 }
 

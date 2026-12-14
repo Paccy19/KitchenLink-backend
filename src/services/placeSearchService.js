@@ -1,10 +1,11 @@
 const config = require('../config');
+const { DAY_MS } = require('../utils/time');
 const ApiError = require('../utils/ApiError');
 
 const GOOGLE_AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const GOOGLE_PLACE_URL = 'https://places.googleapis.com/v1/places/';
 const CACHE_MAX_ENTRIES = 2000;
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const CACHE_TTL_MS = DAY_MS;
 const SUGGESTION_LIMIT = 6;
 
 /**

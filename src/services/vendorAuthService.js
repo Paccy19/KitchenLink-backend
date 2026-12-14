@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
@@ -147,15 +148,14 @@ class VendorAuthService {
       );
     }
 
-    notificationService
+    runInBackground('vendorAuthService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'vendor_application',
         title: 'New vendor application',
         body: `${name} (${vendorType}) applied to join the marketplace and needs verification.`,
         link: `/admin-dashboard/vendors?vendor=${vendor._id}`,
         data: { vendor_id: String(vendor._id), vendor_name: name },
-      })
-      .catch(() => null);
+      }));
 
     return { vendor: serializeVendorAccount(vendor), next: 'login' };
   }
@@ -242,18 +242,18 @@ class VendorAuthService {
     const ok = staff?.password_hash ? await comparePassword(password, staff.password_hash) : false;
     if (!ok) {
       if (staff) {
-        require('./kitchen/alertService').emit(staff.vendor_id, 'employee_alerts', {
+        await require('./kitchen/alertService').emit(staff.vendor_id, 'employee_alerts', {
           title: `Wrong password for ${staff.name}`,
           body: 'Someone tried to sign in with a wrong password.',
           link: '/vendor-dashboard/activity',
           permission: 'audit.security_events',
         });
-        kitchenActivity.recordSystem(staff.vendor_id, {
+        runInBackground('vendorAuthService: recordSystem', kitchenActivity.recordSystem(staff.vendor_id, {
           action: 'security.login_failed',
           target_type: 'staff',
           target_id: staff._id,
           summary: `Wrong password for ${staff.name} (${login})`,
-        });
+        }));
       }
       await otpGuardService.recordFailedAttempt(guardKey, 'staff-login');
       throw ApiError.unauthorized('Wrong username or password.', 'INVALID_CREDENTIALS');
@@ -351,11 +351,11 @@ class VendorAuthService {
   }
 
   async #issueStaffSession(vendor, staff, method = 'password') {
-    kitchenActivity.recordSystem(
+    runInBackground('vendorAuthService: recordSystem', kitchenActivity.recordSystem(
       vendor._id,
       { action: 'security.login', target_type: 'staff', target_id: staff._id, summary: `${staff.name} signed in (${method === 'code' ? 'sign-in code' : 'username and password'})` },
       { type: 'staff', id: String(staff._id), name: staff.name }
-    );
+    ));
     const token = signToken({
       sub: String(vendor._id),
       role: config.vendor.jwtRole,

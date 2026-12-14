@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { serializeWithdrawal } = require('../utils/serializers');
@@ -81,7 +82,7 @@ class VendorWalletService {
       method.code === 'bank_transfer'
         ? `${destination.bank_name} account ${destination.account_number}`
         : `${destination.method_label} ${destination.account_number}`;
-    notificationService
+    runInBackground('vendorWalletService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'payout_requested',
         title: 'Payout requested',
@@ -92,8 +93,7 @@ class VendorWalletService {
           amount_rwf: amount,
           vendor_id: String(vendor._id),
         },
-      })
-      .catch(() => null);
+      }));
 
     return {
       withdrawal: serializeWithdrawal(withdrawal),

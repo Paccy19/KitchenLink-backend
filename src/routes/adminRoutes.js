@@ -4,8 +4,6 @@ const adminRateLimit = require('../middleware/adminRateLimit');
 const requirePermission = require('../middleware/requirePermission');
 const requireSuperAdmin = require('../middleware/requireSuperAdmin');
 const requirePasswordChanged = require('../middleware/requirePasswordChanged');
-const refundService = require('../services/refundService');
-const teamService = require('../services/teamService');
 
 const adminUserController = require('../controllers/adminUserController');
 const adminVendorController = require('../controllers/adminVendorController');
@@ -21,27 +19,16 @@ const adminComplaintController = require('../controllers/adminComplaintControlle
 const adminDashboardController = require('../controllers/adminDashboardController');
 const adminAnalyticsController = require('../controllers/adminAnalyticsController');
 const adminNotificationController = require('../controllers/adminNotificationController');
-const adminActionLogService = require('../services/adminActionLogService');
-const adminOperationsService = require('../services/adminOperationsService');
-const deliverySettingsService = require('../services/deliverySettingsService');
-const dispatchSettingsService = require('../services/dispatchSettingsService');
-const deliveryService = require('../services/deliveryService');
-const privateDocumentsService = require('../services/privateDocumentsService');
-const customerErasureService = require('../services/customerErasureService');
-const fs = require('fs');
-const { Delivery } = require('../models');
-const { isPrivateRef, privateFilePath } = require('../utils/uploads');
-const vendorRepository = require('../repositories/vendorRepository');
-const ApiError = require('../utils/ApiError');
+const adminOperationsController = require('../controllers/adminOperationsController');
+const adminSettingsController = require('../controllers/adminSettingsController');
+const adminSupportController = require('../controllers/adminSupportController');
+const adminTeamController = require('../controllers/adminTeamController');
 
-const asyncHandler = require('../utils/asyncHandler');
-const chatService = require('../services/chatService');
-const bankSettingsService = require('../services/bankSettingsService');
-const deliveryFeeSettingsService = require('../services/deliveryFeeSettingsService');
-const bigEventDeliverySettingsService = require('../services/bigEventDeliverySettingsService');
-const specialDeliveryService = require('../services/specialDeliveryService');
-const adminOrderService = require('../services/adminOrderService');
-
+/**
+ * Admin API (/api/v1/admin): every route needs a signed-in admin who has
+ * changed the seeded password, is rate limited, and then checks one
+ * permission (or super admin). The handlers live in controllers/admin*.
+ */
 const router = Router();
 
 router.use(requireAdminAuth);
@@ -69,12 +56,7 @@ router.patch(
 router.post(
   '/users/:userId/erase',
   requirePermission('users:write'),
-  asyncHandler(async (req, res) => {
-    if (req.body?.confirm !== 'ERASE') {
-      throw ApiError.badRequest('Type ERASE to confirm. This cannot be undone.', { confirm: 'expected "ERASE"' });
-    }
-    res.json(await customerErasureService.erase(req.params.userId, req.admin, req));
-  })
+  adminUserController.erase
 );
 
 /* -------------------------------- vendors -------------------------------- */
@@ -85,11 +67,7 @@ router.get('/vendors/:vendorId', requirePermission('vendors:read'), adminVendorC
 router.get(
   '/vendors/:vendorId/documents/:index',
   requirePermission('vendors:read'),
-  asyncHandler(async (req, res) => {
-    const vendor = await vendorRepository.findById(req.params.vendorId).catch(() => null);
-    if (!vendor) throw ApiError.notFound('Vendor not found.', 'VENDOR_NOT_FOUND');
-    return privateDocumentsService.send(res, vendor, req.params.index);
-  })
+  adminVendorController.document
 );
 router.post(
   '/vendors/:vendorId/documents/review',
@@ -132,22 +110,13 @@ router.get(
 router.get(
   '/deliveries/:deliveryId/proof-photo',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => {
-    const delivery = await Delivery.findById(req.params.deliveryId).select('proof_photo_url').lean().catch(() => null);
-    const url = delivery?.proof_photo_url;
-    if (!url) throw ApiError.notFound('This delivery has no proof photo.', 'PROOF_PHOTO_NOT_FOUND');
-    if (!isPrivateRef(url)) return res.redirect(url);
-    const filePath = privateFilePath(url);
-    if (!filePath || !fs.existsSync(filePath)) throw ApiError.notFound('The proof photo file is missing.', 'PROOF_PHOTO_NOT_FOUND');
-    res.set('Cache-Control', 'private, no-store');
-    return res.sendFile(filePath);
-  })
+  adminOperationsController.proofPhoto
 );
 // One delivery's rider position, route and ETA (order details map).
 router.get(
   '/deliveries/:deliveryId/live',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(await adminOperationsService.deliveryLive(req.params.deliveryId)))
+  adminOperationsController.deliveryLive
 );
 
 /* ------------------------------- operations ------------------------------ */
@@ -155,46 +124,24 @@ router.get(
 router.get(
   '/operations/live-map',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(await adminOperationsService.liveMap()))
+  adminOperationsController.liveMap
 );
 // Pickups collected (or still waiting) after the grace period, with charge status.
 router.get(
   '/operations/late-pickups',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(await adminOperationsService.latePickups(req.query)))
+  adminOperationsController.latePickups
 );
 // Standard delivery fee: per meter or by distance ranges (no fee below 500 RWF).
 router.get(
   '/settings/delivery-fees',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(deliveryFeeSettingsService.current()))
+  adminSettingsController.getDeliveryFees
 );
 router.put(
   '/settings/delivery-fees',
   requirePermission('deliveries:write'),
-  asyncHandler(async (req, res) => {
-    const { previous, current } = await deliveryFeeSettingsService.update(req.admin, req.body);
-    const describe = (settings) => {
-      const pm = settings.per_meter;
-      const perMeter = `per meter ${pm.enabled ? 'ON' : 'off'}: ${pm.base_fee_rwf} RWF + ${pm.per_meter_rwf} RWF/m, min ${pm.min_fee_rwf}, max ${pm.max_fee_rwf ?? 'none'}, route alert +${pm.route_deviation_alert_percent}%`;
-      const ranges = settings.ranges.length
-        ? settings.ranges.map((r) => `${r.from_km}-${r.to_km ?? '∞'} km: ${r.fee_rwf} RWF`)
-        : ['no ranges (standard formula)'];
-      return [`in use: ${settings.mode}`, perMeter, ...ranges];
-    };
-    await adminActionLogService.record(
-      req.admin,
-      {
-        action: 'settings.delivery_fees',
-        target_type: 'system',
-        target_id: 'delivery_fees',
-        target_label: 'Delivery fee by distance',
-        metadata: { before: describe(previous), after: describe(current) },
-      },
-      req
-    );
-    res.json(current);
-  })
+  adminSettingsController.updateDeliveryFees
 );
 // Big-event delivery pricing (separate from the standard fee): starting fee,
 // price per meter, minimum and the automatic ceiling above which the price is
@@ -202,166 +149,71 @@ router.put(
 router.get(
   '/settings/big-event-delivery',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(bigEventDeliverySettingsService.current()))
+  adminSettingsController.getBigEventDelivery
 );
 router.put(
   '/settings/big-event-delivery',
   requirePermission('deliveries:write'),
-  asyncHandler(async (req, res) => {
-    const { previous, current } = await bigEventDeliverySettingsService.update(req.admin, req.body);
-    const describe = (s) =>
-      `${s.enabled ? 'ON' : 'off'}: ${s.starting_fee_rwf} RWF + ${s.per_meter_rwf} RWF/m, min ${s.min_fee_rwf}, automatic ceiling ${s.auto_ceiling_rwf}, quotations valid ${s.quotation_validity_hours} h`;
-    await adminActionLogService.record(
-      req.admin,
-      {
-        action: 'settings.big_event_delivery',
-        target_type: 'system',
-        target_id: 'big_event_delivery',
-        target_label: 'Big-event delivery pricing',
-        metadata: { before: describe(previous), after: describe(current) },
-      },
-      req
-    );
-    res.json(current);
-  })
+  adminSettingsController.updateBigEventDelivery
 );
 // Special delivery negotiations (big events): every request, quotation and chat.
 router.get(
   '/special-deliveries',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(await specialDeliveryService.adminList(req.query)))
+  adminOperationsController.listSpecialDeliveries
 );
 router.get(
   '/special-deliveries/:requestId',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(await specialDeliveryService.adminGet(req.params.requestId)))
+  adminOperationsController.getSpecialDelivery
 );
 router.post(
   '/special-deliveries/:requestId/resolve-dispute',
   requirePermission('deliveries:write'),
-  asyncHandler(async (req, res) => {
-    const { previous, current } = await specialDeliveryService.resolveDispute(req.admin, req.params.requestId, req.body || {}, req);
-    await adminActionLogService.record(
-      req.admin,
-      {
-        action: 'special_delivery.resolve_dispute',
-        target_type: 'special_delivery',
-        target_id: String(previous._id),
-        target_label: previous.reference,
-        metadata: {
-          before: previous.status,
-          after: current.status,
-          resolution: req.body?.resolution || '',
-          fee_reduced_by_rwf: current.dispute?.fee_reduced_by_rwf || 0,
-          refund_rwf: current.dispute?.refund_rwf || 0,
-        },
-      },
-      req
-    );
-    res.json(current);
-  })
+  adminOperationsController.resolveSpecialDeliveryDispute
 );
 // Orders charged the standard delivery fee: distance, prices used, detours.
 router.get(
   '/settings/delivery-fees/records',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json(await adminOperationsService.deliveryFeeRecords(req.query)))
+  adminOperationsController.deliveryFeeRecords
 );
 
 // Banks people can withdraw to, with each bank's account-number length.
 router.get(
   '/settings/banks',
   requirePermission('payouts:read'),
-  asyncHandler(async (req, res) => res.json(bankSettingsService.list()))
+  adminSettingsController.getBanks
 );
 router.put(
   '/settings/banks',
   requirePermission('payouts:write'),
-  asyncHandler(async (req, res) => {
-    const { previous, current } = await bankSettingsService.update(req.admin, req.body);
-    await adminActionLogService.record(
-      req.admin,
-      {
-        action: 'settings.banks',
-        target_type: 'system',
-        target_id: 'banks',
-        target_label: 'Bank account number lengths',
-        metadata: {
-          before: previous.banks.map((bank) => `${bank.name}: ${bank.digits_min ?? '?'}-${bank.digits_max ?? '?'}`),
-          after: current.banks.map((bank) => `${bank.name}: ${bank.digits_min ?? '?'}-${bank.digits_max ?? '?'}`),
-        },
-      },
-      req
-    );
-    res.json(current);
-  })
+  adminSettingsController.updateBanks
 );
 
 // Delivery timing rules: warning, late charge and automatic reassignment.
 router.get(
   '/operations/delivery-timing',
   requirePermission('deliveries:read'),
-  asyncHandler(async (req, res) => res.json({ timing: deliverySettingsService.current() }))
+  adminSettingsController.getDeliveryTiming
 );
 router.put(
   '/operations/delivery-timing',
   requirePermission('deliveries:write'),
-  asyncHandler(async (req, res) => {
-    const { previous, current } = await deliverySettingsService.update(req.admin, req.body);
-    await adminActionLogService.record(
-      req.admin,
-      {
-        action: 'settings.delivery_timing',
-        target_type: 'system',
-        target_id: 'delivery_timing',
-        target_label: 'Delivery timing rules',
-        metadata: {
-          before: {
-            warning: previous.warning_minutes,
-            charge: previous.charge_after_minutes,
-            reassign: previous.reassign_after_minutes,
-          },
-          after: {
-            warning: current.warning_minutes,
-            charge: current.charge_after_minutes,
-            reassign: current.reassign_after_minutes,
-          },
-        },
-      },
-      req
-    );
-    res.json({ timing: current });
-  })
+  adminSettingsController.updateDeliveryTiming
 );
 // The dispatch, pickup, tracking and SMS rules currently in force.
 router.get(
   '/operations/rules',
   requirePermission('dashboard:read'),
-  asyncHandler(async (req, res) => res.json(adminOperationsService.rules()))
+  adminSettingsController.getDispatchRules
 );
 // Dispatch and customer-pickup rules: who is notified of new orders, how often
 // they are re-offered, deliveries per worker and wrong pickup codes allowed.
 router.put(
   '/operations/rules',
   requirePermission('deliveries:write'),
-  asyncHandler(async (req, res) => {
-    const { previous, current } = await dispatchSettingsService.update(req.admin, req.body);
-    // The re-offer interval is a timer: restart it so the new value applies now.
-    if (previous.rebroadcast_every_seconds !== current.rebroadcast_every_seconds) deliveryService.start();
-    const pick = (rules) => Object.fromEntries(dispatchSettingsService.FIELDS.map((field) => [field, rules[field]]));
-    await adminActionLogService.record(
-      req.admin,
-      {
-        action: 'settings.dispatch_rules',
-        target_type: 'system',
-        target_id: 'dispatch_rules',
-        target_label: 'Delivery & pickup rules',
-        metadata: { before: pick(previous), after: pick(current) },
-      },
-      req
-    );
-    res.json(adminOperationsService.rules());
-  })
+  adminSettingsController.updateDispatchRules
 );
 
 /* --------------------------------- orders -------------------------------- */
@@ -381,15 +233,13 @@ router.post(
 router.put(
   '/orders/:orderId/commission',
   requirePermission('commissions:write'),
-  asyncHandler(async (req, res) =>
-    res.json(await adminOrderService.setCommission(req.params.orderId, req.body || {}, req.admin, req))
-  )
+  adminOrderController.setCommission
 );
 // Delivery workers near the kitchen, for support to call before reassigning.
 router.get(
   '/orders/:orderId/nearby-drivers',
   requirePermission('orders:write'),
-  asyncHandler(async (req, res) => res.json(await adminOperationsService.nearbyDrivers(req.params.orderId, req.query)))
+  adminOperationsController.nearbyDrivers
 );
 router.post(
   '/orders/:orderId/reassign-driver',
@@ -429,16 +279,12 @@ router.patch(
 router.get(
   '/refunds',
   requirePermission('refunds:read'),
-  asyncHandler(async (req, res) => {
-    res.json(await refundService.adminList(req.query));
-  })
+  adminSupportController.listRefunds
 );
 router.patch(
   '/refunds/:refundId',
   requirePermission('refunds:write'),
-  asyncHandler(async (req, res) => {
-    res.json(await refundService.adminUpdate(req.params.refundId, req.body, req.admin, req));
-  })
+  adminSupportController.updateRefund
 );
 
 /* --------------------------- platform wallet ----------------------------- */
@@ -494,16 +340,16 @@ router.delete(
   adminCategoryController.remove
 );
 
-/* ------------------------------ complaints ------------------------------- */
 /* ------------------------- customer–kitchen chats ------------------------ */
 // Read only: support can look at a chat but never write in it.
-router.get('/chats', requirePermission('chats:read'), asyncHandler(async (req, res) => res.json(await chatService.adminList(req.query))));
+router.get('/chats', requirePermission('chats:read'), adminSupportController.listChats);
 router.get(
   '/chats/:conversationId',
   requirePermission('chats:read'),
-  asyncHandler(async (req, res) => res.json(await chatService.adminGet(req.params.conversationId, req.query)))
+  adminSupportController.getChat
 );
 
+/* ------------------------------ complaints ------------------------------- */
 router.get('/complaints', requirePermission('complaints:read'), adminComplaintController.list);
 router.get(
   '/complaints/:complaintId',
@@ -524,45 +370,43 @@ router.get('/analytics/payouts', requirePermission('analytics:read'), adminAnaly
 
 /* --------------------------- team (owner only) --------------------------- */
 const team = requirePermission('team:manage');
-router.get('/team', team, asyncHandler(async (req, res) => res.json(await teamService.list())));
+router.get('/team', team, adminTeamController.list);
 router.post(
   '/team/invitations',
   team,
-  asyncHandler(async (req, res) => res.status(201).json(await teamService.invite(req.admin, req.body, req)))
+  adminTeamController.invite
 );
 router.post(
   '/team/:memberId/resend-invitation',
   team,
-  asyncHandler(async (req, res) => res.json(await teamService.resendInvitation(req.admin, req.params.memberId, req)))
+  adminTeamController.resendInvitation
 );
 router.patch(
   '/team/:memberId/role',
   team,
-  asyncHandler(async (req, res) => res.json(await teamService.changeRole(req.admin, req.params.memberId, req.body, req)))
+  adminTeamController.changeRole
 );
 router.post(
   '/team/:memberId/deactivate',
   team,
-  asyncHandler(async (req, res) => res.json(await teamService.deactivate(req.admin, req.params.memberId, req)))
+  adminTeamController.deactivate
 );
 router.post(
   '/team/:memberId/reactivate',
   team,
-  asyncHandler(async (req, res) => res.json(await teamService.reactivate(req.admin, req.params.memberId, req.body, req)))
+  adminTeamController.reactivate
 );
 router.delete(
   '/team/:memberId',
   team,
-  asyncHandler(async (req, res) => res.json(await teamService.remove(req.admin, req.params.memberId, req)))
+  adminTeamController.remove
 );
 
 /* ------------------------------ audit trail ------------------------------ */
 router.get(
   '/actions',
   requirePermission('actions:read'),
-  asyncHandler(async (req, res) => {
-    res.json(await adminActionLogService.list(req.query));
-  })
+  adminSupportController.listActions
 );
 
 module.exports = router;

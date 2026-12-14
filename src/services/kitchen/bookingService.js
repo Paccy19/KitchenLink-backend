@@ -1,4 +1,5 @@
 const ApiError = require('../../utils/ApiError');
+const { DAY_MS, formatKigaliDateTime } = require('../../utils/time');
 const { Order, Reservation, TableSession } = require('../../models');
 const alerts = require('./alertService');
 const moduleService = require('./moduleService');
@@ -12,12 +13,8 @@ const moduleService = require('./moduleService');
  * time by reservationService (an hour before, by default); a big event is
  * announced to whoever handles event orders a day before (here).
  */
-const DAY_MS = 24 * 60 * 60 * 1000;
 const EVENT_REMINDER_MS = DAY_MS;
 const LIVE = ['pending', 'confirmed', 'booked', 'arrived', 'seated'];
-
-const kigali = (date) =>
-  new Date(date).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' });
 
 /** "YYYY-MM-DD" (Kigali) → the start of that day as a Date. */
 function kigaliDay(value, fallback) {
@@ -133,9 +130,9 @@ class BookingService {
       if (!(await moduleService.isActive(o.vendor_id, 'big_events'))) continue;
       sent += 1;
       const balance = o.deposit?.balance_rwf && !o.deposit?.balance_paid_at ? ` · balance of ${Math.round(o.deposit.balance_rwf).toLocaleString('en-US')} RWF not paid yet` : '';
-      alerts.emit(o.vendor_id, 'events', {
+      await alerts.emit(o.vendor_id, 'events', {
         title: `Tomorrow: big event, ${o.event.guests} guests`,
-        body: `${kigali(o.scheduled_for)} · ${o.event.package_name || 'Event'} · ${o.order_number}${o.fulfillment === 'pickup' ? ' · customer collects' : ''}${balance}`,
+        body: `${formatKigaliDateTime(o.scheduled_for)} · ${o.event.package_name || 'Event'} · ${o.order_number}${o.fulfillment === 'pickup' ? ' · customer collects' : ''}${balance}`,
         link: '/vendor-dashboard/bookings',
         permission: 'events.orders',
       });

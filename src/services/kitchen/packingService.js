@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { Order, PackingTask, Vendor } = require('../../models');
@@ -71,7 +72,7 @@ class PackingService {
       requested_by: actor,
     });
     const where = order.table?.label || order.order_number;
-    alerts.emit(order.vendor_id, 'packing', {
+    await alerts.emit(order.vendor_id, 'packing', {
       title: `${{ leftover: 'Pack leftovers', takeaway: 'Pack takeaway', delivery: 'Pack for delivery', pickup: 'Pack for pickup' }[kind]}: ${where}`,
       body: items.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
       link: '/vendor-dashboard/packing',
@@ -155,7 +156,7 @@ class PackingService {
     const filter = { vendor_id: kitchen.vendorId };
     if (query.status === 'done') {
       filter.status = { $in: ['handed_over', 'cancelled'] };
-      filter.updated_at = { $gte: new Date(Date.now() - 86400000) };
+      filter.updated_at = { $gte: new Date(Date.now() - DAY_MS) };
     } else filter.status = { $in: OPEN };
     if (['leftover', 'takeaway', 'delivery', 'pickup'].includes(query.kind)) filter.kind = query.kind;
     const rows = await PackingTask.find(filter).sort({ created_at: 1 }).limit(200).lean();
@@ -196,8 +197,8 @@ class PackingService {
       }
     }
     const who = order?.assigned_staff?.id;
-    if (who && ['leftover', 'takeaway'].includes(t.kind)) alerts.toStaff(kitchen.vendorId, who, { type: 'packing', title: `Packed for ${t.table_label || t.order_number}`, body: 'Ready to hand to the guests.', link: '/vendor-dashboard/my-tables' });
-    if (t.kind === 'delivery') alerts.emit(kitchen.vendorId, 'deliveries', { title: `${t.order_number} is packed`, body: 'Ready for the courier.', link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
+    if (who && ['leftover', 'takeaway'].includes(t.kind)) await alerts.toStaff(kitchen.vendorId, who, { type: 'packing', title: `Packed for ${t.table_label || t.order_number}`, body: 'Ready to hand to the guests.', link: '/vendor-dashboard/my-tables' });
+    if (t.kind === 'delivery') await alerts.emit(kitchen.vendorId, 'deliveries', { title: `${t.order_number} is packed`, body: 'Ready for the courier.', link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
     await activity.record(kitchen, { action: 'packing.packed', target_type: 'order', target_id: t.order_id, summary: `Packed ${t.kind} for ${t.table_label || t.order_number}` });
     return view(saved);
   }
@@ -244,7 +245,7 @@ class PackingService {
       // Back to the table: the items are served there as usual.
       await Order.updateOne({ _id: t.order_id }, { $set: { 'items.$[it].takeaway': false } }, { arrayFilters: [{ 'it._id': { $in: t.items.map((i) => i.item_id) } }] });
     }
-    if (issue) alerts.emit(kitchen.vendorId, 'packing', { title: `Packing problem: ${t.table_label || t.order_number}`, body: issue, link: '/vendor-dashboard/packing', permission: 'service.view_assigned' });
+    if (issue) await alerts.emit(kitchen.vendorId, 'packing', { title: `Packing problem: ${t.table_label || t.order_number}`, body: issue, link: '/vendor-dashboard/packing', permission: 'service.view_assigned' });
     await activity.record(kitchen, { action: cancel ? 'packing.cancelled' : 'packing.issue', target_type: 'order', target_id: t.order_id, summary: `${t.table_label || t.order_number}: ${issue || 'packing request withdrawn'}` });
     return view(saved);
   }

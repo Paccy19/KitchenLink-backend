@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { ServiceRequest, TableSession, KitchenStaff } = require('../../models');
@@ -47,7 +48,7 @@ class ServiceRequestService {
       // Administrators get a bill request once, with the cashiers' alert.
       await this.#tableServerAlert(table, title, note, { admins: kind !== 'request_bill' });
       if (kind === 'request_bill') {
-        alerts.emit(table.vendor_id, 'requests', {
+        await alerts.emit(table.vendor_id, 'requests', {
           title,
           body: note || 'Prepare the bill for this table.',
           link: '/vendor-dashboard/invoices',
@@ -55,7 +56,7 @@ class ServiceRequestService {
         });
       }
     } else {
-      alerts.emit(table.vendor_id, 'requests', { title, body: note, link: '/vendor-dashboard/service', permission: 'service.customer_requests' });
+      await alerts.emit(table.vendor_id, 'requests', { title, body: note, link: '/vendor-dashboard/service', permission: 'service.customer_requests' });
     }
     return { request: serialize(request.toObject()), already_open: false };
   }
@@ -72,9 +73,9 @@ class ServiceRequestService {
       ? await KitchenStaff.findOne({ _id: serverId, vendor_id: table.vendor_id, deleted_at: null, is_active: { $ne: false } }).select('_id').lean()
       : null;
     if (server) {
-      alerts.toStaff(table.vendor_id, server._id, { title, body: note, link: '/vendor-dashboard/my-tables', type: 'requests' });
+      await alerts.toStaff(table.vendor_id, server._id, { title, body: note, link: '/vendor-dashboard/my-tables', type: 'requests' });
     } else {
-      alerts.emit(table.vendor_id, 'requests', { title, body: note, link: '/vendor-dashboard/service', permission: 'service.customer_requests', admins });
+      await alerts.emit(table.vendor_id, 'requests', { title, body: note, link: '/vendor-dashboard/service', permission: 'service.customer_requests', admins });
     }
   }
 
@@ -108,7 +109,7 @@ class ServiceRequestService {
     const set = { status, handled_by: kitchen.actor, [`${status === 'done' ? 'done' : 'acknowledged'}_at`]: new Date() };
     const saved = await ServiceRequest.findOneAndUpdate({ _id: id, vendor_id: kitchen.vendorId }, { $set: set }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.notFound('Request not found.', 'REQUEST_NOT_FOUND');
-    activity.record(kitchen, { action: `service.request_${status}`, target_type: 'table', target_id: saved.table_id, summary: `${saved.table_label}: ${KINDS[saved.kind]} → ${status}` });
+    runInBackground('serviceRequestService: record', activity.record(kitchen, { action: `service.request_${status}`, target_type: 'table', target_id: saved.table_id, summary: `${saved.table_label}: ${KINDS[saved.kind]} → ${status}` }));
     return serialize(saved);
   }
 

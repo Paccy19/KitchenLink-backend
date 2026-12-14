@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { runInBackground } = require('./utils/background');
 const config = require('./config');
 const { startupReport } = require('./config/startupCheck');
 const { checkEmailSetup } = require('./utils/email');
@@ -113,14 +114,13 @@ const start = async () => {
 
   // Email is optional (invitations fall back to a link the owner shares), but
   // a setup that's present and wrong should show now, not at the first invite.
-  checkEmailSetup()
+  runInBackground('server: checkEmailSetup', checkEmailSetup()
     .then(({ status, detail }) => {
       if (status === 'ok') console.log(`Email ready: ${detail}`);
       if (status === 'problem') {
         console.error(`[email] Email is set up but not working (${detail}). Team invitations won't be emailed; the owner gets the link to share instead.`);
       }
-    })
-    .catch(() => null);
+    }));
 
   try {
     await mongoose.connect(config.mongoUri);
@@ -267,4 +267,10 @@ const shutdown = async (signal) => {
 process.once('SIGINT', () => shutdown('SIGINT'));
 process.once('SIGTERM', () => shutdown('SIGTERM'));
 
-start();
+// Anything that fails outside start()'s own try (the settings check, the
+// warnings) still ends the process with exit code 1, so a process manager sees
+// a failed boot, not a normal stop.
+start().catch((error) => {
+  console.error('[startup] failed:', error);
+  process.exit(1);
+});

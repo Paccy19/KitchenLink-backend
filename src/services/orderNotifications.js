@@ -1,4 +1,5 @@
 const notificationService = require('./notificationService');
+const { logFailure } = require('../utils/background');
 const { wordsFor } = require('../utils/orderContents');
 const { isKitchenDelivered } = require('../utils/fulfillment');
 
@@ -10,7 +11,7 @@ const { isKitchenDelivered } = require('../utils/fulfillment');
 const money = (value) => `${Math.round(Number(value) || 0).toLocaleString()} RWF`;
 const vendorOrderLink = (orderId) => `/vendor-dashboard/orders?order=${orderId}`;
 const ref = (order) => order.order_number || 'your order';
-const quietly = (promise) => Promise.resolve(promise).catch(() => null);
+const quietly = (promise) => Promise.resolve(promise).catch(logFailure('orderNotifications: notification'));
 
 const toVendor = (order, title, body, type = 'order_update') =>
   quietly(

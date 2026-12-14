@@ -2,9 +2,7 @@ const mongoose = require('mongoose');
 const { MenuItem, MenuItemOption } = require('../models');
 const { buildTokenFilter } = require('../utils/search');
 const { liveVendorFilter } = require('../utils/vendorPresence');
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 class MenuItemRepository {
   async findById(menuItemId) {

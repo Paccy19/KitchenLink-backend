@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
@@ -354,22 +355,26 @@ class TicketService {
     ).lean();
     if (!updated) throw ApiError.conflict('Someone else just updated this ticket. Refresh and try again.', 'TICKET_CHANGED');
 
-    activity.record(kitchen, {
+    runInBackground('ticketService: record', activity.record(kitchen, {
       action: `ticket.${next}`,
       target_type: 'order',
       target_id: order._id,
       summary: `${ticket.code} (${ticket.department_name}) → ${next} for ${order.order_number}`,
       department_id: ticket.department_id,
-    });
+    }));
     if (next === 'ready') {
-      // A table's food: its server hears; otherwise everyone who serves.
-      require('./tableOwnership').tellReady(vendor._id, updated, {
-        title: `${ticket.department_name} ready: ${updated.table?.label || updated.order_number}`,
-        body: `${ticket.code} is waiting at the counter`,
-      }).catch(() => null);
-      require('./inventoryService').deductForTicket(vendor, updated, ticket).catch((error) =>
-        console.error('[inventory] could not deduct stock for', ticket.code, error.message)
-      );
+      // Both finish before marking ready answers (database only), side by
+      // side: one failing never stops the other, and never fails the ticket.
+      const [told, deducted] = await Promise.allSettled([
+        // A table's food: its server hears; otherwise everyone who serves.
+        require('./tableOwnership').tellReady(vendor._id, updated, {
+          title: `${ticket.department_name} ready: ${updated.table?.label || updated.order_number}`,
+          body: `${ticket.code} is waiting at the counter`,
+        }),
+        require('./inventoryService').deductForTicket(vendor, updated, ticket),
+      ]);
+      if (told.status === 'rejected') console.error('[tickets] could not tell the server that', ticket.code, 'is ready:', told.reason?.message);
+      if (deducted.status === 'rejected') console.error('[inventory] could not deduct stock for', ticket.code, deducted.reason?.message);
     }
 
     const parent = await this.syncParent(vendor, updated);
@@ -404,7 +409,7 @@ class TicketService {
       },
       { arrayFilters: [{ 't._id': ticket._id }] }
     );
-    activity.record(kitchen, { action: paused ? 'ticket.paused' : 'ticket.resumed', target_type: 'order', target_id: order._id, summary: `${ticket.code} ${paused ? 'paused' : 'resumed'}${reason ? `: ${reason}` : ''}`, department_id: ticket.department_id });
+    runInBackground('ticketService: record', activity.record(kitchen, { action: paused ? 'ticket.paused' : 'ticket.resumed', target_type: 'order', target_id: order._id, summary: `${ticket.code} ${paused ? 'paused' : 'resumed'}${reason ? `: ${reason}` : ''}`, department_id: ticket.department_id }));
     return { ticket: serializeTicket((await Order.findById(order._id).lean()).tickets.find((t) => String(t._id) === String(ticket._id)), await Order.findById(order._id).lean(), null) };
   }
 
@@ -451,9 +456,9 @@ class TicketService {
     const names = itemIds.length ? order.items.filter((i) => itemIds.some((id) => String(id) === String(i._id))).map((i) => i.name).join(', ') : '';
     const alert = { title: `${ticket.department_name || 'Kitchen'} ${label}: ${where}`, body: [names, note].filter(Boolean).join(' · '), link: '/vendor-dashboard/service' };
     const alerts = require('./alertService');
-    if (order.assigned_staff?.id && order.assigned_staff.type === 'staff') alerts.toStaff(order.vendor_id, order.assigned_staff.id, { ...alert, type: 'order_alerts' });
-    alerts.emit(order.vendor_id, 'order_alerts', { ...alert, permission: kind === 'assistance' ? 'service.view_ready' : 'service.view_assigned' });
-    activity.record(kitchen, { action: `ticket.flag_${kind}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} ${label}${names ? ` (${names})` : ''}${note ? `: ${note}` : ''}`, department_id: ticket.department_id });
+    if (order.assigned_staff?.id && order.assigned_staff.type === 'staff') await alerts.toStaff(order.vendor_id, order.assigned_staff.id, { ...alert, type: 'order_alerts' });
+    await alerts.emit(order.vendor_id, 'order_alerts', { ...alert, permission: kind === 'assistance' ? 'service.view_ready' : 'service.view_assigned' });
+    runInBackground('ticketService: record', activity.record(kitchen, { action: `ticket.flag_${kind}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} ${label}${names ? ` (${names})` : ''}${note ? `: ${note}` : ''}`, department_id: ticket.department_id }));
     // The customer is told too: a delay as a message, a missing dish with choices.
     await require('./customerIssueService').fromFlag(order, ticket, { kind, itemIds, minutes, note });
     const fresh = await Order.findById(order._id).lean();
@@ -469,7 +474,7 @@ class TicketService {
     if (!Number.isInteger(index) || !flag) throw ApiError.notFound('That problem was not found.', 'FLAG_NOT_FOUND');
     if (flag.resolved_at) return { ticket: serializeTicket(ticket, order, null) };
     await Order.updateOne({ _id: order._id }, { $set: { [`tickets.$[t].flags.${index}.resolved_at`]: new Date() } }, { arrayFilters: [{ 't._id': ticket._id }] });
-    activity.record(kitchen, { action: 'ticket.flag_resolved', target_type: 'order', target_id: order._id, summary: `${ticket.code}: ${flag.kind} sorted out`, department_id: ticket.department_id });
+    runInBackground('ticketService: record', activity.record(kitchen, { action: 'ticket.flag_resolved', target_type: 'order', target_id: order._id, summary: `${ticket.code}: ${flag.kind} sorted out`, department_id: ticket.department_id }));
     const fresh = await Order.findById(order._id).lean();
     return { ticket: serializeTicket(fresh.tickets.find((t) => String(t._id) === String(ticket._id)), fresh, null) };
   }
@@ -501,7 +506,7 @@ class TicketService {
       { arrayFilters: [{ 't._id': ticket._id }] }
     );
     await require('./invoiceService').syncOrderLines(order._id);
-    activity.record(kitchen, { action: 'ticket.cancelled', target_type: 'order', target_id: order._id, summary: `${ticket.code} cancelled: ${reason}`, department_id: ticket.department_id });
+    runInBackground('ticketService: record', activity.record(kitchen, { action: 'ticket.cancelled', target_type: 'order', target_id: order._id, summary: `${ticket.code} cancelled: ${reason}`, department_id: ticket.department_id }));
     const parent = await this.syncParent(vendor, await Order.findById(order._id).lean());
     return { order_status: parent.order.status };
   }
@@ -520,8 +525,8 @@ class TicketService {
       { $set: { 'tickets.$[t].assigned_staff_id': staff ? staff._id : null, 'tickets.$[t].assigned_staff_name': staff ? staff.name : '' } },
       { arrayFilters: [{ 't._id': ticket._id }] }
     );
-    if (staff) require('./alertService').toStaff(vendor._id, staff._id, { title: `${ticket.code} is yours`, body: `${ticket.department_name} · ${order.table?.label || order.order_number}`, link: '/vendor-dashboard/kitchen' });
-    activity.record(kitchen, { action: 'ticket.assigned', target_type: 'order', target_id: order._id, summary: staff ? `${ticket.code} given to ${staff.name}` : `${ticket.code} unassigned`, department_id: ticket.department_id });
+    if (staff) await require('./alertService').toStaff(vendor._id, staff._id, { title: `${ticket.code} is yours`, body: `${ticket.department_name} · ${order.table?.label || order.order_number}`, link: '/vendor-dashboard/kitchen' });
+    runInBackground('ticketService: record', activity.record(kitchen, { action: 'ticket.assigned', target_type: 'order', target_id: order._id, summary: staff ? `${ticket.code} given to ${staff.name}` : `${ticket.code} unassigned`, department_id: ticket.department_id }));
     return { ok: true };
   }
 

@@ -1,4 +1,5 @@
 const config = require('../config');
+const { DAY_MS } = require('../utils/time');
 const { parseDateRange, parseEnum } = require('../utils/adminValidators');
 const orderRepository = require('../repositories/orderRepository');
 const vendorRepository = require('../repositories/vendorRepository');
@@ -159,7 +160,7 @@ class AdminAnalyticsService {
     const start =
       from ||
       new Date(
-        end.getTime() - 30 * 24 * 60 * 60 * 1000
+        end.getTime() - 30 * DAY_MS
       );
     return { start, end };
   }

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { DAY_MS } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { sendSms } = require('../../utils/sms');
@@ -113,8 +114,8 @@ class TeamService {
 
   /** "Manage employee schedules" (everyone sees their own shifts). */
   async shifts(kitchen, query = {}) {
-    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - 86400000);
-    const to = query.to ? parseDate(query.to, 'to') : new Date(from.getTime() + 14 * 86400000);
+    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - DAY_MS);
+    const to = query.to ? parseDate(query.to, 'to') : new Date(from.getTime() + 14 * DAY_MS);
     const filter = { vendor_id: kitchen.vendorId, starts_at: { $lt: to }, ends_at: { $gt: from } };
     if (!kitchen.can('staff.schedules')) {
       if (!kitchen.staff) kitchen.assert('staff.schedules');
@@ -147,7 +148,7 @@ class TeamService {
     kitchen.assert('staff.schedules');
     const { staff, ...shift } = await this.#parseShift(kitchen, body);
     const saved = await StaffShift.create({ ...shift, vendor_id: kitchen.vendorId, created_by: kitchen.actor.name });
-    alerts.toStaff(kitchen.vendorId, staff._id, { title: 'New shift', body: `${saved.starts_at.toLocaleString('en-GB', { timeZone: 'Africa/Kigali' })}`, link: '/vendor-dashboard/staff', type: 'employee_alerts' });
+    await alerts.toStaff(kitchen.vendorId, staff._id, { title: 'New shift', body: `${saved.starts_at.toLocaleString('en-GB', { timeZone: 'Africa/Kigali' })}`, link: '/vendor-dashboard/staff', type: 'employee_alerts' });
     await activity.record(kitchen, { action: 'staff.shift_created', target_type: 'staff', target_id: staff._id, summary: `Shift for ${staff.name}` });
     const ctx = await this.#names(kitchen);
     return serializeShift(saved.toObject(), ctx.names, ctx.departments);
@@ -231,7 +232,7 @@ class TeamService {
         note,
       });
       if (status.in_status === 'late') {
-        alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} clocked in ${status.late_minutes} min late`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
+        await alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} clocked in ${status.late_minutes} min late`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
       }
       await activity.record(kitchen, { action: 'staff.clock_in', target_type: 'staff', target_id: staff._id, summary: `${staff.name} clocked in (${rules.IN_LABELS[status.in_status].toLowerCase()}${status.late_minutes ? `, ${status.late_minutes} min` : ''})${by !== staff.name ? ` by ${by}` : ''}` });
       return serializeAttendance(entry.toObject());
@@ -249,7 +250,7 @@ class TeamService {
     const saved = await StaffAttendance.findOneAndUpdate({ _id: open._id, clock_out_at: null }, { $set: { clock_out_at: now, ...status, clocked_out_by: by } }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.conflict('Already clocked out.', 'NOT_CLOCKED_IN');
     if (status.out_status === 'left_early') {
-      alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} left ${status.left_early_minutes} min early`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
+      await alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} left ${status.left_early_minutes} min early`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
     }
     await activity.record(kitchen, { action: 'staff.clock_out', target_type: 'staff', target_id: staff._id, summary: `${staff.name} clocked out (${rules.OUT_LABELS[saved.out_status].toLowerCase()})${by !== staff.name ? ` by ${by}` : ''}` });
     return serializeAttendance(saved);
@@ -308,7 +309,7 @@ class TeamService {
     const today = rules.localDay(new Date()).ymd;
     const ymd = /^\d{4}-\d{2}-\d{2}$/.test(String(query.date || '')) ? String(query.date) : today;
     const dayStart = rules.atTime(ymd, '00:00');
-    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const dayEnd = new Date(dayStart.getTime() + DAY_MS);
     const now = new Date();
     const [staff, shifts, entries, roles] = await Promise.all([
       KitchenStaff.find({ vendor_id: kitchen.vendorId, deleted_at: null, is_current: { $ne: false } }).select('name job_title is_active work_hours role_ids').sort({ name: 1 }).lean(),
@@ -375,7 +376,7 @@ class TeamService {
   /** "Manage employee attendance": the register (filtered), with totals per employee. */
   async attendance(kitchen, query = {}) {
     kitchen.assert('staff.attendance');
-    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - 7 * 86400000);
+    const from = query.from ? parseDate(query.from, 'from') : new Date(Date.now() - 7 * DAY_MS);
     const to = query.to ? parseDate(query.to, 'to') : new Date();
     const filter = { vendor_id: kitchen.vendorId, clock_in_at: { $gte: from, $lte: to } };
     if (query.staff_id && mongoose.isValidObjectId(query.staff_id)) filter.staff_id = new ObjectId(query.staff_id);

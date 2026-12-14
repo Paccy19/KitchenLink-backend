@@ -1,4 +1,6 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
+const { KIGALI_OFFSET_HOURS, startOfDay } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { Order, Vendor, Department, KitchenStaff, StaffNotification } = require('../../models');
@@ -41,10 +43,7 @@ const isManager = (kitchen, dept) => kitchen.isAdmin || MANAGER_PERMISSIONS.some
 const deptOf = (ticket) => (ticket.department_id ? String(ticket.department_id) : null);
 const itemsOf = (order, ticket) => (order.items || []).filter((i) => String(i.ticket_id) === String(ticket._id) && i.service_status !== 'cancelled');
 const actorName = (actor) => actor?.name || '';
-const kigaliDayStart = (now = new Date()) => {
-  const offset = 2 * 3600 * 1000; // Africa/Kigali, no daylight saving
-  return new Date(Math.floor((now.getTime() + offset) / 86_400_000) * 86_400_000 - offset);
-};
+const kigaliDayStart = (now = new Date()) => startOfDay(now, KIGALI_OFFSET_HOURS);
 
 /** The ticket's stage in the queue. */
 function stageOf(order, ticket) {
@@ -335,7 +334,7 @@ class TeamQueueService {
       link: '/vendor-dashboard/inbox',
       recipients: { staff_ids: await this.#managerIds(order.vendor_id, ticket), admins: true },
     }).catch((error) => console.error('[team queue] could not alert the managers:', error.message));
-    activity.record(kitchen, { action: 'ticket.declined', target_type: 'order', target_id: order._id, summary: `${ticket.code} declined: ${label}${note ? ` (${note})` : ''}`, department_id: ticket.department_id });
+    runInBackground('teamQueueService: record', activity.record(kitchen, { action: 'ticket.declined', target_type: 'order', target_id: order._id, summary: `${ticket.code} declined: ${label}${note ? ` (${note})` : ''}`, department_id: ticket.department_id }));
     return this.#result(kitchen, order._id, ticket._id);
   }
 
@@ -419,7 +418,7 @@ class TeamQueueService {
       { arrayFilters }
     );
     if (!result.modifiedCount) throw ApiError.conflict('Someone else just updated this ticket. Refresh and try again.', 'TICKET_CHANGED');
-    activity.record(kitchen, { action: `ticket.override_${status}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} → ${status} (${note})`, department_id: ticket.department_id });
+    runInBackground('teamQueueService: record', activity.record(kitchen, { action: `ticket.override_${status}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} → ${status} (${note})`, department_id: ticket.department_id }));
   }
 
   /** Staff who count as managers for this ticket (same rule as the queue's buttons). */

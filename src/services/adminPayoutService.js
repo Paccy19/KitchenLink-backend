@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const {
@@ -130,18 +131,17 @@ class AdminPayoutService {
     }
 
     if (!isDriver) {
-      orderNotifications.vendorPayout(withdrawal, { status: nextStatus, reference: cleanReference, reason: failureReason });
+      runInBackground('adminPayoutService: vendorPayout', orderNotifications.vendorPayout(withdrawal, { status: nextStatus, reference: cleanReference, reason: failureReason }));
     }
     if (isDriver) {
-      notificationService
+      runInBackground('adminPayoutService: notifyDriverPayout', notificationService
         .notifyDriverPayout(payeeId, {
           status: nextStatus,
           amountRwf: withdrawal.amount_rwf,
           accountNumber: withdrawal.account_number,
           reference: cleanReference,
           reason: failureReason,
-        })
-        .catch(() => null);
+        }));
     }
 
     await adminActionLogService.record(

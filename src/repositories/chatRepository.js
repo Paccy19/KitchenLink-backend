@@ -1,6 +1,5 @@
 const { ChatConversation, ChatMessage } = require('../models');
-
-const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/regex');
 
 const SIDE_FIELD = { customer: 'customer_id', vendor: 'vendor_id' };
 const UNREAD_FIELD = { customer: 'unread_by_customer', vendor: 'unread_by_vendor' };

@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Backfills the Vendor collection for the Vendor Dashboard feature:
  *   - email + temporary password for vendors created before login existed

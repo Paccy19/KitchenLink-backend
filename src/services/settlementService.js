@@ -213,7 +213,6 @@ class SettlementService {
     // A special delivery in dispute: the money stays held until support
     // resolves it (resolveDispute releases it, maybe with part refunded).
     if (order.special_delivery_request_id) {
-      // eslint-disable-next-line global-require
       const { SpecialDeliveryRequest } = require('../models');
       const disputed = await SpecialDeliveryRequest.exists({ _id: order.special_delivery_request_id, status: 'disputed' });
       if (disputed) return order;
@@ -341,7 +340,6 @@ class SettlementService {
     if (!fresh) return orderRepository.findById(order._id);
 
     // Required here to avoid a load-order cycle (refundService -> notifications).
-    // eslint-disable-next-line global-require
     await require('./refundService').open(fresh, context);
     return fresh;
   }

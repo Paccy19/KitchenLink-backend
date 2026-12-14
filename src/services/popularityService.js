@@ -1,3 +1,14 @@
+/**
+ * Dish popularity job: recalculates every dish's popularity_score and its
+ * is_popular / is_best_seller / is_kitchen_best_seller badges from real
+ * customer activity. Vendors can't set any of these (vendorMenuService strips
+ * them). Runs at start-up and every POPULARITY_INTERVAL_MINUTES, or on demand
+ * (npm run popularity:recalculate, POST /admin/popularity/recalculate).
+ *
+ * This file gathers the data from MongoDB and saves the results; the scoring
+ * rules themselves are pure functions in ./popularity/scoring.js, and every
+ * weight and threshold is in config/popularity.js.
+ */
 const config = require('../config');
 const popularity = require('../config/popularity');
 const { MenuItem, Order, Refund, WishlistItem, Vendor, Customer, KitchenStaff } = require('../models');
@@ -5,6 +16,7 @@ const { acquireLock, releaseLock } = require('../utils/jobLock');
 const { collectSignals, rankDishes, DAY_MS } = require('./popularity/scoring');
 
 const LOCK_NAME = 'popularity-recalculation';
+const MINUTE_MS = 60 * 1000;
 
 // Customer choices that took a dish off the order (its price went back).
 const REMOVED_ISSUE_CHOICES = new Set(['remove', 'cancel']);
@@ -16,20 +28,38 @@ const phoneKey = (phone) => {
 };
 const emailKey = (email) => String(email || '').trim().toLowerCase();
 
-const settings = () => ({
+/** The phone and email keys of an account (prefixed so a phone never matches an email). */
+const identityKeys = (phone, email) =>
+  [phoneKey(phone) && `p:${phoneKey(phone)}`, emailKey(email) && `e:${emailKey(email)}`].filter(Boolean);
+
+/** The settings the scoring functions need. */
+const scoringSettings = () => ({
   ...popularity,
   timezoneOffsetHours: config.vendor.timezoneOffsetHours,
   // The cart keeps only what is in it now, not when things were added.
   cartAddsTracked: false,
 });
 
-/**
- * Recalculates every dish's popularity score and badges from real customer
- * activity (config/popularity.js has the weights). Vendors can't set any of
- * it. One run at a time across all servers (a lock document); a run that
- * finds the lock taken is skipped.
- */
+/** Ids of order items the customer had taken off (removed in a customer issue, or reduced to 0). */
+function removedItemIds(order) {
+  const removed = new Set();
+  for (const issue of order.customer_issues || []) {
+    if (!REMOVED_ISSUE_CHOICES.has(issue.choice)) continue;
+    for (const id of issue.item_ids || []) removed.add(String(id));
+  }
+  for (const change of order.change_requests || []) {
+    if (change.status === 'approved' && change.quantity_to === 0) removed.add(String(change.item_id));
+  }
+  return removed;
+}
+
 class PopularityService {
+  /**
+   * Recalculates every dish's score and badges, unless another run (on any
+   * server) holds the lock: then this run is skipped and logged.
+   * @param {{now?:Date, source?:string}} [options] `source` only labels the log line
+   * @returns {Promise<{skipped:true}|{skipped:false, dishes_scored:number, popular:number, best_seller_id:string|null, kitchen_best_sellers:number, cart_adds_counted:boolean, updated_at:Date}>}
+   */
   async recalculate({ now = new Date(), source = 'schedule' } = {}) {
     const holder = await acquireLock(LOCK_NAME, popularity.lockMinutes);
     if (!holder) {
@@ -38,7 +68,7 @@ class PopularityService {
     }
     const started = Date.now();
     try {
-      const summary = await this.#run(now);
+      const summary = await this.#scoreAndSave(now);
       console.log(
         `[popularity] ${source} run: ${summary.dishes_scored} dish(es) scored, ${summary.popular} popular, best seller ${summary.best_seller_id || 'none'} (${Date.now() - started} ms)`
       );
@@ -48,47 +78,40 @@ class PopularityService {
     }
   }
 
-  async #run(now) {
-    const s = settings();
-    const since = new Date(now.getTime() - s.windowDays * DAY_MS);
+  async #scoreAndSave(now) {
+    const settings = scoringSettings();
+    const since = new Date(now.getTime() - settings.windowDays * DAY_MS);
 
+    // Every dish that isn't deleted, with its kitchen: only these can rank.
     const dishes = await MenuItem.find({ deleted_at: null }, { vendor_id: 1 }).lean();
-    const vendorOf = new Map(dishes.map((d) => [String(d._id), String(d.vendor_id)]));
+    const vendorOfDish = new Map(dishes.map((dish) => [String(dish._id), String(dish.vendor_id)]));
 
-    const orderLines = await this.#orderLines(since, vendorOf);
-    const favourites = (await WishlistItem.find({ created_at: { $gte: since } }, { customer_id: 1, menu_item_id: 1, created_at: 1 }).lean())
-      .filter((f) => vendorOf.has(String(f.menu_item_id)))
-      .map((f) => ({
-        dishId: String(f.menu_item_id),
-        vendorId: vendorOf.get(String(f.menu_item_id)),
-        customerId: String(f.customer_id),
-        at: f.created_at,
-      }));
-    const buyers = new Set(
-      (await Order.distinct('customer_id', { status: 'delivered', customer_id: { $ne: null }, payment_status: { $ne: 'refunded' } })).map(String)
-    );
-    const linkedAccounts = await this.#linkedAccounts([...orderLines, ...favourites]);
+    const orderLines = await this.#orderLines(since, vendorOfDish);
+    const favourites = await this.#favourites(since, vendorOfDish);
+    const buyers = await this.#customersWithDeliveredOrders();
+    const linkedAccounts = await this.#kitchenOwnAccounts([...orderLines, ...favourites]);
 
-    const stats = collectSignals({ orderLines, favourites, buyers, linkedAccounts, now, settings: s });
-    const { results, bestSellerId } = rankDishes(stats, s, { eligible: new Set(vendorOf.keys()) });
+    const signalsByDish = collectSignals({ orderLines, favourites, buyers, linkedAccounts, now, settings });
+    const { results, bestSellerId } = rankDishes(signalsByDish, settings, { eligible: new Set(vendorOfDish.keys()) });
     await this.#save(results, now);
 
     return {
-      dishes_scored: results.filter((r) => r.score > 0).length,
-      popular: results.filter((r) => r.isPopular).length,
+      dishes_scored: results.filter((dish) => dish.score > 0).length,
+      popular: results.filter((dish) => dish.isPopular).length,
       best_seller_id: bestSellerId,
-      kitchen_best_sellers: results.filter((r) => r.isKitchenBestSeller).length,
-      cart_adds_counted: s.cartAddsTracked,
+      kitchen_best_sellers: results.filter((dish) => dish.isKitchenBestSeller).length,
+      cart_adds_counted: settings.cartAddsTracked,
       updated_at: now,
     };
   }
 
   /**
-   * One line per dish in each delivered order a customer account placed in the
-   * window. Left out: walk-in and table orders without a customer account,
+   * One line per dish in each delivered order a customer account placed since
+   * `since`. Left out: walk-in and table orders without a customer account
+   * (the kitchen creates those itself, so they could inflate its dishes),
    * refunded or cancelled orders, and dishes the customer had taken off.
    */
-  async #orderLines(since, vendorOf) {
+  async #orderLines(since, vendorOfDish) {
     const orders = await Order.find(
       {
         status: 'delivered',
@@ -100,28 +123,21 @@ class PopularityService {
     ).lean();
     if (!orders.length) return [];
 
-    const refunded = new Set(
+    const refundedOrderIds = new Set(
       (await Refund.distinct('order_id', { order_id: { $in: orders.map((o) => o._id) }, kind: 'order_cancelled', status: { $ne: 'failed' } })).map(String)
     );
 
     const lines = [];
     for (const order of orders) {
-      if (refunded.has(String(order._id))) continue;
-      const removed = new Set();
-      for (const issue of order.customer_issues || []) {
-        if (REMOVED_ISSUE_CHOICES.has(issue.choice)) for (const id of issue.item_ids || []) removed.add(String(id));
-      }
-      for (const change of order.change_requests || []) {
-        if (change.status === 'approved' && change.quantity_to === 0) removed.add(String(change.item_id));
-      }
+      if (refundedOrderIds.has(String(order._id))) continue;
+      const removed = removedItemIds(order);
       for (const item of order.items || []) {
-        if (item.item_type === 'product' || !item.menu_item_id) continue;
-        if (removed.has(String(item._id))) continue;
+        if (item.item_type === 'product' || !item.menu_item_id || removed.has(String(item._id))) continue;
         const dishId = String(item.menu_item_id);
-        if (!vendorOf.has(dishId)) continue;
+        if (!vendorOfDish.has(dishId)) continue;
         lines.push({
           dishId,
-          vendorId: vendorOf.get(dishId),
+          vendorId: vendorOfDish.get(dishId),
           customerId: String(order.customer_id),
           at: order.delivered_at || order.completed_at,
         });
@@ -130,15 +146,35 @@ class PopularityService {
     return lines;
   }
 
+  /** Hearts given since `since` on dishes that aren't deleted. */
+  async #favourites(since, vendorOfDish) {
+    const hearts = await WishlistItem.find({ created_at: { $gte: since } }, { customer_id: 1, menu_item_id: 1, created_at: 1 }).lean();
+    return hearts
+      .filter((heart) => vendorOfDish.has(String(heart.menu_item_id)))
+      .map((heart) => ({
+        dishId: String(heart.menu_item_id),
+        vendorId: vendorOfDish.get(String(heart.menu_item_id)),
+        customerId: String(heart.customer_id),
+        at: heart.created_at,
+      }));
+  }
+
+  /** Customers with at least one delivered, not refunded order (any time): only their hearts count. */
+  async #customersWithDeliveredOrders() {
+    const ids = await Order.distinct('customer_id', { status: 'delivered', customer_id: { $ne: null }, payment_status: { $ne: 'refunded' } });
+    return new Set(ids.map(String));
+  }
+
   /**
    * vendorId → Set of customer ids that belong to that kitchen: the same phone
-   * number or email as the kitchen account or one of its staff.
+   * number or email as the kitchen account or one of its staff (former staff
+   * included). Their activity on that kitchen's dishes is ignored.
    */
-  async #linkedAccounts(signals) {
-    const vendorIds = [...new Set(signals.map((x) => x.vendorId))];
-    const customerIds = [...new Set(signals.map((x) => x.customerId))];
-    const linked = new Map();
-    if (!vendorIds.length || !customerIds.length) return linked;
+  async #kitchenOwnAccounts(signals) {
+    const vendorIds = [...new Set(signals.map((signal) => signal.vendorId))];
+    const customerIds = [...new Set(signals.map((signal) => signal.customerId))];
+    const ownAccounts = new Map();
+    if (!vendorIds.length || !customerIds.length) return ownAccounts;
 
     const [vendors, staff, customers] = await Promise.all([
       Vendor.find({ _id: { $in: vendorIds } }, { phone: 1, email: 1 }).lean(),
@@ -146,54 +182,48 @@ class PopularityService {
       Customer.find({ _id: { $in: customerIds } }, { phone_number: 1, email: 1 }).lean(),
     ]);
 
-    const owners = new Map(); // phone/email key → Set of vendor ids
-    const claim = (key, vendorId) => {
-      if (!key) return;
-      if (!owners.has(key)) owners.set(key, new Set());
-      owners.get(key).add(String(vendorId));
-    };
-    for (const v of vendors) {
-      claim(phoneKey(v.phone) && `p:${phoneKey(v.phone)}`, v._id);
-      claim(emailKey(v.email) && `e:${emailKey(v.email)}`, v._id);
-    }
-    for (const member of staff) {
-      claim(phoneKey(member.phone) && `p:${phoneKey(member.phone)}`, member.vendor_id);
-      claim(emailKey(member.email) && `e:${emailKey(member.email)}`, member.vendor_id);
-    }
-
-    for (const c of customers) {
-      const keys = [phoneKey(c.phone_number) && `p:${phoneKey(c.phone_number)}`, emailKey(c.email) && `e:${emailKey(c.email)}`];
+    const vendorsByKey = new Map(); // identity key → Set of vendor ids
+    const claim = (keys, vendorId) => {
       for (const key of keys) {
-        for (const vendorId of owners.get(key) || []) {
-          if (!linked.has(vendorId)) linked.set(vendorId, new Set());
-          linked.get(vendorId).add(String(c._id));
+        if (!vendorsByKey.has(key)) vendorsByKey.set(key, new Set());
+        vendorsByKey.get(key).add(String(vendorId));
+      }
+    };
+    for (const vendor of vendors) claim(identityKeys(vendor.phone, vendor.email), vendor._id);
+    for (const member of staff) claim(identityKeys(member.phone, member.email), member.vendor_id);
+
+    for (const customer of customers) {
+      for (const key of identityKeys(customer.phone_number, customer.email)) {
+        for (const vendorId of vendorsByKey.get(key) || []) {
+          if (!ownAccounts.has(vendorId)) ownAccounts.set(vendorId, new Set());
+          ownAccounts.get(vendorId).add(String(customer._id));
         }
       }
     }
-    return linked;
+    return ownAccounts;
   }
 
-  /** Writes the new scores and badges; every other dish is reset, so stale badges disappear. */
+  /** Writes the new scores and badges and resets every other dish, so stale badges disappear. */
   async #save(results, now) {
-    const scored = results.filter((r) => r.score > 0 || r.isBestSeller || r.isKitchenBestSeller);
-    const ops = scored.map((r) => ({
+    const dishesToSet = results.filter((dish) => dish.score > 0 || dish.isBestSeller || dish.isKitchenBestSeller);
+    const operations = dishesToSet.map((dish) => ({
       updateOne: {
-        filter: { _id: r.dishId },
+        filter: { _id: dish.dishId },
         update: {
           $set: {
-            popularity_score: r.score,
-            is_popular: r.isPopular,
-            is_best_seller: r.isBestSeller,
-            is_kitchen_best_seller: r.isKitchenBestSeller,
+            popularity_score: dish.score,
+            is_popular: dish.isPopular,
+            is_best_seller: dish.isBestSeller,
+            is_kitchen_best_seller: dish.isKitchenBestSeller,
             popularity_updated_at: now,
           },
         },
       },
     }));
-    ops.push({
+    operations.push({
       updateMany: {
         filter: {
-          _id: { $nin: scored.map((r) => r.dishId) },
+          _id: { $nin: dishesToSet.map((dish) => dish.dishId) },
           $or: [{ popularity_score: { $gt: 0 } }, { is_popular: true }, { is_best_seller: true }, { is_kitchen_best_seller: true }],
         },
         update: {
@@ -201,19 +231,24 @@ class PopularityService {
         },
       },
     });
-    await MenuItem.bulkWrite(ops, { ordered: false });
+    await MenuItem.bulkWrite(operations, { ordered: false });
   }
 
-  /** Runs now (at start-up) and then every POPULARITY_INTERVAL_MINUTES; 0 turns it off. */
+  /**
+   * Runs a recalculation now (start-up) and then every `intervalMinutes`.
+   * @param {number} [intervalMinutes] 0 turns the schedule off
+   * @returns {NodeJS.Timeout|null} the timer, or null when off
+   */
   start(intervalMinutes = popularity.intervalMinutes) {
     if (!intervalMinutes) {
       console.log('[popularity] scheduled recalculation is off (POPULARITY_INTERVAL_MINUTES=0)');
       return null;
     }
-    const tick = (source) =>
+    const run = (source) =>
       this.recalculate({ source }).catch((error) => console.error('[popularity] recalculation failed:', error.message));
-    tick('start-up');
-    const timer = setInterval(() => tick('schedule'), intervalMinutes * 60 * 1000);
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- run() ends in .catch(), which logs every failure.
+    run('start-up');
+    const timer = setInterval(() => run('schedule'), intervalMinutes * MINUTE_MS);
     timer.unref?.();
     return timer;
   }

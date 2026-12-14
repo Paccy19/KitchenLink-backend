@@ -1,4 +1,6 @@
+const { runInBackground } = require('../utils/background');
 const { Router } = require('express');
+const { escapeRegex } = require('../utils/regex');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const requireAdminAuth = require('../middleware/requireAdminAuth');
@@ -19,7 +21,7 @@ const router = Router();
 router.use(requireAdminAuth);
 router.use(requirePasswordChanged);
 router.use(adminRateLimit);
-const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60);
+const escapeRe = (s) => escapeRegex(s).slice(0, 60);
 
 router.get('/products', requirePermission('vendors:read'), asyncHandler(async (req, res) => {
   const shops = await Vendor.find({ vendor_type: { $in: typeCodesFor('grocery') }, deleted_at: null }).select('name').lean();
@@ -56,7 +58,7 @@ router.patch('/products/:product_id', requirePermission('vendors:write'), asyncH
   if (!product) throw ApiError.notFound('Product not found.', 'PRODUCT_NOT_FOUND');
   await adminActionLogService.record(req.admin, { action: `product.${status === 'archived' ? 'hidden' : 'shown'}`, target_type: 'vendor', target_id: String(product.vendor_id), target_label: product.name, metadata: { product_id: String(product._id), reason } }, req);
   if (status === 'archived') {
-    require('../services/notificationService').notifyVendor(product.vendor_id, { type: 'general', title: `"${product.name}" was hidden by KitchenLink`, body: reason, link: '/vendor-dashboard/store' }).catch(() => null);
+    runInBackground('adminGroceryRoutes: notifyVendor', require('../services/notificationService').notifyVendor(product.vendor_id, { type: 'general', title: `"${product.name}" was hidden by KitchenLink`, body: reason, link: '/vendor-dashboard/store' }));
   }
   res.json({ id: String(product._id), status: product.status });
 }));

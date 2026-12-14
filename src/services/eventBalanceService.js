@@ -74,6 +74,7 @@ class EventBalanceService {
       this.sendDueReminders()
         .then((sent) => sent > 0 && console.log(`[events] sent ${sent} event balance reminder(s)`))
         .catch((error) => console.error('[events] balance reminder check failed:', error.message));
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- tick() ends in .catch(), which logs every failure.
     tick();
     const timer = setInterval(tick, intervalMs);
     timer.unref?.();

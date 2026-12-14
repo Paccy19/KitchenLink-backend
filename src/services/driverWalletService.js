@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const ApiError = require('../utils/ApiError');
 const { serializeWithdrawal } = require('../utils/serializers');
 const {
@@ -71,7 +72,7 @@ class DriverWalletService {
       reference: generateReference('RWD'),
     });
 
-    notificationService
+    runInBackground('driverWalletService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'payout_requested',
         title: 'Delivery worker payout requested',
@@ -87,8 +88,7 @@ class DriverWalletService {
           payee_type: 'driver',
           driver_id: String(driver._id),
         },
-      })
-      .catch(() => null);
+      }));
 
     return {
       withdrawal: serializeWithdrawal(withdrawal),

@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const crypto = require('crypto');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
@@ -121,7 +122,7 @@ class SupportService {
       unread_by_admin: true,
     });
 
-    notificationService
+    runInBackground('supportService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'complaint_opened',
         title: 'New support request',
@@ -129,8 +130,7 @@ class SupportService {
         orderId,
         link: adminLink(ticket._id),
         data: { complaint_id: String(ticket._id), reference: ticket.reference },
-      })
-      .catch(() => null);
+      }));
 
     return { ticket: serializeTicket(ticket, { withMessages: true }) };
   }
@@ -157,15 +157,14 @@ class SupportService {
       { unread_by_admin: true, unread_by_user: false, ...(reopen ? { status: 'open', resolved_at: null } : {}) }
     );
 
-    notificationService
+    runInBackground('supportService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'complaint_opened',
         title: reopen ? 'Support request re-opened' : 'New support message',
         body: `${ticket.reference} · ${account.name || ROLE_NAMES[role]}: ${text.slice(0, 100)}`,
         link: adminLink(ticket._id),
         data: { complaint_id: String(ticket._id), reference: ticket.reference },
-      })
-      .catch(() => null);
+      }));
 
     return { ticket: serializeTicket(updated, { withMessages: true }) };
   }
@@ -211,7 +210,7 @@ class SupportService {
         sms_status: 'skipped',
       });
     }
-    Promise.resolve(sent).catch(() => null);
+    runInBackground('supportService: notifyUser', Promise.resolve(sent));
   }
 }
 

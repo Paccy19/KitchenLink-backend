@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId } = require('../../utils/vendorValidators');
 const { Order, Vendor } = require('../../models');
@@ -96,14 +97,13 @@ class CustomerIssueService {
     if (!order.customer_id) return; // a guest at a table sees it on the table page
     const fresh = await Order.findById(order._id).lean();
     const view = serialize(fresh).find((i) => i.id === String(issue._id));
-    require('../notificationService')
+    runInBackground('customerIssueService: notifyCustomerOrder', require('../notificationService')
       .notifyCustomerOrder(order.customer_id, {
         orderId: order._id,
         orderNumber: order.order_number,
         title: kind === 'delayed' ? `${order.order_number} is running late` : `${order.order_number}: a dish isn't available`,
         body: kind === 'delayed' ? view?.message || '' : `${view?.message || ''} Open your order to choose what to do.`,
-      })
-      .catch(() => null);
+      }));
   }
 
   serialize(order) {
@@ -160,10 +160,10 @@ class CustomerIssueService {
     const names = gone.map((i) => i.name).join(', ');
     const title = `${where}: ${choice === 'cancel' ? 'order cancelled' : choice === 'swap' ? `${names} removed, choosing something else` : `continue without ${names}`}`;
     const body = choice === 'cancel' ? `The customer cancelled because ${names} isn't available.` : refund ? `${refund.toLocaleString('en-US')} RWF goes back to the customer.` : 'The bill was lowered.';
-    alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: order.table ? '/vendor-dashboard/service' : '/vendor-dashboard/orders', permission: 'service.view_assigned' });
+    await alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: order.table ? '/vendor-dashboard/service' : '/vendor-dashboard/orders', permission: 'service.view_assigned' });
     const ticket = (order.tickets || []).find((t) => String(t._id) === String(issue.ticket_id));
-    if (issue.ticket_id) alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue', departmentId: ticket?.department_id || null, admins: false });
-    activity.recordSystem(order.vendor_id, { action: 'order.customer_answer', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${CHOICE_LABELS[choice]} (${names})` }, actor);
+    if (issue.ticket_id) await alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue', departmentId: ticket?.department_id || null, admins: false });
+    runInBackground('customerIssueService: recordSystem', activity.recordSystem(order.vendor_id, { action: 'order.customer_answer', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${CHOICE_LABELS[choice]} (${names})` }, actor));
 
     return Order.findById(order._id).lean();
   }

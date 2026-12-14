@@ -158,7 +158,7 @@ class ReturnService {
       created_by: actorOf(kitchen),
     });
     await activity.record(kitchen, { action: 'store.return_recorded', target_type: 'return', target_id: r._id, summary: `Recorded return ${r.number} on ${order.order_number} (RWF ${total})` });
-    require('./alertService').emit(kitchen.vendorId, 'store', { title: `Return ${r.number} to approve`, body: `${order.order_number}: RWF ${total}`, link: '/vendor-dashboard/store?tab=returns', permission: 'returns.approve' });
+    await require('./alertService').emit(kitchen.vendorId, 'store', { title: `Return ${r.number} to approve`, body: `${order.order_number}: RWF ${total}`, link: '/vendor-dashboard/store?tab=returns', permission: 'returns.approve' });
     return this.#serialize(r.toObject(), kitchen);
   }
 

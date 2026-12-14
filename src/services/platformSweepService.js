@@ -1,4 +1,5 @@
 const config = require('../config');
+const { DAY_MS, WEEK_MS } = require('../utils/time');
 const { sendSms } = require('../utils/sms');
 const adminRepository = require('../repositories/adminRepository');
 const payoutDestinationRepository = require('../repositories/payoutDestinationRepository');
@@ -11,7 +12,6 @@ const notificationService = require('./notificationService');
 
 const { sweep, reservePercent, maxWithdrawalRwf, maxWeeklyRwf } = config.admin.owner;
 const KIGALI_OFFSET_MS = config.vendor.timezoneOffsetHours * 60 * 60 * 1000;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const kigali = (date) => new Date(date.getTime() + KIGALI_OFFSET_MS);
 const money = (value) => `${Math.round(value).toLocaleString()} RWF`;
@@ -22,7 +22,7 @@ function isoWeek(date) {
   const day = local.getUTCDay() || 7;
   const thursday = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 4 - day));
   const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((thursday - yearStart) / 86400000 + 1) / 7);
+  const week = Math.ceil(((thursday - yearStart) / DAY_MS + 1) / 7);
   return `${thursday.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
@@ -138,6 +138,7 @@ class PlatformSweepService {
   start(intervalMs = 15 * 60 * 1000) {
     const tick = () =>
       this.runIfDue().catch((error) => console.error('[sweep] payout schedule check failed:', error.message));
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- tick() ends in .catch(), which logs every failure.
     tick();
     const timer = setInterval(tick, intervalMs);
     timer.unref?.();

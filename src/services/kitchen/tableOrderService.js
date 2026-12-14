@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
@@ -289,12 +290,12 @@ class TableOrderService {
     if (session?.reservation_id) await require('./reservationService').applyDeposit(session.reservation_id);
     // New items "to take away" are billed like any other, then packed when ready.
     await require('./packingService').forNewTakeawayItems(order, actor || { type: 'customer', name: guestName || 'Guest' });
-    orderNotifications.newOrder(order);
-    activity.recordSystem(
+    runInBackground('tableOrderService: newOrder', orderNotifications.newOrder(order));
+    runInBackground('tableOrderService: recordSystem', activity.recordSystem(
       vendor._id,
       { action: source === 'staff' ? 'order.taken_by_server' : 'order.table_placed', target_type: 'order', target_id: order._id, summary: `${table.label} ordered ${order.order_number} (RWF ${subtotal.toLocaleString('en-US')})` },
       actor || { type: 'customer', id: null, name: guestName || 'Guest' }
-    );
+    ));
     return { order, guestKey };
   }
 

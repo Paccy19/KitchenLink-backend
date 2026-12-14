@@ -5,8 +5,8 @@ const {
   defaultCategoryNamesFor,
   toVendorTypeCode,
 } = require('../config/vendorTypes');
+const { escapeRegex } = require('../utils/regex');
 
-const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const exactName = (name) => new RegExp(`^${escapeRegex(name)}$`, 'i');
 
 /**

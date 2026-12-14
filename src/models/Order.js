@@ -602,41 +602,65 @@ orderSchema.index(
   { unique: true, partialFilterExpression: { entry_key_hash: { $type: 'string' } }, name: 'one_order_per_waiter_entry' }
 );
 
+// The status this findOneAndUpdate sets (undefined when it leaves the status
+// alone): the hooks below wait for their work only when the update itself
+// changes the order to the status they react to.
+orderSchema.pre('findOneAndUpdate', function noteNewStatus() {
+  const update = this.getUpdate() || {};
+  this._newStatus = update.$set?.status ?? update.status;
+});
+
 // An order with a special delivery agreement keeps the request in step when
-// it is delivered or cancelled, whichever service made the change.
-orderSchema.post('findOneAndUpdate', function syncSpecialDelivery(doc) {
+// it is delivered or cancelled, whichever service made the change. When this
+// update is that change, it waits for the sync (database only; its
+// notifications go out in the background); a failure is logged, never thrown.
+orderSchema.post('findOneAndUpdate', async function syncSpecialDelivery(doc) {
   if (!doc?.special_delivery_request_id) return;
-  if (!['delivered', 'completed', 'cancelled'].includes(doc.status)) return;
+  const synced = ['delivered', 'completed', 'cancelled'];
+  if (!synced.includes(doc.status)) return;
   // Required here: the service needs the models (no import cycle at load time).
-  // eslint-disable-next-line global-require
-  require('../services/specialDeliveryService')
+  const done = require('../services/specialDeliveryService')
     .syncWithOrder(doc)
     .catch((error) => console.error('[special-delivery] could not follow the order:', error.message));
+  if (synced.includes(this._newStatus)) await done;
 });
 
 // However an order is cancelled (kitchen, customer, admin, sweep), its
-// department tickets stop and its lines leave the bill.
-orderSchema.post('findOneAndUpdate', function cancelTicketsAndBill(doc) {
+// department tickets stop, store products go back on the shelf and its lines
+// leave the bill. When this update is the one that cancels the order, the
+// cancel waits for that work (bug #20), so whoever answered sees it done;
+// the three steps run side by side (one failing never stops the others) and
+// a failure is logged, never thrown into the cancel. Later updates of an
+// already-cancelled order finish any leftover work in the background, as before.
+orderSchema.post('findOneAndUpdate', async function cancelTicketsAndBill(doc) {
   if (!doc || doc.status !== 'cancelled') return;
-  const openTickets = (doc.tickets || []).some((t) => t.status !== 'cancelled');
-  /* eslint-disable global-require */
-  if (openTickets) {
-    require('../services/kitchen/ticketService')
-      .cascadeFromOrder(doc._id, 'cancelled')
-      .catch((error) => console.error('[tickets] could not cancel the tickets of', doc.order_number, error.message));
+  const steps = [];
+  if ((doc.tickets || []).some((t) => t.status !== 'cancelled')) {
+    steps.push({
+      run: () => require('../services/kitchen/ticketService').cascadeFromOrder(doc._id, 'cancelled'),
+      failed: (error) => console.error('[tickets] could not cancel the tickets of', doc.order_number, error.message),
+    });
   }
   // Store products in it go back on the shelf (once, whoever cancelled).
   if ((doc.items || []).some((item) => item.stock_reserved || item.proposed_substitute?.stock_reserved) && !doc.product_stock_released_at) {
-    require('../services/kitchen/storeStock')
-      .releaseForOrder(doc._id)
-      .catch((error) => console.error('[store] could not return the stock of', doc.order_number, error.message));
+    steps.push({
+      run: () => require('../services/kitchen/storeStock').releaseForOrder(doc._id),
+      failed: (error) => console.error('[store] could not return the stock of', doc.order_number, error.message),
+    });
   }
   if (doc.invoice_id) {
-    require('../services/kitchen/invoiceService')
-      .voidOrderLines(doc._id)
-      .catch((error) => console.error('[invoice] could not update the bill of', doc.order_number, error.message));
+    steps.push({
+      run: () => require('../services/kitchen/invoiceService').voidOrderLines(doc._id),
+      failed: (error) => console.error('[invoice] could not update the bill of', doc.order_number, error.message),
+    });
   }
-  /* eslint-enable global-require */
+  if (!steps.length) return;
+  const done = Promise.allSettled(steps.map((step) => Promise.resolve().then(step.run))).then((results) =>
+    results.forEach((result, i) => {
+      if (result.status === 'rejected') steps[i].failed(result.reason);
+    })
+  );
+  if (this._newStatus === 'cancelled') await done;
 });
 
 // Live dashboards (GET /vendor/events): every change to an order tells its

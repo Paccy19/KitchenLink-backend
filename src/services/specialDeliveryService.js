@@ -1,4 +1,18 @@
+const { runInBackground } = require('../utils/background');
+/**
+ * Special big-event deliveries: when the platform can't price a big event's
+ * delivery automatically (outside the kitchen's coverage, above the price
+ * ceiling...), the customer asks the kitchen, they talk in a chat, the
+ * kitchen sends formal quotations (never edited, only superseded), and the
+ * customer accepts one. The accepted fee is then locked into the event order
+ * (claimForOrder) and the request follows that order to the end. Support
+ * resolves disputes, which may reduce the fee and refund the customer.
+ *
+ * Status changes go through specialDeliveryTransitions (the allowed moves);
+ * start() expires quotations every few minutes.
+ */
 const crypto = require('crypto');
+const { escapeRegex } = require('../utils/regex');
 const mongoose = require('mongoose');
 const config = require('../config');
 const refundRepository = require('../repositories/refundRepository');
@@ -8,6 +22,8 @@ const { parseDeliveryLocation, parseScheduledFor } = require('../utils/validator
 const { buildPublicUrl } = require('../utils/uploads');
 const { SpecialDeliveryRequest, DeliveryQuotation, ChatConversation, Counter, Customer, Vendor, Order } = require('../models');
 const vendorRepository = require('../repositories/vendorRepository');
+const moduleService = require('./kitchen/moduleService');
+const { MINUTE_MS, HOUR_MS } = require('../utils/time');
 const chatRepository = require('../repositories/chatRepository');
 const notificationService = require('./notificationService');
 const bigEventDeliveryService = require('./bigEventDeliveryService');
@@ -26,8 +42,7 @@ const {
 
 const MAX_FEE_RWF = 10000000;
 const TEXT_MAX = 1000;
-const EXPIRY_SWEEP_MS = 5 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
+const EXPIRY_SWEEP_MS = 5 * MINUTE_MS;
 
 const CUSTOMER = (customer) => ({ role: 'customer', id: customer._id });
 const VENDOR = (vendor) => ({ role: 'vendor', id: vendor._id });
@@ -37,6 +52,7 @@ const ADMIN = (admin) => ({ role: 'admin', id: admin?._id ?? null });
 const sid = (value) => (value ? String(value._id ?? value) : null);
 const rwf = (amount) => `${Number(amount).toLocaleString('en-US')} RWF`;
 
+/** Free text from the request, trimmed and length-checked (`label` names it in messages). */
 function text(raw, field, { max = TEXT_MAX, required = false, label = field } = {}) {
   if (raw !== undefined && raw !== null && typeof raw !== 'string') {
     throw ApiError.badRequest(`${label} must be text.`, { [field]: 'expected text' });
@@ -47,6 +63,7 @@ function text(raw, field, { max = TEXT_MAX, required = false, label = field } = 
   return value;
 }
 
+/** A date and time from the request that must be in the future. */
 function futureDate(raw, field, label) {
   const date = new Date(raw);
   if (raw === undefined || raw === null || raw === '' || Number.isNaN(date.getTime())) {
@@ -82,8 +99,12 @@ function serializeQuotation(q) {
   };
 }
 
+/**
+ * A request as `side` ('customer', 'vendor' or 'admin') sees it: phone numbers
+ * only for the other parties, unread count for this side, and the actions this
+ * side may take now.
+ */
 function serializeRequest(request, side, { vendor = null, customer = null, quotations = null, conversation = null } = {}) {
-  const role = side === 'admin' ? 'admin' : side;
   const district = request.destination_district ? districtByCode(request.destination_district) : null;
   const open = quotations?.find((q) => q.status === 'submitted') ?? null;
   const unread = conversation
@@ -130,7 +151,7 @@ function serializeRequest(request, side, { vendor = null, customer = null, quota
     unread_count: unread,
     chat_open: CHAT_OPEN_STATUSES.includes(request.status),
     // What this side may do now (still checked on every action).
-    allowed_actions: role === 'admin' ? allowedNext(request.status, 'admin') : actionsFor(request, role, open),
+    allowed_actions: side === 'admin' ? allowedNext(request.status, 'admin') : actionsFor(request, side, open),
     // Ready to book the event with this delivery fee.
     can_checkout: side === 'customer' && request.status === 'quotation_accepted' && !request.order_id,
     status_history: request.status_history || [],
@@ -139,6 +160,7 @@ function serializeRequest(request, side, { vendor = null, customer = null, quota
   };
 }
 
+/** The buttons a customer or kitchen gets for a request in its current status. */
 function actionsFor(request, role, openQuotation) {
   const next = allowedNext(request.status, role);
   const actions = [];
@@ -184,7 +206,7 @@ class SpecialDeliveryService {
     }
     const vendor = await vendorRepository.findActiveById(body.vendor_id);
     if (!vendor) throw ApiError.notFound('Kitchen not found.', 'VENDOR_NOT_FOUND');
-    await require('./kitchen/moduleService').assertActive(vendor._id, 'big_events', { audience: 'public' });
+    await moduleService.assertActive(vendor._id, 'big_events', { audience: 'public' });
     const offer = serializeEventOffer(vendor);
     if (!offer) throw new ApiError(409, 'EVENTS_UNAVAILABLE', "This kitchen isn't taking big-event orders right now.");
 
@@ -262,18 +284,18 @@ class SpecialDeliveryService {
     }
     request = request.toObject();
 
-    notificationService
+    runInBackground('specialDeliveryService: notifyVendor', notificationService
       .notifyVendor(vendor._id, {
         type: 'special_delivery_request',
         title: `Special delivery request ${request.reference}`,
         body: `${customer.name || 'A customer'} asks for a big-event delivery to ${location.address}. Review it to accept, ask for details or decline.`,
         link: `/vendor-dashboard/special-deliveries?request=${request._id}`,
         data: { special_delivery_request_id: String(request._id), reference: request.reference },
-      })
-      .catch(() => null);
+      }));
     return this.#detail(request, 'customer');
   }
 
+  /** The customer's requests (scope=open|closed). */
   async listForCustomer(customer, query = {}) {
     return this.#list({ customer_id: customer._id }, 'customer', query);
   }
@@ -282,6 +304,7 @@ class SpecialDeliveryService {
     return this.#detail(await this.#own('customer', customer, id), 'customer');
   }
 
+  /** The customer drops the request (not once it is part of an order). */
   async cancel(customer, id, body = {}) {
     const request = await this.#own('customer', customer, id);
     if (request.order_id) {
@@ -338,6 +361,7 @@ class SpecialDeliveryService {
     return this.#declineQuotation(customer, id, quotationId, body, 'quotation_revision_requested', 'asked for a different price');
   }
 
+  /** "No" to the quotation; the chat stays open. */
   async rejectQuotation(customer, id, quotationId, body = {}) {
     return this.#declineQuotation(customer, id, quotationId, body, 'quotation_rejected', 'rejected the quotation');
   }
@@ -356,6 +380,7 @@ class SpecialDeliveryService {
 
   /* -------------------------------- vendor ------------------------------- */
 
+  /** The kitchen's requests (scope=open|closed, status). */
   async listForVendor(vendor, query = {}) {
     return this.#list({ vendor_id: vendor._id }, 'vendor', query);
   }
@@ -364,6 +389,7 @@ class SpecialDeliveryService {
     return this.#detail(await this.#own('vendor', vendor, id), 'vendor');
   }
 
+  /** The kitchen agrees to discuss the delivery: the chat opens. */
   async acceptNegotiation(vendor, id, body = {}) {
     const request = await this.#own('vendor', vendor, id);
     const message = text(body.message, 'message', { label: 'The message' });
@@ -378,6 +404,7 @@ class SpecialDeliveryService {
     return this.#detail(updated, 'vendor');
   }
 
+  /** The kitchen asks the customer a question before deciding. */
   async requestInformation(vendor, id, body = {}) {
     const request = await this.#own('vendor', vendor, id);
     const question = text(body.message, 'message', { required: true, label: 'Your question' });
@@ -391,6 +418,7 @@ class SpecialDeliveryService {
     return this.#detail(updated, 'vendor');
   }
 
+  /** The kitchen says no, with a reason (the customer may ask again). */
   async decline(vendor, id, body = {}) {
     const request = await this.#own('vendor', vendor, id);
     const reason = text(body.reason, 'reason', { required: true, max: 500, label: 'The reason' });
@@ -496,6 +524,7 @@ class SpecialDeliveryService {
     return this.#detail(withQuote, 'vendor');
   }
 
+  /** The kitchen takes back its open quotation; the talk goes on. */
   async withdrawQuotation(vendor, id, quotationId, body = {}) {
     const request = await this.#own('vendor', vendor, id);
     const quotation = await this.#openQuotation(request, quotationId);
@@ -509,6 +538,7 @@ class SpecialDeliveryService {
 
   /* ------------------------- customer + vendor chat ---------------------- */
 
+  /** The chat, oldest first, paged with before/after; marks it read for this side. */
   async messages(side, account, id, query = {}) {
     const request = await this.#own(side, account, id);
     if (!request.conversation_id) return { messages: [], has_more: false, read_by_other_at: null, privacy_note: PRIVACY_NOTE, chat_open: false };
@@ -565,6 +595,7 @@ class SpecialDeliveryService {
     return { message: serializeMessage(message.message, side) };
   }
 
+  /** A photo in the chat (uploaded as `image`), with an optional caption. */
   async sendImage(side, account, id, file, body = {}) {
     if (!file) throw ApiError.badRequest('Choose an image to send.', { image: 'expected a multipart file field named "image"' });
     const request = await this.#chatReady(side, account, id);
@@ -582,6 +613,7 @@ class SpecialDeliveryService {
     return { message: serializeMessage(message.message, side) };
   }
 
+  /** Marks the chat read for this side. */
   async markRead(side, account, id) {
     const request = await this.#own(side, account, id);
     if (request.conversation_id) await chatRepository.markRead(side, request.conversation_id);
@@ -597,15 +629,14 @@ class SpecialDeliveryService {
       set: { dispute: { raised_by: side, reason, raised_at: new Date(), resolution: '', resolved_at: null, resolved_by: null } },
     });
     await this.#systemNote(updated, `A dispute was opened by the ${side === 'customer' ? 'customer' : 'kitchen'}: ${reason}. Our support team will review it.`);
-    notificationService
+    runInBackground('specialDeliveryService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'special_delivery_dispute',
         title: `Special delivery dispute ${updated.reference}`,
         body: reason.slice(0, 140),
         link: `/admin-dashboard/delivery-management?request=${updated._id}`,
         data: { special_delivery_request_id: String(updated._id) },
-      })
-      .catch(() => null);
+      }));
     (side === 'customer' ? this.#notifyVendor : this.#notifyCustomer).call(this, updated, `Dispute opened on ${updated.reference}`, reason);
     return this.#detail(updated, side);
   }
@@ -701,17 +732,19 @@ class SpecialDeliveryService {
 
   /* -------------------------------- admin -------------------------------- */
 
+  /** Every request, for support (filter by status, kitchen, customer, reference). */
   async adminList(query = {}) {
     const filter = {};
     if (query.status) filter.status = query.status;
     if (query.vendor_id) filter.vendor_id = parseObjectId(query.vendor_id, 'vendor_id');
     if (query.customer_id) filter.customer_id = parseObjectId(query.customer_id, 'customer_id');
     if (typeof query.search === 'string' && query.search.trim()) {
-      filter.reference = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.reference = new RegExp(escapeRegex(query.search.trim()), 'i');
     }
     return this.#list(filter, 'admin', query);
   }
 
+  /** One request for support, with its whole chat. */
   async adminGet(id) {
     parseObjectId(id, 'request_id');
     const request = await SpecialDeliveryRequest.findById(id).lean();
@@ -777,7 +810,6 @@ class SpecialDeliveryService {
       },
     });
 
-    // eslint-disable-next-line global-require
     const settlementService = require('./settlementService');
     let refundNote = '';
     if (plan) {
@@ -791,7 +823,6 @@ class SpecialDeliveryService {
     }
     if (body.outcome === 'customer_cancelled' && order && order.status !== 'cancelled') {
       // The normal admin cancellation: settlement opens the refund.
-      // eslint-disable-next-line global-require
       await require('./adminOrderService').cancel(
         order._id,
         { reason: `Special delivery ${updated.reference} cancelled by support: ${resolution}`.slice(0, 500) },
@@ -842,6 +873,7 @@ class SpecialDeliveryService {
     return { reduction, cash, fromBalance, newTotal, total, newBalance: balanceUnpaid ? order.deposit.balance_rwf - fromBalance : null };
   }
 
+  /** Carries out a planned fee reduction on the order (only if it didn't change meanwhile) and opens the refund. */
   async #applyFeeReduction(order, plan, { admin, request, reason }) {
     const now = new Date();
     const balancePaidOff = plan.newBalance === 0;
@@ -871,7 +903,6 @@ class SpecialDeliveryService {
     ).lean();
     if (!updated) throw ApiError.conflict('The order changed while resolving. Refresh and try again.', 'ORDER_CHANGED');
 
-    // eslint-disable-next-line global-require
     const refundService = require('./refundService');
     const refund = plan.cash > 0
       ? await refundService.openDeliveryAdjustment(updated, { amountRwf: plan.cash, reason: `${request.reference}: ${reason}`, requestId: request._id })
@@ -882,9 +913,8 @@ class SpecialDeliveryService {
       });
     }
     if (balancePaidOff) {
-      notificationService
-        .notifyPickupCode(order.customer_id, { orderNumber: order.order_number, code, orderId: order._id, ready: false, kitchenBrings: true })
-        .catch(() => null);
+      runInBackground('specialDeliveryService: notifyPickupCode', notificationService
+        .notifyPickupCode(order.customer_id, { orderNumber: order.order_number, code, orderId: order._id, ready: false, kitchenBrings: true }));
     }
     return { order: updated, refund };
   }
@@ -960,27 +990,25 @@ class SpecialDeliveryService {
   }
 
   #notifyVendor(request, title, body, type = 'special_delivery_update') {
-    notificationService
+    runInBackground('specialDeliveryService: notifyVendor', notificationService
       .notifyVendor(request.vendor_id, {
         type,
         title,
         body: String(body).slice(0, 200),
         link: `/vendor-dashboard/special-deliveries?request=${request._id}`,
         data: { special_delivery_request_id: String(request._id), reference: request.reference },
-      })
-      .catch(() => null);
+      }));
   }
 
   #notifyCustomer(request, title, body, type = 'special_delivery_update') {
-    notificationService
+    runInBackground('specialDeliveryService: notifyCustomers', notificationService
       .notifyCustomers([request.customer_id], {
         type,
         title,
         body: String(body).slice(0, 200),
         link: `/special-deliveries/${request._id}`,
         data: { special_delivery_request_id: String(request._id), reference: request.reference },
-      })
-      .catch(() => null);
+      }));
   }
 
   async #detail(request, side) {
@@ -993,7 +1021,6 @@ class SpecialDeliveryService {
     const order = request.order_id
       ? await Order.findById(request.order_id, 'order_number status payment_status total_rwf delivery_fee_rwf settlement_status').lean()
       : null;
-    // eslint-disable-next-line global-require
     const { serializeRefund } = require('./refundService');
     const refunds = order ? await refundRepository.listByOrder(order._id) : [];
     return {

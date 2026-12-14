@@ -16,7 +16,7 @@ node --test --test-name-pattern="fee ranges" test/unit/pricing.test.js   # one t
 TEST_VERBOSE=1 npm test                 # show server request logs
 ```
 
-There is no linter or build step.
+There is no build step. `npm run lint` runs ESLint (`no-floating-promises`, type-aware via `tsconfig.lint.json`) on all of `src/` (no findings or warnings allowed); CI runs it too.
 
 - `test/unit/` covers pure logic (pricing, deposits, fee ranges, validators).
 - `test/api/` runs the real app against MongoDB, which must be running locally (`TEST_MONGODB_SERVER` picks another server). Each file gets its own database `kitchenlink_<pid>_test`, which is dropped afterwards. `test/helpers/testServer.js` refuses any database whose name doesn't end in `_test`. It also sets `NODE_ENV=test` and turns off SMS, email, Google Maps and real payouts before loading `src/`.

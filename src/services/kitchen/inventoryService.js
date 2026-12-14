@@ -1,4 +1,6 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
+const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
 const access = require('../../config/kitchenAccess');
 const parsePagination = require('../../utils/pagination');
@@ -80,7 +82,7 @@ class InventoryService {
     }
     if (typeof query.category === 'string' && query.category) filter.category = query.category;
     if (['ingredient', 'raw_material', 'supply'].includes(query.kind)) filter.kind = query.kind;
-    if (typeof query.q === 'string' && query.q.trim()) filter.name = { $regex: query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    if (typeof query.q === 'string' && query.q.trim()) filter.name = { $regex: escapeRegex(query.q.trim()), $options: 'i' };
     const [items, ctx] = await Promise.all([InventoryItem.find(filter).sort({ name: 1 }).lean(), this.#context(kitchen.vendorId)]);
     let list = items.map((item) => serializeItem(item, ctx));
     if (query.low === 'true') list = list.filter((i) => i.is_low || i.is_out);
@@ -215,20 +217,21 @@ class InventoryService {
     if (low && !item.low_stock_alerted_at) {
       const claimed = await InventoryItem.findOneAndUpdate({ _id: item._id, low_stock_alerted_at: null }, { $set: { low_stock_alerted_at: new Date() } });
       if (claimed) {
-        require('./alertService').emit(item.vendor_id, 'stock', {
+        // The staff alert is saved before the stock change answers; the vendor's
+        // in-app/SMS notification below stays in the background.
+        await require('./alertService').emit(item.vendor_id, 'stock', {
           title: item.quantity <= 0 ? `${item.name} is out of stock` : `${item.name} is running low`,
           body: `${item.quantity} ${item.unit} left`,
           link: '/vendor-dashboard/inventory',
           permission: 'inventory.view_alerts',
         });
-        notificationService
+        runInBackground('inventoryService: notifyVendor', notificationService
           .notifyVendor(item.vendor_id, {
             type: 'general',
             title: item.quantity <= 0 ? `${item.name} is out of stock` : `${item.name} is running low`,
             body: `${item.quantity} ${item.unit} left (alert level ${item.low_stock_threshold} ${item.unit}).`,
             link: '/vendor-dashboard/inventory',
-          })
-          .catch(() => null);
+          }));
       }
     } else if (!low && item.low_stock_alerted_at) {
       await InventoryItem.updateOne({ _id: item._id }, { $set: { low_stock_alerted_at: null } });

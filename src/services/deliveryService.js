@@ -1,3 +1,14 @@
+const { runInBackground, logFailure } = require('../utils/background');
+/**
+ * Delivery workers and the delivery leg of an order: creating it (at
+ * placement for immediate orders, else when the food is ready), offering it
+ * to nearby online workers, the first acceptance winning, pickup, the
+ * customer's code at the door, and the worker's pay. Also the pickup clock
+ * (reminder, late, given to someone else), support reassigning a worker,
+ * workers going offline, and route deviation flags.
+ *
+ * start() runs the re-offer and late-pickup checks on an interval.
+ */
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const parsePagination = require('../utils/pagination');
@@ -27,6 +38,8 @@ const deliverySettingsService = require('./deliverySettingsService');
 const dispatchSettingsService = require('./dispatchSettingsService');
 const { usesHandoverCode, isKitchenDelivered } = require('../utils/fulfillment');
 const deliveryFeeSettingsService = require('./deliveryFeeSettingsService');
+const courierOfferService = require('./kitchen/courierOfferService');
+const { MINUTE_MS, todayRange } = require('../utils/time');
 
 // Route deviation monitoring (see #monitorRoutes): which deliveries are on
 // the road, which GPS fixes count, and the smallest detour worth a flag.
@@ -60,6 +73,22 @@ const timingText = () => {
 
 // Late pickups are recorded for support but never charged.
 const LATE_NOT_CHARGED = 'waived';
+
+// Once the worker has the food, the order can't be cancelled or reassigned.
+const COLLECTED_STATUSES = ['picked_up', 'out_for_delivery', 'delivered', 'completed'];
+
+// A clean late-pickup record for whoever takes the delivery next.
+const FRESH_LATE_PICKUP = {
+  'late_pickup.warned_at': null,
+  'late_pickup.flagged_at': null,
+  'late_pickup.minutes_late': null,
+  'late_pickup.charge_status': 'none',
+  'late_pickup.charge_rwf': null,
+  'late_pickup.penalty_percent': null,
+};
+
+/** Whole minutes from `due` to `now`, rounded up. */
+const minutesLate = (now, due) => Math.ceil((now - new Date(due)) / MINUTE_MS);
 
 const { delivery: deliveryConfig } = config;
 
@@ -149,8 +178,7 @@ class DeliveryService {
       await this.#notifyCustomerDeliveryCode(order, delivery);
     }
 
-    const isDev = config.explicitDev;
-    if (isDev) {
+    if (config.explicitDev) {
       console.log(
         `[delivery] order ${order.order_number} ${ready ? 'ready' : 'placed'} (${distanceKm}km, ${fee} RWF)`
       );
@@ -168,7 +196,7 @@ class DeliveryService {
   async assertCancellable(orderId) {
     const delivery = await deliveryRepository.findByOrderId(orderId);
     if (!delivery) return;
-    if (['picked_up', 'out_for_delivery', 'delivered', 'completed'].includes(delivery.status)) {
+    if (COLLECTED_STATUSES.includes(delivery.status)) {
       throw ApiError.conflict(
         'A delivery worker is already delivering this order, so it can no longer be cancelled.',
         'DELIVERY_IN_PROGRESS'
@@ -189,7 +217,7 @@ class DeliveryService {
 
     if (assigned) {
       await this.#releaseDriver(delivery.driver_id);
-      notificationService
+      runInBackground('deliveryService: notifyDriver', notificationService
         .notifyDriver(delivery.driver_id, {
           type: 'delivery_cancelled',
           title: 'Order cancelled',
@@ -197,8 +225,7 @@ class DeliveryService {
           orderId: delivery.order_id,
           data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
           sms: true,
-        })
-        .catch(() => null);
+        }));
     }
   }
 
@@ -210,22 +237,33 @@ class DeliveryService {
    * ready instead, since they may be due hours or days later.
    */
   async handleOrderPlaced(order) {
+    const delivery = await this.prepareOrderPlaced(order);
+    if (!delivery) return null;
+    return this.dispatch({ deliveryId: delivery._id });
+  }
+
+  /**
+   * The first half of handleOrderPlaced, everything that writes to the order:
+   * the kitchen's own couriers get it first (when the kitchen chose so),
+   * otherwise its delivery is created and linked to it (order.delivery_id).
+   * Returns that delivery, or null when no platform worker is needed. Then
+   * dispatch() offers it to drivers (in-app + SMS), which never touches the order.
+   */
+  async prepareOrderPlaced(order) {
     if (!order || usesHandoverCode(order)) return null; // collected, or the kitchen brings it
     if (order.order_type && order.order_type !== 'immediate') return null;
-    // The kitchen's own couriers get it first (when the kitchen chose so).
-    if (await require('./kitchen/courierOfferService').holdForKitchen(order, { ready: false })) return null;
-    const delivery = await this.ensureDeliveryForOrder(order, { ready: false });
-    return this.dispatch({ deliveryId: delivery._id });
+    if (await courierOfferService.holdForKitchen(order, { ready: false })) return null;
+    return this.ensureDeliveryForOrder(order, { ready: false });
   }
 
   /** Called by the vendor order flow when an order becomes "ready". */
   async handleOrderReady(order) {
     // Pickup and kitchen-delivered orders never get a delivery worker; the kitchen's courier is told it's ready.
     if (usesHandoverCode(order)) {
-      if (isKitchenDelivered(order)) await require('./kitchen/courierOfferService').readyForCourier(order).catch(() => null);
+      if (isKitchenDelivered(order)) await courierOfferService.readyForCourier(order).catch((error) => console.error('[courier offers] could not tell the courier the order is ready:', error.message));
       return { delivery: null, notified: [] };
     }
-    if (await require('./kitchen/courierOfferService').holdForKitchen(order, { ready: true })) return { delivery: null, notified: [] };
+    if (await courierOfferService.holdForKitchen(order, { ready: true })) return { delivery: null, notified: [] };
     let existing = await deliveryRepository.findByOrderId(order._id);
     if (!existing) {
       const delivery = await this.ensureDeliveryForOrder(order, { ready: true });
@@ -374,7 +412,7 @@ class DeliveryService {
             ready: isKitchenReady(delivery),
             distanceKm: driver.distance_km,
           })
-          .catch(() => null)
+          .catch(logFailure('deliveryService: notifyDriverOffer'))
       )
     );
 
@@ -423,10 +461,10 @@ class DeliveryService {
       // Clocks started before the timing rules existed have no warn time.
       const warnAt = delivery.pickup_warn_at
         ? new Date(delivery.pickup_warn_at)
-        : new Date(dueAt.getTime() - (rules.charge_after_minutes - rules.warning_minutes) * 60000);
-      const minutesLeft = Math.max(0, Math.ceil((dueAt.getTime() - now.getTime()) / 60000));
+        : new Date(dueAt.getTime() - (rules.charge_after_minutes - rules.warning_minutes) * MINUTE_MS);
+      const minutesLeft = Math.max(0, Math.ceil((dueAt.getTime() - now.getTime()) / MINUTE_MS));
       const graceMinutes = delivery.pickup_started_at
-        ? Math.round((dueAt - new Date(delivery.pickup_started_at)) / 60000)
+        ? Math.round((dueAt - new Date(delivery.pickup_started_at)) / MINUTE_MS)
         : rules.charge_after_minutes;
 
       if (now >= dueAt) {
@@ -444,7 +482,7 @@ class DeliveryService {
         const reassignNote = delivery.pickup_reassign_at
           ? ` If it isn't collected by ${kigaliTime(delivery.pickup_reassign_at)}, it will be given to another delivery worker.`
           : '';
-        notificationService
+        runInBackground('deliveryService: notifyDriver', notificationService
           .notifyDriver(delivery.driver_id, {
             type: 'delivery_late',
             title: 'Late pickup',
@@ -453,10 +491,9 @@ class DeliveryService {
             link: '/driver-dashboard/active',
             data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
             sms: true,
-          })
-          .catch(() => null);
+          }));
         // Support can call a nearby worker and reassign the order.
-        notificationService
+        runInBackground('deliveryService: notifyAdmin', notificationService
           .notifyAdmin({
             type: 'late_pickup',
             title: 'Late pickup',
@@ -464,12 +501,11 @@ class DeliveryService {
             orderId: delivery.order_id,
             link: `/admin-dashboard/deliveries?tab=late`,
             data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
-          })
-          .catch(() => null);
+          }));
         flagged += 1;
       } else if (!delivery.late_pickup?.warned_at && now >= warnAt) {
         await deliveryRepository.update(delivery._id, { 'late_pickup.warned_at': now });
-        notificationService
+        runInBackground('deliveryService: notifyDriver', notificationService
           .notifyDriver(delivery.driver_id, {
             type: 'delivery_pickup_reminder',
             title: `${minutesLeft} minute${minutesLeft === 1 ? '' : 's'} left to collect`,
@@ -480,8 +516,7 @@ class DeliveryService {
             link: '/driver-dashboard/active',
             data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
             sms: true,
-          })
-          .catch(() => null);
+          }));
         warned += 1;
       }
     }
@@ -509,25 +544,18 @@ class DeliveryService {
     if (!released) return false; // collected or reassigned meanwhile
 
     const minutes = delivery.pickup_started_at
-      ? Math.round((now - new Date(delivery.pickup_started_at)) / 60000)
+      ? Math.round((now - new Date(delivery.pickup_started_at)) / MINUTE_MS)
       : null;
     await deliveryRepository.pushLateRecord(delivery._id, {
       driver_id: driverId,
       flagged_at: delivery.late_pickup?.flagged_at || now,
-      minutes_late: delivery.pickup_due_at ? Math.ceil((now - new Date(delivery.pickup_due_at)) / 60000) : null,
+      minutes_late: delivery.pickup_due_at ? minutesLate(now, delivery.pickup_due_at) : null,
       charge_status: LATE_NOT_CHARGED,
       penalty_percent: null,
       note: 'Order taken away and given to another delivery worker — no charge',
       reassigned_at: now,
     });
-    await deliveryRepository.update(delivery._id, {
-      'late_pickup.warned_at': null,
-      'late_pickup.flagged_at': null,
-      'late_pickup.minutes_late': null,
-      'late_pickup.charge_status': 'none',
-      'late_pickup.charge_rwf': null,
-      'late_pickup.penalty_percent': null,
-    });
+    await deliveryRepository.update(delivery._id, FRESH_LATE_PICKUP);
     await deliveryRepository.addRejection(delivery._id, driverId);
     const driver = await driverRepository.findById(driverId);
     await deliveryRepository.pushHistory(delivery._id, {
@@ -545,7 +573,7 @@ class DeliveryService {
       note: 'The delivery worker was too late — finding a new one',
     });
 
-    notificationService
+    runInBackground('deliveryService: notifyDriver', notificationService
       .notifyDriver(driverId, {
         type: 'delivery_cancelled',
         title: 'Order taken away — too late',
@@ -553,10 +581,9 @@ class DeliveryService {
         orderId: delivery.order_id,
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number, reason: 'late_pickup' },
         sms: true,
-      })
-      .catch(() => null);
-    if (order) orderNotifications.findingNewWorker(order);
-    notificationService
+      }));
+    if (order) runInBackground('deliveryService: findingNewWorker', orderNotifications.findingNewWorker(order));
+    runInBackground('deliveryService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'late_pickup',
         title: 'Late order re-offered',
@@ -564,8 +591,7 @@ class DeliveryService {
         orderId: delivery.order_id,
         link: `/admin-dashboard/orders?order=${delivery.order_id}`,
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
-      })
-      .catch(() => null);
+      }));
 
     // Everyone nearby (except the late worker) is offered it again.
     await deliveryRepository.setOffers(delivery._id, {
@@ -607,6 +633,7 @@ class DeliveryService {
 
   /* ============================ driver reads ========================= */
 
+  /** The worker's offer board: orders offered to them, or open within range of where they are, nearest first. */
   async listAvailable(driver, query = {}) {
     const coords =
       parseCoords(
@@ -657,6 +684,7 @@ class DeliveryService {
     };
   }
 
+  /** The delivery the worker is on now (or null). */
   async getActive(driver) {
     const delivery = await deliveryRepository.findActiveByDriver(
       driver._id,
@@ -669,6 +697,7 @@ class DeliveryService {
     };
   }
 
+  /** The worker's finished deliveries, newest first. Paged. */
   async history(driver, query = {}) {
     const { limit, page, offset } = parsePagination(query, {
       defaultLimit: config.limits.ordersDefault,
@@ -690,6 +719,7 @@ class DeliveryService {
     };
   }
 
+  /** Today's and all-time counts and earnings, for the worker's home screen. */
   async stats(driver) {
     const { start, end } = this.#todayWindow();
     const stats = await deliveryRepository.aggregateDriverStats(driver._id, { start, end });
@@ -706,6 +736,7 @@ class DeliveryService {
     };
   }
 
+  /** Earnings today and in total, with the recent deliveries behind them. */
   async earnings(driver, query = {}) {
     const { start, end } = this.#todayWindow();
     const stats = await deliveryRepository.aggregateDriverStats(driver._id, { start, end });
@@ -725,6 +756,11 @@ class DeliveryService {
 
   /* ============================ driver actions ======================= */
 
+  /**
+   * The worker takes an offered order. Only workers offered it, or within range
+   * now, may; the first to accept wins (an atomic claim). If the food is
+   * ready their pickup clock starts.
+   */
   async accept(driver, deliveryId) {
     const id = parseObjectId(deliveryId, 'delivery_id');
     const now = new Date();
@@ -778,11 +814,7 @@ class DeliveryService {
     }
     await this.#closeOtherOffers(delivery, driver._id, now);
 
-    const fresh = await driverRepository.incrementActive(driver._id);
-    const activeCount = fresh?.active_deliveries_count ?? 1;
-    if (activeCount >= dispatchRules().max_active_deliveries) {
-      await driverRepository.setAvailability(driver._id, { status: 'busy' });
-    }
+    const fresh = await this.#takeSlot(driver._id);
 
     // While the kitchen is still cooking the order keeps its kitchen status;
     // it shows as "assigned" once the food is ready.
@@ -798,7 +830,7 @@ class DeliveryService {
       at: now,
       note: `Delivery worker ${driver.name} assigned`,
     });
-    if (order) orderNotifications.deliveryAccepted(order, driver.name);
+    if (order) runInBackground('deliveryService: deliveryAccepted', orderNotifications.deliveryAccepted(order, driver.name));
 
     const distanceKm = distanceToKitchen != null ? Math.round(distanceToKitchen * 10) / 10 : null;
     return {
@@ -830,7 +862,7 @@ class DeliveryService {
         ready: ['ready', 'assigned'].includes(order.status),
       });
     }
-    if (['picked_up', 'out_for_delivery', 'delivered', 'completed'].includes(delivery.status)) {
+    if (COLLECTED_STATUSES.includes(delivery.status)) {
       throw ApiError.conflict(
         'The delivery worker has already collected this order, so it can no longer be reassigned.',
         'DELIVERY_IN_PROGRESS'
@@ -858,12 +890,7 @@ class DeliveryService {
       // A worker support brings in gets their own time from now.
       ...(ready ? this.#pickupClock(delivery.ready_at ?? delivery.created_at, now, { takeover: true }) : NO_CLOCK),
       // A fresh pickup clock for the new worker.
-      'late_pickup.warned_at': null,
-      'late_pickup.flagged_at': null,
-      'late_pickup.minutes_late': null,
-      'late_pickup.charge_status': 'none',
-      'late_pickup.charge_rwf': null,
-      'late_pickup.penalty_percent': null,
+      ...FRESH_LATE_PICKUP,
     };
     await deliveryRepository.update(delivery._id, update);
     if (wasLate) {
@@ -871,7 +898,7 @@ class DeliveryService {
       await deliveryRepository.pushLateRecord(delivery._id, {
         driver_id: previous,
         flagged_at: delivery.late_pickup?.flagged_at || now,
-        minutes_late: overdue ? Math.ceil((now - new Date(delivery.pickup_due_at)) / 60000) : delivery.late_pickup?.minutes_late ?? null,
+        minutes_late: overdue ? minutesLate(now, delivery.pickup_due_at) : delivery.late_pickup?.minutes_late ?? null,
         charge_status: LATE_NOT_CHARGED,
         penalty_percent: null,
         note: 'Order reassigned to another delivery worker — no charge',
@@ -890,7 +917,7 @@ class DeliveryService {
 
     if (previous) {
       await this.#releaseDriver(previous);
-      notificationService
+      runInBackground('deliveryService: notifyDriver', notificationService
         .notifyDriver(previous, {
           type: 'delivery_cancelled',
           title: lateReason ? 'Order reassigned — you were late' : 'Order reassigned',
@@ -900,15 +927,11 @@ class DeliveryService {
           orderId: delivery.order_id,
           data: { delivery_id: String(delivery._id), order_number: delivery.order_number, reason: lateReason ? 'late_pickup' : 'support' },
           sms: true,
-        })
-        .catch(() => null);
+        }));
     }
 
-    const fresh = await driverRepository.incrementActive(driver._id);
-    if ((fresh?.active_deliveries_count ?? 1) >= dispatchRules().max_active_deliveries) {
-      await driverRepository.setAvailability(driver._id, { status: 'busy' });
-    }
-    notificationService
+    await this.#takeSlot(driver._id);
+    runInBackground('deliveryService: notifyDriver', notificationService
       .notifyDriver(driver._id, {
         type: 'delivery_update',
         title: 'Order assigned to you',
@@ -919,8 +942,7 @@ class DeliveryService {
         link: '/driver-dashboard/active',
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
         sms: true,
-      })
-      .catch(() => null);
+      }));
 
     const updatedOrder = await orderRepository.update(order._id, {
       driver_id: driver._id,
@@ -930,15 +952,16 @@ class DeliveryService {
     });
     // Kitchen and customer: who is coming now (and why, if it's a replacement).
     if (updatedOrder) {
-      orderNotifications.deliveryWorkerChanged(updatedOrder, {
+      runInBackground('deliveryService: deliveryWorkerChanged', orderNotifications.deliveryWorkerChanged(updatedOrder, {
         workerName: driver.name,
         replaced: Boolean(previous),
         late: lateReason,
-      });
+      }));
     }
     return deliveryRepository.findById(delivery._id);
   }
 
+  /** The worker passes on an offer; it goes on to the next nearby workers. */
   async reject(driver, deliveryId) {
     const id = parseObjectId(deliveryId, 'delivery_id');
     const delivery = await deliveryRepository.findById(id);
@@ -973,6 +996,7 @@ class DeliveryService {
     return { rejected: true, delivery_id: String(id) };
   }
 
+  /** picked_up / out_for_delivery. "Delivered" only comes through confirmDelivery (the customer's code). */
   async updateStatus(driver, deliveryId, body = {}) {
     const id = parseObjectId(deliveryId, 'delivery_id');
     const nextStatus = parseDriverStatus(body?.status);
@@ -1003,14 +1027,13 @@ class DeliveryService {
       update.picked_up_at = now;
       if (delivery.pickup_due_at && now > new Date(delivery.pickup_due_at)) {
         // Recorded as late for support, never charged.
-        update['late_pickup.minutes_late'] = Math.ceil((now - new Date(delivery.pickup_due_at)) / 60000);
+        update['late_pickup.minutes_late'] = minutesLate(now, delivery.pickup_due_at);
         update['late_pickup.charge_status'] = LATE_NOT_CHARGED;
         update['late_pickup.penalty_percent'] = null;
         if (!delivery.late_pickup?.flagged_at) update['late_pickup.flagged_at'] = now;
       }
     }
     if (nextStatus === 'out_for_delivery') update.out_for_delivery_at = now;
-    if (nextStatus === 'delivered') update.delivered_at = now;
 
     const updated = await deliveryRepository.update(id, update);
     await deliveryRepository.pushHistory(id, {
@@ -1047,15 +1070,16 @@ class DeliveryService {
         { reminder: true }
       );
     }
-    if (nextStatus === 'delivered') {
-      await this.#settleOrderDelivered(delivery);
-    }
 
     return {
       delivery: await this.#serialize(updated._id, {}, { revealCustomer: true }),
     };
   }
 
+  /**
+   * The worker enters the customer's code at the door: the delivery completes
+   * (once), the worker is paid the full fee, and the kitchen's money is released.
+   */
   async confirmDelivery(driver, deliveryId, body = {}) {
     const id = parseObjectId(deliveryId, 'delivery_id');
     const delivery = await deliveryRepository.findByDriverAndId(driver._id, id);
@@ -1128,7 +1152,7 @@ class DeliveryService {
       by: 'driver',
     });
 
-    await this.#settleOrderDelivered(delivery, { completed: true });
+    await this.#settleOrderDelivered(delivery);
 
     const fresh = await driverRepository.recordCompletion(driver._id, {
       earningsRwf: paidEarningsRwf,
@@ -1165,6 +1189,7 @@ class DeliveryService {
     };
   }
 
+  /** The worker's GPS position (in Rwanda only), also used for route deviation flags. */
   async updateLocation(driver, body = {}) {
     // A worker's position must be in Rwanda (a faked far-away one is refused).
     const coords = parseCoords(body, { field: 'location', required: true, inRwanda: true });
@@ -1196,6 +1221,7 @@ class DeliveryService {
     };
   }
 
+  /** Online / offline. Going offline hands the worker's open deliveries to others. */
   async setAvailability(driver, body = {}) {
     const isOnline = parseBoolean(body?.is_online, {
       field: 'is_online',
@@ -1253,12 +1279,7 @@ class DeliveryService {
         status,
         assigned_at: null,
         ...NO_CLOCK,
-        'late_pickup.warned_at': null,
-        'late_pickup.flagged_at': null,
-        'late_pickup.minutes_late': null,
-        'late_pickup.charge_status': 'none',
-        'late_pickup.charge_rwf': null,
-        'late_pickup.penalty_percent': null,
+        ...FRESH_LATE_PICKUP,
       });
       await deliveryRepository.pushHistory(delivery._id, {
         status,
@@ -1294,31 +1315,25 @@ class DeliveryService {
     }
   }
 
-  async #settleOrderDelivered(delivery, { completed = false } = {}) {
+  /**
+   * The customer's code was confirmed: the order is delivered and completed,
+   * the kitchen is credited and its dish counts bump (what the vendor's manual
+   * "mark completed" once did, so the kitchen never has to come back).
+   */
+  async #settleOrderDelivered(delivery) {
     const order = await orderRepository.findById(delivery.order_id);
     if (!order) return;
 
     const now = new Date();
-    const update = {
-      status: 'delivered',
-      delivered_at: now,
-      ...(completed ? { completed_at: now } : {}),
-    };
-
-    await orderRepository.update(delivery.order_id, update);
+    await orderRepository.update(delivery.order_id, { status: 'delivered', delivered_at: now, completed_at: now });
     await orderRepository.pushHistory(delivery.order_id, {
-      status: completed ? 'delivered' : 'delivered',
+      status: 'delivered',
       at: now,
-      note: completed ? 'Delivered and confirmed' : 'Delivered',
+      note: 'Delivered and confirmed',
     });
 
-    // Full completion only happens when the OTP was verified. This mirrors what
-    // the vendor's manual "mark completed" did, so the kitchen never has to come
-    // back: the vendor is credited and dish counts bump.
-    if (completed) {
-      const settled = await settlementService.releaseOrder(order._id);
-      if (settled) orderNotifications.completed(settled);
-    }
+    const settled = await settlementService.releaseOrder(order._id);
+    if (settled) runInBackground('deliveryService: completed', orderNotifications.completed(settled));
   }
 
   /**
@@ -1343,7 +1358,7 @@ class DeliveryService {
   }
 
   #locationCutoff() {
-    return new Date(Date.now() - dispatchRules().location_max_age_minutes * 60 * 1000);
+    return new Date(Date.now() - dispatchRules().location_max_age_minutes * MINUTE_MS);
   }
 
   #wasOffered(delivery, driverId) {
@@ -1385,8 +1400,17 @@ class DeliveryService {
           orderId: delivery.order_id,
           data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
         })
-        .catch(() => null)
+        .catch(logFailure('deliveryService: notifyDriver'))
     );
+  }
+
+  /** The driver takes on one more delivery; at the admin's limit they show as busy. */
+  async #takeSlot(driverId) {
+    const fresh = await driverRepository.incrementActive(driverId);
+    if ((fresh?.active_deliveries_count ?? 1) >= dispatchRules().max_active_deliveries) {
+      await driverRepository.setAvailability(driverId, { status: 'busy' });
+    }
+    return fresh;
   }
 
   /** Frees a driver's slot after their delivery is cancelled. */
@@ -1479,7 +1503,7 @@ class DeliveryService {
     const computed = deliveryPricingService.feeForDistance(distanceKm);
     const fee = Number(fallbackFee) > 0 ? Number(fallbackFee) : computed;
     const earnings = deliveryPricingService.driverEarnings(fee);
-    return { fee, earnings, computed };
+    return { fee, earnings };
   }
 
   /** Whether this worker collected the food after the admin's grace period. */
@@ -1493,17 +1517,9 @@ class DeliveryService {
     );
   }
 
+  /** Today in Kigali (the configured offset), for the driver's "today" totals. */
   #todayWindow() {
-    const offsetMs = config.vendor.timezoneOffsetHours * 60 * 60 * 1000;
-    const nowShifted = new Date(Date.now() + offsetMs);
-    const startShifted = Date.UTC(
-      nowShifted.getUTCFullYear(),
-      nowShifted.getUTCMonth(),
-      nowShifted.getUTCDate()
-    );
-    const start = new Date(startShifted - offsetMs);
-    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-    return { start, end };
+    return todayRange(config.vendor.timezoneOffsetHours);
   }
 
   async #loadOrders(deliveries) {
@@ -1520,15 +1536,8 @@ class DeliveryService {
 
     const orderDoc = order || (await orderRepository.findById(delivery.order_id));
 
-    const serialized = serializeDelivery(delivery, {
-      order: orderDoc,
-      driver: delivery.driver_id,
-      ...options,
-    });
-
-    // The customer's delivery code is never sent to the worker, not even on
-    // a development server.
-    return serialized;
+    // The customer's delivery code is never in it, not even on a development server.
+    return serializeDelivery(delivery, { order: orderDoc, ...options });
   }
 }
 

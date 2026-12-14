@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const config = require('../config');
@@ -288,9 +289,9 @@ class VendorOrderService {
       // Return the customer's held payment and withdraw any delivery offer.
       await settlementService.refundOrder(order, { by: 'vendor', reason: note });
       await deliveryService.cancelOpenDelivery(order._id, 'Order cancelled by the kitchen');
-      orderNotifications.kitchenCancelled(updated, typeof body?.note === 'string' ? body.note.trim() : '');
+      runInBackground('vendorOrderService: kitchenCancelled', orderNotifications.kitchenCancelled(updated, typeof body?.note === 'string' ? body.note.trim() : ''));
     }
-    if (nextStatus === 'accepted') orderNotifications.kitchenAccepted(updated);
+    if (nextStatus === 'accepted') runInBackground('vendorOrderService: kitchenAccepted', orderNotifications.kitchenAccepted(updated));
     // Accepted (by the kitchen or the store): the kitchen's couriers may take the delivery now.
     if (order.status === 'placed' && !['cancelled', 'ready'].includes(nextStatus)) {
       await require('./kitchen/courierOfferService').onAccepted(updated).catch((error) => console.error('[couriers]', error.message));
@@ -313,7 +314,7 @@ class VendorOrderService {
       // The kitchen's courier (or every courier, while nobody has it) hears it is ready to collect.
       if (kitchenBrings) {
         const fresh = await Order.findById(order._id).lean();
-        await require('./kitchen/courierOfferService').readyForCourier(fresh || order).catch(() => null);
+        await require('./kitchen/courierOfferService').readyForCourier(fresh || order).catch((error) => console.error('[courier offers] could not tell the courier the order is ready:', error.message));
       }
     } else if (nextStatus === 'ready' && dineIn) {
       // Servers see it on their board; nothing is dispatched.
@@ -415,7 +416,7 @@ class VendorOrderService {
       { $set: { 'items.$[it].service_status': 'handed_over' } },
       { arrayFilters: [{ 'it.service_status': { $ne: 'cancelled' } }] }
     ).catch(() => null);
-    orderNotifications.completed(settled || collected);
+    runInBackground('vendorOrderService: completed', orderNotifications.completed(settled || collected));
 
     const customer = await customerRepository.findById(order.customer_id);
     return serializeVendorOrder(settled || collected, { customer });

@@ -17,17 +17,20 @@ const BRAND = '#2b1206';
 const BAR = '#c07a45';
 const MARGIN = 40;
 
+/** Text the PDF's built-in fonts can draw (arrows and odd dashes replaced, the rest dropped). */
 const clean = (value) =>
   String(value ?? '')
     .replace(/[→⇒]/g, 'to')
     .replace(/[−‒]/g, '-')
     .replace(/[^\x20-\x7E -ÿ–—‘’“”•…]/g, '');
+/** A date (and time) in Kigali, e.g. "14 Oct 2026, 09:05"; '' when missing or invalid. */
 const when = (d, withTime = true) => {
   if (!d) return '';
   const date = new Date(d);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleString('en-GB', { timeZone: 'Africa/Kigali', day: '2-digit', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) });
 };
+/** A value shown as its column kind (rwf, count, number, percent, date, datetime); '—' when empty. */
 function format(value, kind) {
   if (value === null || value === undefined || value === '') return '—';
   switch (kind) {
@@ -40,10 +43,12 @@ function format(value, kind) {
     default: return String(value);
   }
 }
+/** Download name, e.g. "report-kitchen-sales-2026-10-01-to-2026-10-14". */
 const fileStem = (report) => `${(report.kitchen?.name || 'kitchen').replace(/[^A-Za-z0-9]+/g, '-')}-${report.category}-${report.period?.from || 'all'}-to-${report.period?.to || ''}`.replace(/-+$/, '').toLowerCase();
 
 /* ------------------------------------------------------------ PDF */
 
+/** The report as a PDF document (pdfkit); the caller pipes it to the response. */
 function buildPdf(report) {
   const doc = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true, info: { Title: clean(`${report.kitchen?.name} – ${report.title}`), Author: 'KitchenLink' } });
   const width = doc.page.width - MARGIN * 2;
@@ -193,6 +198,7 @@ const sheetName = (name, used) => {
   return n;
 };
 
+/** One table on a worksheet: header row, rows, an optional totals row, filters and column formats. */
 function addTable(ws, columns, rows, totals) {
   ws.columns = columns.map((c) => ({ header: c.label, key: c.key, width: Math.min(50, Math.max(12, c.label.length + 4)), style: NUMFMT[c.format] ? { numFmt: NUMFMT[c.format] } : {} }));
   const header = ws.getRow(1);
@@ -223,6 +229,7 @@ function addTable(ws, columns, rows, totals) {
   });
 }
 
+/** The report as an Excel workbook; resolves to the file's bytes. */
 async function buildExcel(report) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'KitchenLink';

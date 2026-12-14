@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Seeds the super-admin account and a default global commission config so the
  * Admin Panel is usable on a fresh database.

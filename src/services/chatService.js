@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const mongoose = require('mongoose');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
@@ -255,25 +256,23 @@ class ChatService {
   #notify(side, account, conversation, text) {
     const preview = text.length > 90 ? `${text.slice(0, 87)}…` : text;
     if (side === 'customer') {
-      notificationService
+      runInBackground('chatService: notifyVendor', notificationService
         .notifyVendor(conversation.vendor_id, {
           type: 'chat_message',
           title: `New message from ${account.name || 'a customer'}`,
           body: preview,
           link: `/vendor-dashboard/messages?chat=${conversation._id}`,
           data: { conversation_id: String(conversation._id) },
-        })
-        .catch(() => null);
+        }));
     } else {
-      notificationService
+      runInBackground('chatService: notifyCustomers', notificationService
         .notifyCustomers([conversation.customer_id], {
           type: 'chat_message',
           title: `New message from ${account.name || 'the kitchen'}`,
           body: preview,
           link: `/support?tab=kitchens&chat=${conversation._id}`,
           data: { conversation_id: String(conversation._id) },
-        })
-        .catch(() => null);
+        }));
     }
   }
 }

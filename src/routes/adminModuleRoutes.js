@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const { Router } = require('express');
 const asyncHandler = require('../utils/asyncHandler');
 const requireAdminAuth = require('../middleware/requireAdminAuth');
@@ -25,13 +26,13 @@ const log = (req, action, metadata) => adminActionLogService.record(req.admin, {
 router.get('/', requirePermission('vendors:read'), json(() => moduleService.adminOverview()));
 router.put('/:key', requirePermission('vendors:write'), json(async (req) => {
   const result = await moduleService.setPlatformAvailability(req.admin, req.params.key, req.body?.available);
-  log(req, req.body?.available ? 'module.allowed_platform' : 'module.disabled_platform', { key: req.params.key });
+  runInBackground('adminModuleRoutes: log', log(req, req.body?.available ? 'module.allowed_platform' : 'module.disabled_platform', { key: req.params.key }));
   return result;
 }));
 router.get('/vendors/:vendor_id', requirePermission('vendors:read'), json((req) => moduleService.forVendor(req.params.vendor_id)));
 router.put('/vendors/:vendor_id/:key', requirePermission('vendors:write'), json(async (req) => {
   const result = await moduleService.setForVendor(req.admin, req.params.vendor_id, req.params.key, req.body?.allowed);
-  log(req, req.body?.allowed ? 'module.allowed_kitchen' : 'module.restricted_kitchen', { key: req.params.key, vendor_id: req.params.vendor_id });
+  runInBackground('adminModuleRoutes: log', log(req, req.body?.allowed ? 'module.allowed_kitchen' : 'module.restricted_kitchen', { key: req.params.key, vendor_id: req.params.vendor_id }));
   return result;
 }));
 

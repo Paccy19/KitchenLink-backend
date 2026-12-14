@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Makes sure every vendor type's default food categories exist (the
  * categories kitchens get automatically, config/vendorTypes.js
@@ -16,6 +15,7 @@
  * gets the categories without extra steps. Also: npm run seed:type-categories
  */
 const { Category } = require('../models');
+const { escapeRegex } = require('../utils/regex');
 const {
   DEFAULT_FOOD_CATEGORIES,
   DEFAULT_CATEGORY_ALIASES,
@@ -34,7 +34,6 @@ const TYPE_CATEGORIES = (() => {
   return [...byName.values()];
 })();
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const byExactName = (name) => Category.findOne({ name: new RegExp(`^${escapeRegex(name)}$`, 'i') }).lean();
 
 /** Returns { created, tagged, reused }: the names it created / tagged / reused as an equivalent. */

@@ -1,4 +1,5 @@
 const config = require('../config');
+const { runInBackground } = require('../utils/background');
 const ApiError = require('../utils/ApiError');
 const parsePagination = require('../utils/pagination');
 const { buildPublicUrl, resolveImageUrl, deleteLocalUpload } = require('../utils/uploads');
@@ -428,15 +429,14 @@ class VendorMenuService {
       created_by_vendor_name: vendor.name || '',
     });
 
-    notificationService
+    runInBackground('vendorMenuService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'category_added',
         title: 'New food category',
         body: `${vendor.name || 'A kitchen'} added the category "${name}".`,
         link: '/admin-dashboard/categories',
         data: { category_id: String(category._id), vendor_id: String(vendor._id), vendor_name: vendor.name || '' },
-      })
-      .catch(() => null);
+      }));
 
     return { category: this.#serializeCategory(category), created: true };
   }

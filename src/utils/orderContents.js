@@ -20,7 +20,6 @@ const wordsFor = (orderOrContents) => WORDS[typeof orderOrContents === 'string' 
 /** The words for an order known only by id (notifications that carry just the id). */
 async function wordsForOrderId(orderId) {
   if (!orderId) return WORDS.food;
-  // eslint-disable-next-line global-require
   const { Order } = require('../models');
   const order = await Order.findById(orderId).select('items.item_type items.service_status').lean().catch(() => null);
   return wordsFor(order);
