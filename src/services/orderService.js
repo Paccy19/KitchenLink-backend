@@ -129,11 +129,12 @@ const CLOSED_DELIVERY_STATUSES = ['completed', 'cancelled', 'rejected'];
 const SWITCHABLE_STATUSES = ['placed', 'confirmed', 'preparing', 'ready'];
 
 /**
- * Customer-facing view of the delivery leg. The proof-of-delivery code is
- * never in it: only where it was sent, and whether it can be sent again
- * (while the delivery is in flight, once the food is ready).
+ * Customer-facing view of the delivery leg: where the proof-of-delivery code
+ * was sent, and whether it can be sent again (while the delivery is in flight,
+ * once the food is ready). A grocery order also shows the code itself to its
+ * customer (no email needed); food orders never do.
  */
-const serializeOrderDelivery = (delivery) => {
+const serializeOrderDelivery = (delivery, order = null) => {
   if (!delivery) return null;
   // The code is shared once the food is ready (the delivery itself may exist
   // earlier: immediate orders are offered to drivers at placement).
@@ -147,9 +148,9 @@ const serializeOrderDelivery = (delivery) => {
     status_label: config.delivery.statusLabels[delivery.status] || delivery.status,
     otp_required: true,
     otp_verified: Boolean(delivery.otp_verified_at),
-    // Never the code itself: it goes only to the customer's verified email
-    // (or SMS). The order screen says where, and offers to send it again.
-    ...deliveryCodeService.describe(delivery),
+    // Food: never the code itself (verified email or SMS; the screen says where).
+    // Grocery: the code is shown here to the customer (and sent by SMS when possible).
+    ...deliveryCodeService.describe(delivery, { showCode: order?.service === 'grocery' }),
     can_resend_code: !closed,
   };
 };
@@ -338,7 +339,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
   total_rwf: order.total_rwf,
   delivery_location: { ...order.delivery_location },
   payment: serializePayment(payment),
-  delivery: serializeOrderDelivery(delivery),
+  delivery: serializeOrderDelivery(delivery, order),
   rider: order.rider?.name ? { name: order.rider.name, phone: order.rider.phone } : null,
   status_history: serializeStatusHistory(order),
   eta_minutes: order.eta_minutes ?? null,
@@ -419,7 +420,7 @@ const serializeTracking = (order, vendor, payment, delivery) => {
         }
       : null,
     delivery_location: { ...order.delivery_location },
-    delivery: serializeOrderDelivery(delivery),
+    delivery: serializeOrderDelivery(delivery, order),
     departments: ticketService.ticketProgress(order),
     timeline,
     status_history: serializeStatusHistory(order),

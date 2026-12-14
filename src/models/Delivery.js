@@ -73,10 +73,15 @@ const deliverySchema = new mongoose.Schema(
     // is the plaintext code of deliveries created before that (still accepted).
     otp_code_hash: { type: String, default: '' },
     otp_code: { type: String, default: '' },
+    // Grocery orders only: the current code, kept so the customer sees it on
+    // their own order page (no email needed). Never in any other response;
+    // cleared once the delivery is confirmed.
+    customer_code: { type: String, default: '' },
     otp_issued_at: { type: Date, default: null },
     otp_expires_at: { type: Date, default: null },
-    // How it reached the customer: 'email', 'sms', or 'none' (no verified
-    // email and no SMS: support must step in), with the masked address.
+    // How it reached the customer: 'email', 'sms', 'in_app' (grocery: shown on
+    // the customer's order page), or 'none' (no verified email and no SMS:
+    // support must step in), with the masked address.
     otp_channel: { type: String, default: '' },
     otp_sent_to: { type: String, default: '' },
     otp_send_count: { type: Number, default: 0 },

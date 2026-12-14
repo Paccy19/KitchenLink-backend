@@ -29,7 +29,9 @@ const smsReady = () => {
  *    off); one code per delivery, stored only as a hash bound to that
  *    delivery; valid DELIVERY_CODE_VALID_HOURS (12 h).
  *  - Sent only to the customer: their verified email, or SMS once a gateway
- *    is connected. Never in an API response, the customer's or worker's
+ *    is connected. Grocery orders need no email: the code goes by SMS to the
+ *    customer's phone when SMS is connected, and is always shown on the
+ *    customer's own order page (`customer_code`, never anywhere else). Never in an API response, the customer's or worker's
  *    screens, notifications or logs (a development server may print it to
  *    its own console when it could not be sent, so the flow can be tried).
  *  - No channel (no verified email, no SMS gateway): the code still exists,
@@ -41,11 +43,23 @@ const smsReady = () => {
  *    replaces the old one.
  */
 class DeliveryCodeService {
-  /** Where the customer's code goes: { channel: 'email'|'sms'|'none', to, sentTo }. */
-  #channelFor(customer) {
+  /** Where the customer's code goes: { channel: 'email'|'sms'|'in_app'|'none', to, sentTo }. */
+  #channelFor(customer, { grocery = false } = {}) {
+    // Grocery: no email. SMS to their phone when possible, else their order page.
+    if (grocery) {
+      if (customer?.phone_number && smsReady()) return { channel: 'sms', to: customer.phone_number, sentTo: maskPhone(customer.phone_number) };
+      return { channel: 'in_app', to: null, sentTo: '' };
+    }
     if (customer?.email && customer.email_verified_at) return { channel: 'email', to: customer.email, sentTo: maskEmail(customer.email) };
     if (customer?.phone_number && smsReady()) return { channel: 'sms', to: customer.phone_number, sentTo: maskPhone(customer.phone_number) };
     return { channel: 'none', to: null, sentTo: '' };
+  }
+
+  /** Grocery orders show the code on the customer's order page and need no email. */
+  async #isGrocery(orderId) {
+    if (!orderId) return false;
+    const order = await Order.findById(orderId, { service: 1 }).lean();
+    return order?.service === 'grocery';
   }
 
   /**
@@ -75,9 +89,14 @@ class DeliveryCodeService {
     if (!claimed) return null;
 
     const customer = await Customer.findById(claimed.customer_id).lean();
-    let target = this.#channelFor(customer);
+    const grocery = await this.#isGrocery(claimed.order_id);
+    if (grocery) await Delivery.updateOne({ _id: claimed._id, otp_issued_at: now }, { $set: { customer_code: code } });
+    let target = this.#channelFor(customer, { grocery });
     const sent = await this.#send(target, claimed, code);
-    if (!sent && target.channel === 'email' && customer?.phone_number && smsReady()) {
+    if (!sent && grocery) {
+      // The SMS didn't leave: the code is still on their order page.
+      target = { channel: 'in_app', to: null, sentTo: '' };
+    } else if (!sent && target.channel === 'email' && customer?.phone_number && smsReady()) {
       // The email didn't leave: the same code by SMS instead.
       target = { channel: 'sms', to: customer.phone_number, sentTo: maskPhone(customer.phone_number) };
       if (!(await this.#send(target, claimed, code))) target = { channel: 'none', to: null, sentTo: '' };
@@ -96,6 +115,7 @@ class DeliveryCodeService {
 
   async #send({ channel, to }, delivery, code) {
     if (channel === 'none') return false;
+    if (channel === 'in_app') return true; // shown on the customer's order page
     const ref = delivery.order_number ? `order ${delivery.order_number}` : 'your order';
     const { goods } = await require('../utils/orderContents').wordsForOrderId(delivery.order_id);
     const hours = validHours();
@@ -159,7 +179,7 @@ class DeliveryCodeService {
       throw ApiError.tooMany('You have asked for this code too many times. Contact support.', 'DELIVERY_CODE_RESEND_LIMIT');
     }
     const customer = await Customer.findById(customerId).lean();
-    if (this.#channelFor(customer).channel === 'none') {
+    if (this.#channelFor(customer, { grocery: await this.#isGrocery(orderId) }).channel === 'none') {
       throw ApiError.conflict(
         'We can only send your delivery code to a verified email address. Add and verify your email in your profile, then ask again.',
         'NO_DELIVERY_CODE_CHANNEL'
@@ -226,11 +246,15 @@ class DeliveryCodeService {
       crypto.timingSafeEqual(Buffer.from(delivery.otp_code), Buffer.from(code));
   }
 
-  /** What the customer's order screen may show about the code (never the code). */
-  describe(delivery) {
+  /**
+   * What the customer's order screen may show about the code: where it went,
+   * and for a grocery order (`showCode`) the code itself, to its own customer only.
+   */
+  describe(delivery, { showCode = false } = {}) {
     if (!delivery) return {};
     const issued = Boolean(delivery.otp_code_hash || delivery.otp_code);
     return {
+      code: issued && showCode && !delivery.otp_verified_at ? delivery.customer_code || null : null,
       code_issued: issued,
       code_sent_via: issued ? delivery.otp_channel || (delivery.otp_code ? 'in_app' : 'none') : null,
       code_sent_to: issued ? delivery.otp_sent_to || '' : '',

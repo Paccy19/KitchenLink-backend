@@ -1107,7 +1107,7 @@ class DeliveryService {
     // requests with the right code can't both pay the worker).
     const used = await Delivery.findOneAndUpdate(
       { _id: id, driver_id: driver._id, otp_verified_at: null, status: { $in: ['out_for_delivery', 'delivered'] } },
-      { $set: { otp_verified_at: new Date(), otp_code_hash: '', otp_code: '' } },
+      { $set: { otp_verified_at: new Date(), otp_code_hash: '', otp_code: '', customer_code: '' } },
       { returnDocument: 'after' }
     ).lean();
     if (!used) {

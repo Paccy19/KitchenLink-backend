@@ -175,13 +175,20 @@ test('a grocery order delivered: the shop packs, a delivery worker brings it wit
     assert.ok(delivery, 'packing it created a delivery');
     ok(await h.api('POST', `/driver/deliveries/${delivery._id}/accept`, { token: rider }));
     for (const status of ['picked_up', 'out_for_delivery']) ok(await h.api('PATCH', `/driver/deliveries/${delivery._id}/status`, { token: rider, body: { status } }));
-    const mail = outbox.filter((m) => m.to === email).reverse().find((m) => / is (\d{6})\b/.test(m.text));
-    assert.ok(mail, 'the customer got their delivery code');
-    ok(await h.api('POST', `/driver/deliveries/${delivery._id}/confirm-delivery`, { token: rider, body: { otp_code: mail.text.match(/ is (\d{6})\b/)[1] } }));
+    // Grocery: no email. The code is on the customer's own order page (SMS too when connected).
+    assert.equal(outbox.filter((m) => m.to === email && / is (\d{6})\b/.test(m.text)).length, 0, 'no delivery code by email for groceries');
+    const tracked = ok(await h.api('GET', `/orders/${order.id}`, { token: buyer.token }));
+    assert.match(String(tracked.delivery.code), /^\d{6}$/, 'the code is on the order page');
+    assert.equal(tracked.delivery.code_sent_via, 'in_app');
+    assert.equal(tracked.delivery.code_needs_channel, false, 'no verified email needed');
+    const workerView = ok(await h.api('GET', '/driver/deliveries/active', { token: rider }));
+    assert.ok(!JSON.stringify(workerView).includes(tracked.delivery.code), 'the delivery worker never sees the code');
+    ok(await h.api('POST', `/driver/deliveries/${delivery._id}/confirm-delivery`, { token: rider, body: { otp_code: tracked.delivery.code } }));
     await new Promise((r) => setTimeout(r, 200));
 
     const done = ok(await h.api('GET', `/orders/${order.id}`, { token: buyer.token }));
     assert.equal(done.status, 'delivered');
+    assert.equal(done.delivery.code, null, 'the code is gone once used');
     assert.equal(done.service, 'grocery');
     const wallet = ok(await h.api('GET', '/vendor/wallet', { token: marketOwner }));
     assert.ok(wallet.available_balance_rwf > 0 && wallet.available_balance_rwf < 1800, 'the shop is paid for the groceries, less commission');

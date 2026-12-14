@@ -79,7 +79,12 @@ class NotificationService {
     const where = channel === 'email' ? `by email to ${sentTo}` : channel === 'sms' ? `by SMS to ${sentTo}` : '';
     let title;
     let body;
-    if (channel === 'none') {
+    if (channel === 'in_app') {
+      title = reminder ? 'Delivery worker is on the way' : 'Your delivery code is ready';
+      body = reminder
+        ? `Your delivery worker is on the way with ${ref}. Your delivery code is on the order page: give it to them only once you have ${goods}.`
+        : `Your delivery code for ${ref} is on the order page. Give it to the delivery worker only after you receive ${goods}.`;
+    } else if (channel === 'none') {
       title = 'Verify your email to get your delivery code';
       body = `We couldn't send the delivery confirmation code for ${ref}: you have no verified email address. Add and verify your email in your profile, then open the order and tap "Send my delivery code".`;
     } else if (reminder) {
