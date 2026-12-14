@@ -362,14 +362,18 @@ class TicketService {
       department_id: ticket.department_id,
     });
     if (next === 'ready') {
-      // A table's food: its server hears; otherwise everyone who serves.
-      require('./tableOwnership').tellReady(vendor._id, updated, {
-        title: `${ticket.department_name} ready: ${updated.table?.label || updated.order_number}`,
-        body: `${ticket.code} is waiting at the counter`,
-      }).catch(() => null);
-      require('./inventoryService').deductForTicket(vendor, updated, ticket).catch((error) =>
-        console.error('[inventory] could not deduct stock for', ticket.code, error.message)
-      );
+      // Both finish before marking ready answers (database only), side by
+      // side: one failing never stops the other, and never fails the ticket.
+      const [told, deducted] = await Promise.allSettled([
+        // A table's food: its server hears; otherwise everyone who serves.
+        require('./tableOwnership').tellReady(vendor._id, updated, {
+          title: `${ticket.department_name} ready: ${updated.table?.label || updated.order_number}`,
+          body: `${ticket.code} is waiting at the counter`,
+        }),
+        require('./inventoryService').deductForTicket(vendor, updated, ticket),
+      ]);
+      if (told.status === 'rejected') console.error('[tickets] could not tell the server that', ticket.code, 'is ready:', told.reason?.message);
+      if (deducted.status === 'rejected') console.error('[inventory] could not deduct stock for', ticket.code, deducted.reason?.message);
     }
 
     const parent = await this.syncParent(vendor, updated);
