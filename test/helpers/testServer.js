@@ -1,6 +1,7 @@
 // Starts the API against a separate test database for the API tests.
-// Required before anything from src/ so these settings win over .env
-// (dotenv never overwrites a variable that is already set).
+// Required before anything from src/. In tests the config never loads .env
+// (NODE_ENV=test, see testEnv.js), so these settings and the code defaults
+// are all a test sees, locally and in CI.
 process.env.NODE_ENV = 'test';
 // Each test file runs in its own process with its own database (deleted at
 // the end), so files can run side by side. TEST_MONGODB_SERVER picks the server.

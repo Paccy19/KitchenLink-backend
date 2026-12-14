@@ -1,4 +1,6 @@
-require('dotenv').config();
+// Tests never read the developer's .env, so local runs match CI (no .env):
+// test/helpers/testEnv.js sets NODE_ENV=test before anything loads.
+if (process.env.NODE_ENV !== 'test') require('dotenv').config();
 
 const numberFromEnv = (value, fallback) => {
   const parsed = Number(value);

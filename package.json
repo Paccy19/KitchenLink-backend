@@ -4,8 +4,8 @@
   "description": "Online Food Kitchen - discovery API backend",
   "main": "src/server.js",
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
-    "test:snapshots:special-delivery": "node --test \"test/on-demand/*.recording.js\"",
+    "test": "node --test --require ./test/helpers/testEnv.js \"test/**/*.test.js\"",
+    "test:snapshots:special-delivery": "node --test --require ./test/helpers/testEnv.js \"test/on-demand/*.recording.js\"",
     "lint": "eslint src --max-warnings 0",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
