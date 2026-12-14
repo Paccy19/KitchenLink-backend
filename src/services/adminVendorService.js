@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const {
@@ -247,7 +248,7 @@ class AdminVendorService {
 
     const extra = note ? ` ${note}` : '';
     if (nextType !== vendor.vendor_type || decision) {
-      notificationService
+      runInBackground('adminVendorService: notifyVendor', notificationService
         .notifyVendor(vendorId, {
           type: 'account_update',
           title: decision === 'reject' ? 'Vendor type change declined' : 'Vendor type updated',
@@ -257,8 +258,7 @@ class AdminVendorService {
               : `Your kitchen is now listed as ${vendorTypeLabel(nextType)}.${extra}`,
           link: '/vendor-dashboard/profile',
           data: { vendor_type: nextType },
-        })
-        .catch(() => null);
+        }));
     }
 
     await adminActionLogService.record(
@@ -295,7 +295,7 @@ class AdminVendorService {
     const after = nationwideFor(updated).enabled;
 
     if (before !== after) {
-      notificationService
+      runInBackground('adminVendorService: notifyVendor', notificationService
         .notifyVendor(vendorId, {
           type: 'account_update',
           title: after ? 'You can now serve customers nationwide' : 'Nationwide orders switched off',
@@ -304,8 +304,7 @@ class AdminVendorService {
             : "Your kitchen now takes delivery orders only within the delivery workers' range.",
           link: '/vendor-dashboard/profile',
           data: { nationwide: after },
-        })
-        .catch(() => null);
+        }));
     }
 
     await adminActionLogService.record(

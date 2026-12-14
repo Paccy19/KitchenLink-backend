@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const { WEEK_MS } = require('../utils/time');
 const ApiError = require('../utils/ApiError');
@@ -174,10 +175,9 @@ class PlatformOwnerService {
   }
 
   async #alertOwner(admin, message) {
-    notificationService
-      .notifyAdmin({ type: 'owner_finance', title: 'Platform money', body: message, link: '/admin-dashboard/platform' })
-      .catch(() => null);
-    if (admin?.phone) sendSms(admin.phone, `KitchenLink: ${message}`).catch(() => null);
+    runInBackground('platformOwnerService: notifyAdmin', notificationService
+      .notifyAdmin({ type: 'owner_finance', title: 'Platform money', body: message, link: '/admin-dashboard/platform' }));
+    if (admin?.phone) runInBackground('platformOwnerService: sendSms', sendSms(admin.phone, `KitchenLink: ${message}`));
   }
 
   /* ---------------------------- withdrawals ---------------------------- */

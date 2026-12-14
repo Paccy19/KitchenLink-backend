@@ -1,4 +1,5 @@
 const { Order, Vendor } = require('../../models');
+const { runInBackground } = require('../../utils/background');
 const alerts = require('./alertService');
 const { sendSms } = require('../../utils/sms');
 
@@ -44,7 +45,7 @@ class NewOrderWatchService {
       const body = `${where}${(order.items || []).length} item${(order.items || []).length === 1 ? '' : 's'}. Nobody has accepted it yet.`;
       await alerts.emit(order.vendor_id, 'order_alerts', { title, body, link: '/vendor-dashboard/kitchen', permission: 'orders.accept' });
       if (vendor?.phone) {
-        sendSms(vendor.phone, `${vendor.name || 'KitchenLink'}: order ${order.order_number} has waited ${minutes} min. ${body}`).catch(() => null);
+        runInBackground('newOrderWatchService: sendSms', sendSms(vendor.phone, `${vendor.name || 'KitchenLink'}: order ${order.order_number} has waited ${minutes} min. ${body}`));
       }
       warned += 1;
     }

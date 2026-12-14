@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 /**
  * Customer orders: checkout (dishes and store products from one seller),
  * big-event bookings with a deposit and a balance, paying, cancelling,
@@ -936,7 +937,7 @@ class OrderService {
     // workers are offered the order at the same moment.
     if (paymentStatus === 'paid') await this.#announcePaid({ ...order, ...updatedOrder }, vendor);
 
-    notificationService
+    runInBackground('orderService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'order_placed',
         title: 'New order placed',
@@ -952,11 +953,10 @@ class OrderService {
           order_type: order.order_type,
           scheduled_for: order.scheduled_for ? new Date(order.scheduled_for).toISOString() : null,
         },
-      })
-      .catch(() => null);
+      }));
 
     if (paymentStatus === 'failed') {
-      notificationService
+      runInBackground('orderService: notifyAdmin', notificationService
         .notifyAdmin({
           type: 'payment_failed',
           title: 'Payment failed',
@@ -968,8 +968,7 @@ class OrderService {
             order_number: order.order_number,
             total_rwf: total,
           },
-        })
-        .catch(() => null);
+        }));
     }
 
     return { updatedOrder, payment };
@@ -1504,15 +1503,14 @@ class OrderService {
       console.error(`[delivery] could not dispatch switched order ${current.order_number}:`, error.message);
     }
 
-    notificationService
+    runInBackground('orderService: notifyVendor', notificationService
       .notifyVendor(current.vendor_id, {
         type: 'order_update',
         title: 'Order changed to delivery',
         body: `${current.order_number}: the customer can't collect it, so a delivery worker will pick it up instead. Their pickup code no longer applies.`,
         orderId: current._id,
         link: `/vendor-dashboard/orders?order=${current._id}`,
-      })
-      .catch(() => null);
+      }));
 
     return this.track(customerId, orderId);
   }
@@ -1668,15 +1666,14 @@ class OrderService {
         kitchenBrings: isKitchenDelivered(order),
       })
       .catch((error) => console.error('[pickup] could not send event handover code:', error.message));
-    notificationService
+    runInBackground('orderService: notifyVendor', notificationService
       .notifyVendor(order.vendor_id, {
         type: 'order_update',
         title: 'Event order fully paid',
         body: `The customer paid the balance of ${order.order_number}. You can hand the food over with their code.`,
         orderId: order._id,
         link: `/vendor-dashboard/orders?order=${order._id}`,
-      })
-      .catch(() => null);
+      }));
 
     return updated;
   }

@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const config = require('../../config');
@@ -695,14 +696,13 @@ class ReportService {
           const report = await build(vendorId, period, {});
           await this.#store(vendorId, period, report, 'schedule');
           if (type !== 'daily') {
-            notificationService
+            runInBackground('reportService: notifyVendor', notificationService
               .notifyVendor(vendorId, {
                 type: 'general',
                 title: `${PERIOD_LABEL[type]} report: ${period.label}`,
                 body: report.highlights[0] || 'Your report is ready.',
                 link: `/vendor-dashboard/reports?period=${type}&date=${local(period.start).toISOString().slice(0, 10)}`,
-              })
-              .catch(() => null);
+              }));
           }
         } catch (error) {
           console.error(`[reports] could not generate the ${type} report for ${vendorId}:`, error.message);

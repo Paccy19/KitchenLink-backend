@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const { DAY_MS } = require('../../utils/time');
 const { escapeRegex } = require('../../utils/regex');
@@ -319,7 +320,7 @@ class CustomerService {
     ).lean();
     if (!saved) throw ApiError.notFound('Feedback not found.', 'FEEDBACK_NOT_FOUND');
     if (saved.customer_id) {
-      notificationService.notifyCustomers([saved.customer_id], { type: 'general', title: 'The kitchen replied to your feedback', body: reply, link: '/orders' }).catch(() => null);
+      runInBackground('customerService: notifyCustomers', notificationService.notifyCustomers([saved.customer_id], { type: 'general', title: 'The kitchen replied to your feedback', body: reply, link: '/orders' }));
     }
     await activity.record(kitchen, { action: 'customer.feedback_replied', target_type: 'feedback', target_id: saved._id, summary: `Replied to ${saved.rating}-star feedback on ${saved.order_number}` });
     return this.#serializeFeedback(saved);

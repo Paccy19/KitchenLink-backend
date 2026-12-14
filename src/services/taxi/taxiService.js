@@ -1,3 +1,4 @@
+const { runInBackground, logFailure } = require('../../utils/background');
 const config = require('../../config');
 const { DAY_MS } = require('../../utils/time');
 const { escapeRegex } = require('../../utils/regex');
@@ -212,7 +213,7 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
 /* -------------------------------- helpers -------------------------------- */
 
 const notify = (customerIds, { title, body, link, type = 'taxi_update', data = {} }) =>
-  notificationService.notifyCustomers(customerIds.filter(Boolean), { type, title, body, link, data }).catch(() => 0);
+  notificationService.notifyCustomers(customerIds.filter(Boolean), { type, title, body, link, data }).catch(logFailure('taxiService: notifyCustomers', 0));
 
 async function myDriver(customer) {
   return TaxiDriver.findOne({ customer_id: customer._id }).lean();
@@ -422,12 +423,12 @@ class TaxiService {
       { $set: update, $setOnInsert: { customer_id: customer._id } },
       { upsert: true, returnDocument: 'after' }
     ).lean();
-    notificationService.notifyAdmin({
+    runInBackground('taxiService: notifyAdmin', notificationService.notifyAdmin({
       type: 'driver_application',
       title: existing ? 'Taxi driver updated their application' : 'New taxi driver application',
       body: `${driver.full_name} (${driver.vehicle.make} ${driver.vehicle.model}, ${driver.vehicle.plate_number}) wants to drive passengers.`,
       link: '/admin-dashboard/people/taxi-drivers',
-    }).catch(() => null);
+    }));
     return { driver: serializeDriver(driver, { full: true }), can_publish: false };
   }
 
@@ -982,7 +983,7 @@ class TaxiService {
       note: reason,
       set: { dispute: { opened_by: role, reason, opened_at: new Date(), previous_status: booking.status } },
     });
-    notificationService.notifyAdmin({ type: 'general', title: 'Taxi dispute opened', body: `${booking.reference}: the ${role} disputes the ride. ${reason.slice(0, 120)}`, link: '/admin-dashboard/taxi/bookings?status=disputed' }).catch(() => null);
+    runInBackground('taxiService: notifyAdmin', notificationService.notifyAdmin({ type: 'general', title: 'Taxi dispute opened', body: `${booking.reference}: the ${role} disputes the ride. ${reason.slice(0, 120)}`, link: '/admin-dashboard/taxi/bookings?status=disputed' }));
     notify([role === 'passenger' ? booking.driver_customer_id : booking.passenger_customer_id], { title: 'A ride is disputed', body: `${booking.reference}: KitchenLink will look at what happened and contact you.`, link: role === 'passenger' ? `/taxi/drive/journeys/${booking.journey_id}` : `/taxi/bookings/${booking._id}` });
     return this.getBooking(customer, booking._id);
   }
@@ -1107,12 +1108,12 @@ class TaxiService {
       details,
       urgent,
     });
-    notificationService.notifyAdmin({
+    runInBackground('taxiService: notifyAdmin', notificationService.notifyAdmin({
       type: 'complaint_opened',
       title: urgent ? 'URGENT taxi safety report' : 'Taxi report',
       body: `${report.reference} (${booking.reference}): ${details.slice(0, 140)}`,
       link: '/admin-dashboard/taxi/reports',
-    }).catch(() => null);
+    }));
     return { id: String(report._id), reference: report.reference, status: report.status };
   }
 

@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
@@ -178,9 +179,8 @@ class OrderOpsService {
       admins: false,
     });
     if (order.customer_id) {
-      require('../notificationService')
-        .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title: `${order.order_number} was changed`, body: `${quantity}× ${dish.name} added by ${kitchen.actor.name}.` })
-        .catch(() => null);
+      runInBackground('orderOpsService: notifyCustomerOrder', require('../notificationService')
+        .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title: `${order.order_number} was changed`, body: `${quantity}× ${dish.name} added by ${kitchen.actor.name}.` }));
     }
     return this.view(kitchen, order._id);
   }
@@ -488,9 +488,8 @@ class OrderOpsService {
       await alerts.emit(kitchen.vendorId, 'deliveries', { title: `${order.order_number}: ${label}`, body: note, link: '/vendor-dashboard/deliveries', permission: 'delivery.change_assignments' });
     }
     if (['collected', 'in_transit'].includes(status) && order.customer_id) {
-      require('../notificationService')
-        .notifyCustomers([order.customer_id], { type: 'order_update', title: status === 'collected' ? 'Your order has left the kitchen' : 'Your order is on the way', body: `${order.kitchen_courier.name} is bringing ${order.order_number}.`, link: `/orders/${order._id}` })
-        .catch(() => null);
+      runInBackground('orderOpsService: notifyCustomers', require('../notificationService')
+        .notifyCustomers([order.customer_id], { type: 'order_update', title: status === 'collected' ? 'Your order has left the kitchen' : 'Your order is on the way', body: `${order.kitchen_courier.name} is bringing ${order.order_number}.`, link: `/orders/${order._id}` }));
     }
     activity.record(kitchen, { action: `delivery.${status}`, target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${order.kitchen_courier.name} ${label}` });
     if (mine && !kitchen.can('delivery.track') && !kitchen.can('orders.view')) {

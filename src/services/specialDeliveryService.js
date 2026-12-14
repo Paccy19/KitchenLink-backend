@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 /**
  * Special big-event deliveries: when the platform can't price a big event's
  * delivery automatically (outside the kitchen's coverage, above the price
@@ -283,15 +284,14 @@ class SpecialDeliveryService {
     }
     request = request.toObject();
 
-    notificationService
+    runInBackground('specialDeliveryService: notifyVendor', notificationService
       .notifyVendor(vendor._id, {
         type: 'special_delivery_request',
         title: `Special delivery request ${request.reference}`,
         body: `${customer.name || 'A customer'} asks for a big-event delivery to ${location.address}. Review it to accept, ask for details or decline.`,
         link: `/vendor-dashboard/special-deliveries?request=${request._id}`,
         data: { special_delivery_request_id: String(request._id), reference: request.reference },
-      })
-      .catch(() => null);
+      }));
     return this.#detail(request, 'customer');
   }
 
@@ -629,15 +629,14 @@ class SpecialDeliveryService {
       set: { dispute: { raised_by: side, reason, raised_at: new Date(), resolution: '', resolved_at: null, resolved_by: null } },
     });
     await this.#systemNote(updated, `A dispute was opened by the ${side === 'customer' ? 'customer' : 'kitchen'}: ${reason}. Our support team will review it.`);
-    notificationService
+    runInBackground('specialDeliveryService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'special_delivery_dispute',
         title: `Special delivery dispute ${updated.reference}`,
         body: reason.slice(0, 140),
         link: `/admin-dashboard/delivery-management?request=${updated._id}`,
         data: { special_delivery_request_id: String(updated._id) },
-      })
-      .catch(() => null);
+      }));
     (side === 'customer' ? this.#notifyVendor : this.#notifyCustomer).call(this, updated, `Dispute opened on ${updated.reference}`, reason);
     return this.#detail(updated, side);
   }
@@ -917,9 +916,8 @@ class SpecialDeliveryService {
       });
     }
     if (balancePaidOff) {
-      notificationService
-        .notifyPickupCode(order.customer_id, { orderNumber: order.order_number, code, orderId: order._id, ready: false, kitchenBrings: true })
-        .catch(() => null);
+      runInBackground('specialDeliveryService: notifyPickupCode', notificationService
+        .notifyPickupCode(order.customer_id, { orderNumber: order.order_number, code, orderId: order._id, ready: false, kitchenBrings: true }));
     }
     return { order: updated, refund };
   }
@@ -995,27 +993,25 @@ class SpecialDeliveryService {
   }
 
   #notifyVendor(request, title, body, type = 'special_delivery_update') {
-    notificationService
+    runInBackground('specialDeliveryService: notifyVendor', notificationService
       .notifyVendor(request.vendor_id, {
         type,
         title,
         body: String(body).slice(0, 200),
         link: `/vendor-dashboard/special-deliveries?request=${request._id}`,
         data: { special_delivery_request_id: String(request._id), reference: request.reference },
-      })
-      .catch(() => null);
+      }));
   }
 
   #notifyCustomer(request, title, body, type = 'special_delivery_update') {
-    notificationService
+    runInBackground('specialDeliveryService: notifyCustomers', notificationService
       .notifyCustomers([request.customer_id], {
         type,
         title,
         body: String(body).slice(0, 200),
         link: `/special-deliveries/${request._id}`,
         data: { special_delivery_request_id: String(request._id), reference: request.reference },
-      })
-      .catch(() => null);
+      }));
   }
 
   async #detail(request, side) {

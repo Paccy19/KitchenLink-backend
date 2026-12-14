@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const crypto = require('crypto');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
@@ -110,7 +111,7 @@ class AdminComplaintService {
       req
     );
 
-    notificationService
+    runInBackground('adminComplaintService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'complaint_opened',
         title: 'New complaint logged',
@@ -121,8 +122,7 @@ class AdminComplaintService {
           reference: complaint.reference,
           priority,
         },
-      })
-      .catch(() => null);
+      }));
 
     return { complaint: serializeAdminComplaint(complaint) };
   }

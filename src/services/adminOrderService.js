@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const {
@@ -219,7 +220,7 @@ class AdminOrderService {
       req
     );
     // The kitchen sees why its payout for this order changed.
-    notificationService
+    runInBackground('adminOrderService: notifyVendor', notificationService
       .notifyVendor(order.vendor_id, {
         type: 'order_update',
         title: `Commission for ${order.order_number}: ${effective}%`,
@@ -228,8 +229,7 @@ class AdminOrderService {
         }. ${reason}`.slice(0, 200),
         orderId: order._id,
         link: `/vendor-dashboard/orders?order=${order._id}`,
-      })
-      .catch(() => null);
+      }));
 
     const detail = await orderRepository.findDetailedById(orderId);
     return { order: serializeAdminOrder(detail), commission: { percent: effective, override: percent != null, ...split } };

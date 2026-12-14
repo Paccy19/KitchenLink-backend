@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { parseAdminListQuery, parseEnum, parseOptionalText, parseObjectId } = require('../utils/adminValidators');
@@ -213,15 +214,14 @@ class RefundService {
     const sent = await this.#tryAutomatic(refund);
     if (sent) return sent;
 
-    notificationService
+    runInBackground('refundService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'refund_update',
         title: 'Refund to send',
         body: `${formatRwf(refund.amount_rwf)} ${what} goes back to ${destinationLabel(refund.destination)}.`,
         orderId: refund.order_id,
         link: `/admin-dashboard/refunds?refund=${refund._id}`,
-      })
-      .catch(() => null);
+      }));
     return refund;
   }
 
@@ -297,7 +297,7 @@ class RefundService {
   }
 
   #notifyCustomer(refund, title, body) {
-    notificationService
+    runInBackground('refundService: notifyCustomerOrder', notificationService
       .notifyCustomerOrder(refund.customer_id, {
         orderId: refund.order_id,
         orderNumber: refund.order_number,
@@ -305,8 +305,7 @@ class RefundService {
         body,
         type: 'refund_update',
         ...(refund.taxi_booking_id ? { link: `/taxi/bookings/${refund.taxi_booking_id}` } : {}),
-      })
-      .catch(() => null);
+      }));
   }
 
   /* ------------------------------ customers ------------------------------ */
@@ -343,15 +342,14 @@ class RefundService {
 
     const sent = await this.#tryAutomatic(updated);
     if (!sent) {
-      notificationService
+      runInBackground('refundService: notifyAdmin', notificationService
         .notifyAdmin({
           type: 'refund_update',
           title: refund.status === 'failed' ? 'Refund ready to retry' : 'Refund number changed',
           body: `The customer wants ${formatRwf(updated.amount_rwf)} for ${updated.order_number} sent to ${destinationLabel(updated.destination)}.`,
           orderId: updated.order_id,
           link: `/admin-dashboard/refunds?refund=${updated._id}`,
-        })
-        .catch(() => null);
+        }));
     }
     return { refund: serializeRefund(sent || updated) };
   }

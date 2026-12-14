@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { runInBackground, logFailure } = require('../../utils/background');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { sendSms } = require('../../utils/sms');
@@ -54,7 +55,7 @@ class CourierOfferService {
     await alerts.emit(order.vendor_id, 'deliveries', { title, body, link: '/vendor-dashboard/deliveries', permission: 'delivery.assign_workers', admins: false });
     if (!sms) return;
     const couriers = await this.couriersOf(order.vendor_id);
-    await Promise.all(couriers.filter((c) => c.phone).map((c) => sendSms(c.phone, sms).catch(() => null)));
+    await Promise.all(couriers.filter((c) => c.phone).map((c) => sendSms(c.phone, sms).catch(logFailure('courierOfferService: sendSms'))));
   }
 
   /**
@@ -140,7 +141,7 @@ class CourierOfferService {
     const body = `To ${where(order)}.`;
     await alerts.toStaff(order.vendor_id, String(order.kitchen_courier.staff_id), { title, body, link: '/vendor-dashboard/deliveries', type: 'deliveries' });
     const staff = await KitchenStaff.findById(order.kitchen_courier.staff_id).select('phone').lean();
-    if (staff?.phone) sendSms(staff.phone, `${title}. ${body}`).catch(() => null);
+    if (staff?.phone) runInBackground('courierOfferService: sendSms', sendSms(staff.phone, `${title}. ${body}`));
   }
 
   /** An employee was given a delivery: an alert and an SMS. */
@@ -148,7 +149,7 @@ class CourierOfferService {
     const title = `Deliver ${order.order_number}`;
     const body = `To ${where(order)}.${['ready', 'assigned'].includes(order.status) ? ' It is ready: collect it now.' : ' We will tell you when it is ready.'}`;
     await alerts.toStaff(order.vendor_id, String(staff._id), { title, body, link: '/vendor-dashboard/deliveries', type: 'deliveries' });
-    if (staff.phone) sendSms(staff.phone, `${title}. ${body}`).catch(() => null);
+    if (staff.phone) runInBackground('courierOfferService: sendSms', sendSms(staff.phone, `${title}. ${body}`));
   }
 
   /**
@@ -189,9 +190,8 @@ class CourierOfferService {
     // The delivery fee is the kitchen's now.
     await require('../settlementService').moveDeliveryFee(order._id);
     const vendor = await Vendor.findById(order.vendor_id).select('name').lean();
-    require('../notificationService')
-      .notifyPickupCode(order.customer_id, { orderNumber: order.order_number, code, orderId: order._id, vendorName: vendor?.name || '', ready: false, kitchenBrings: true })
-      .catch(() => null);
+    runInBackground('courierOfferService: notifyPickupCode', require('../notificationService')
+      .notifyPickupCode(order.customer_id, { orderNumber: order.order_number, code, orderId: order._id, vendorName: vendor?.name || '', ready: false, kitchenBrings: true }));
     return updated;
   }
 

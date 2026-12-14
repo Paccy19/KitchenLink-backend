@@ -1,3 +1,4 @@
+const { runInBackground } = require('../utils/background');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
@@ -147,15 +148,14 @@ class VendorAuthService {
       );
     }
 
-    notificationService
+    runInBackground('vendorAuthService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'vendor_application',
         title: 'New vendor application',
         body: `${name} (${vendorType}) applied to join the marketplace and needs verification.`,
         link: `/admin-dashboard/vendors?vendor=${vendor._id}`,
         data: { vendor_id: String(vendor._id), vendor_name: name },
-      })
-      .catch(() => null);
+      }));
 
     return { vendor: serializeVendorAccount(vendor), next: 'login' };
   }

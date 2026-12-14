@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const { escapeRegex } = require('../../utils/regex');
 const ApiError = require('../../utils/ApiError');
@@ -222,14 +223,13 @@ class InventoryService {
           link: '/vendor-dashboard/inventory',
           permission: 'inventory.view_alerts',
         });
-        notificationService
+        runInBackground('inventoryService: notifyVendor', notificationService
           .notifyVendor(item.vendor_id, {
             type: 'general',
             title: item.quantity <= 0 ? `${item.name} is out of stock` : `${item.name} is running low`,
             body: `${item.quantity} ${item.unit} left (alert level ${item.low_stock_threshold} ${item.unit}).`,
             link: '/vendor-dashboard/inventory',
-          })
-          .catch(() => null);
+          }));
       }
     } else if (!low && item.low_stock_alerted_at) {
       await InventoryItem.updateOne({ _id: item._id }, { $set: { low_stock_alerted_at: null } });

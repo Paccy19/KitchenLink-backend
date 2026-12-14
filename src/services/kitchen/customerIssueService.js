@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId } = require('../../utils/vendorValidators');
 const { Order, Vendor } = require('../../models');
@@ -96,14 +97,13 @@ class CustomerIssueService {
     if (!order.customer_id) return; // a guest at a table sees it on the table page
     const fresh = await Order.findById(order._id).lean();
     const view = serialize(fresh).find((i) => i.id === String(issue._id));
-    require('../notificationService')
+    runInBackground('customerIssueService: notifyCustomerOrder', require('../notificationService')
       .notifyCustomerOrder(order.customer_id, {
         orderId: order._id,
         orderNumber: order.order_number,
         title: kind === 'delayed' ? `${order.order_number} is running late` : `${order.order_number}: a dish isn't available`,
         body: kind === 'delayed' ? view?.message || '' : `${view?.message || ''} Open your order to choose what to do.`,
-      })
-      .catch(() => null);
+      }));
   }
 
   serialize(order) {

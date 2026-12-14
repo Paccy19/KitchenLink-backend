@@ -1,3 +1,4 @@
+const { runInBackground, logFailure } = require('../../utils/background');
 const crypto = require('crypto');
 const config = require('../../config');
 const ApiError = require('../../utils/ApiError');
@@ -26,7 +27,7 @@ const { activeProvider } = require('../payoutProviders');
 const P = () => config.taxi.payments;
 const platformFee = (amount) => Math.round((amount * P().platformFeePercent) / 100);
 const ref = (prefix) => `${prefix}-${Date.now()}-${crypto.randomInt(100000, 999999)}`;
-const notify = (ids, payload) => notificationService.notifyCustomers(ids.filter(Boolean), { type: 'taxi_update', ...payload }).catch(() => 0);
+const notify = (ids, payload) => notificationService.notifyCustomers(ids.filter(Boolean), { type: 'taxi_update', ...payload }).catch(logFailure('taxiMoneyService: notifyCustomers', 0));
 
 class TaxiMoneyService {
   policy() {
@@ -328,12 +329,12 @@ class TaxiMoneyService {
     // A real payout service may send it now; the platform starts on manual (an admin sends it).
     const sent = await activeProvider().send({ amountRwf: amount, destination: { type: 'mobile_money', phone }, reference: String(withdrawal._id) }).catch(() => ({ status: 'manual' }));
     if (sent.status === 'sent') await this.completePayout(withdrawal._id, { reference: sent.providerReference || 'auto' }, null);
-    notificationService.notifyAdmin({
+    runInBackground('taxiMoneyService: notifyAdmin', notificationService.notifyAdmin({
       type: 'payout_requested',
       title: 'Taxi driver payout requested',
       body: `${driver.full_name} asks for ${amount} RWF on ${phone}.`,
       link: '/admin-dashboard/taxi/payouts',
-    }).catch(() => null);
+    }));
     return { id: String(withdrawal._id), amount_rwf: amount, status: 'processing', phone };
   }
 

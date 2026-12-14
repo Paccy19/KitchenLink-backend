@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const crypto = require('crypto');
 const { DAY_MS, HOUR_MS, KIGALI_OFFSET_HOURS, startOfDay, formatKigaliDateTime } = require('../../utils/time');
 const mongoose = require('mongoose');
@@ -291,7 +292,7 @@ class ReservationService {
 
   async #tellGuest(r, title, body) {
     if (!r.customer_id) return;
-    require('../notificationService').notifyCustomers([r.customer_id], { type: 'general', title, body, link: '/reservations' }).catch(() => null);
+    runInBackground('reservationService: notifyCustomers', require('../notificationService').notifyCustomers([r.customer_id], { type: 'general', title, body, link: '/reservations' }));
   }
 
   async confirm(kitchen, id) {

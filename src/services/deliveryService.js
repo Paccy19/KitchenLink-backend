@@ -1,3 +1,4 @@
+const { runInBackground, logFailure } = require('../utils/background');
 /**
  * Delivery workers and the delivery leg of an order: creating it (at
  * placement for immediate orders, else when the food is ready), offering it
@@ -216,7 +217,7 @@ class DeliveryService {
 
     if (assigned) {
       await this.#releaseDriver(delivery.driver_id);
-      notificationService
+      runInBackground('deliveryService: notifyDriver', notificationService
         .notifyDriver(delivery.driver_id, {
           type: 'delivery_cancelled',
           title: 'Order cancelled',
@@ -224,8 +225,7 @@ class DeliveryService {
           orderId: delivery.order_id,
           data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
           sms: true,
-        })
-        .catch(() => null);
+        }));
     }
   }
 
@@ -412,7 +412,7 @@ class DeliveryService {
             ready: isKitchenReady(delivery),
             distanceKm: driver.distance_km,
           })
-          .catch(() => null)
+          .catch(logFailure('deliveryService: notifyDriverOffer'))
       )
     );
 
@@ -482,7 +482,7 @@ class DeliveryService {
         const reassignNote = delivery.pickup_reassign_at
           ? ` If it isn't collected by ${kigaliTime(delivery.pickup_reassign_at)}, it will be given to another delivery worker.`
           : '';
-        notificationService
+        runInBackground('deliveryService: notifyDriver', notificationService
           .notifyDriver(delivery.driver_id, {
             type: 'delivery_late',
             title: 'Late pickup',
@@ -491,10 +491,9 @@ class DeliveryService {
             link: '/driver-dashboard/active',
             data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
             sms: true,
-          })
-          .catch(() => null);
+          }));
         // Support can call a nearby worker and reassign the order.
-        notificationService
+        runInBackground('deliveryService: notifyAdmin', notificationService
           .notifyAdmin({
             type: 'late_pickup',
             title: 'Late pickup',
@@ -502,12 +501,11 @@ class DeliveryService {
             orderId: delivery.order_id,
             link: `/admin-dashboard/deliveries?tab=late`,
             data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
-          })
-          .catch(() => null);
+          }));
         flagged += 1;
       } else if (!delivery.late_pickup?.warned_at && now >= warnAt) {
         await deliveryRepository.update(delivery._id, { 'late_pickup.warned_at': now });
-        notificationService
+        runInBackground('deliveryService: notifyDriver', notificationService
           .notifyDriver(delivery.driver_id, {
             type: 'delivery_pickup_reminder',
             title: `${minutesLeft} minute${minutesLeft === 1 ? '' : 's'} left to collect`,
@@ -518,8 +516,7 @@ class DeliveryService {
             link: '/driver-dashboard/active',
             data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
             sms: true,
-          })
-          .catch(() => null);
+          }));
         warned += 1;
       }
     }
@@ -576,7 +573,7 @@ class DeliveryService {
       note: 'The delivery worker was too late — finding a new one',
     });
 
-    notificationService
+    runInBackground('deliveryService: notifyDriver', notificationService
       .notifyDriver(driverId, {
         type: 'delivery_cancelled',
         title: 'Order taken away — too late',
@@ -584,10 +581,9 @@ class DeliveryService {
         orderId: delivery.order_id,
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number, reason: 'late_pickup' },
         sms: true,
-      })
-      .catch(() => null);
+      }));
     if (order) orderNotifications.findingNewWorker(order);
-    notificationService
+    runInBackground('deliveryService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'late_pickup',
         title: 'Late order re-offered',
@@ -595,8 +591,7 @@ class DeliveryService {
         orderId: delivery.order_id,
         link: `/admin-dashboard/orders?order=${delivery.order_id}`,
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
-      })
-      .catch(() => null);
+      }));
 
     // Everyone nearby (except the late worker) is offered it again.
     await deliveryRepository.setOffers(delivery._id, {
@@ -922,7 +917,7 @@ class DeliveryService {
 
     if (previous) {
       await this.#releaseDriver(previous);
-      notificationService
+      runInBackground('deliveryService: notifyDriver', notificationService
         .notifyDriver(previous, {
           type: 'delivery_cancelled',
           title: lateReason ? 'Order reassigned — you were late' : 'Order reassigned',
@@ -932,12 +927,11 @@ class DeliveryService {
           orderId: delivery.order_id,
           data: { delivery_id: String(delivery._id), order_number: delivery.order_number, reason: lateReason ? 'late_pickup' : 'support' },
           sms: true,
-        })
-        .catch(() => null);
+        }));
     }
 
     await this.#takeSlot(driver._id);
-    notificationService
+    runInBackground('deliveryService: notifyDriver', notificationService
       .notifyDriver(driver._id, {
         type: 'delivery_update',
         title: 'Order assigned to you',
@@ -948,8 +942,7 @@ class DeliveryService {
         link: '/driver-dashboard/active',
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
         sms: true,
-      })
-      .catch(() => null);
+      }));
 
     const updatedOrder = await orderRepository.update(order._id, {
       driver_id: driver._id,
@@ -1407,7 +1400,7 @@ class DeliveryService {
           orderId: delivery.order_id,
           data: { delivery_id: String(delivery._id), order_number: delivery.order_number },
         })
-        .catch(() => null)
+        .catch(logFailure('deliveryService: notifyDriver'))
     );
   }
 

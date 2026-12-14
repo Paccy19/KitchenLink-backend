@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { Order, Vendor, Refund } = require('../../models');
@@ -96,9 +97,8 @@ function parseQuantity(raw, item) {
 
 function tell(order, title, body) {
   if (!order.customer_id) return; // a guest at a table sees it on the table page
-  require('../notificationService')
-    .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title, body })
-    .catch(() => null);
+  runInBackground('orderChangeService: notifyCustomerOrder', require('../notificationService')
+    .notifyCustomerOrder(order.customer_id, { orderId: order._id, orderNumber: order.order_number, title, body }));
 }
 
 const money = (rwf) => `RWF ${Number(rwf || 0).toLocaleString('en-US')}`;
