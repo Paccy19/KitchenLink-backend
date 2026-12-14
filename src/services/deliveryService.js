@@ -237,12 +237,23 @@ class DeliveryService {
    * ready instead, since they may be due hours or days later.
    */
   async handleOrderPlaced(order) {
+    const delivery = await this.prepareOrderPlaced(order);
+    if (!delivery) return null;
+    return this.dispatch({ deliveryId: delivery._id });
+  }
+
+  /**
+   * The first half of handleOrderPlaced, everything that writes to the order:
+   * the kitchen's own couriers get it first (when the kitchen chose so),
+   * otherwise its delivery is created and linked to it (order.delivery_id).
+   * Returns that delivery, or null when no platform worker is needed. Then
+   * dispatch() offers it to drivers (in-app + SMS), which never touches the order.
+   */
+  async prepareOrderPlaced(order) {
     if (!order || usesHandoverCode(order)) return null; // collected, or the kitchen brings it
     if (order.order_type && order.order_type !== 'immediate') return null;
-    // The kitchen's own couriers get it first (when the kitchen chose so).
     if (await courierOfferService.holdForKitchen(order, { ready: false })) return null;
-    const delivery = await this.ensureDeliveryForOrder(order, { ready: false });
-    return this.dispatch({ deliveryId: delivery._id });
+    return this.ensureDeliveryForOrder(order, { ready: false });
   }
 
   /** Called by the vendor order flow when an order becomes "ready". */

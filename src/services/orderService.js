@@ -483,9 +483,21 @@ class OrderService {
     return { payment_methods: methods };
   }
 
-  /** Offers a newly paid immediate order to nearby delivery workers (a failure is logged, never thrown). */
-  #offerToDrivers(order) {
-    return deliveryService.handleOrderPlaced(order).catch((error) =>
+  /**
+   * A newly paid immediate order and delivery workers. Its delivery is
+   * created and linked to the order (delivery_id) before the customer is
+   * answered, so the order is complete (#16). Offering it to nearby workers
+   * (in-app + SMS) runs in the background: it never writes to the order, and
+   * a slow SMS provider must not hold up the payment. Failures are logged,
+   * never thrown.
+   */
+  async #offerToDrivers(order) {
+    const delivery = await deliveryService.prepareOrderPlaced(order).catch((error) => {
+      console.error(`[delivery] could not create the delivery of ${order?.order_number}:`, error.message);
+      return null;
+    });
+    if (!delivery) return;
+    deliveryService.dispatch({ deliveryId: delivery._id }).catch((error) =>
       console.error(`[delivery] could not offer ${order?.order_number} to delivery workers:`, error.message)
     );
   }
@@ -817,8 +829,7 @@ class OrderService {
     await invoiceService.ensureForOrder(order._id).catch((error) =>
       console.error(`[invoice] could not create the invoice of ${order?.order_number}:`, error.message)
     );
-    // Done before the customer is answered: it writes to the order (delivery_id),
-    // which would otherwise race a change the customer makes straight away.
+    // Its delivery is linked before the customer is answered (see #offerToDrivers).
     await this.#offerToDrivers(order);
     // Store products in it: whoever handles store orders hears about it (alert + the dashboard's ring).
     const storeLines = (order.items || []).filter((i) => i.item_type === 'product');
