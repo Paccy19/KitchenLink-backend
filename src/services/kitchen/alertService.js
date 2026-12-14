@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const parsePagination = require('../../utils/pagination');
 const { parseObjectId, parseOptionalText, parseRequiredText } = require('../../utils/vendorValidators');
@@ -168,7 +169,7 @@ class InboxService {
       throw ApiError.badRequest('Choose who receives the message.', { to: 'everyone, people, roles or departments' });
     }
     const n = await StaffNotification.create({ vendor_id: kitchen.vendorId, kind: 'message', title, body: text, recipients, created_by: kitchen.actor, read_by: [meKey(kitchen)] });
-    require('./activityService').record(kitchen, { action: 'notification.sent', target_type: 'notification', target_id: n._id, summary: `Sent "${title}" to the team` });
+    runInBackground('alertService: record', require('./activityService').record(kitchen, { action: 'notification.sent', target_type: 'notification', target_id: n._id, summary: `Sent "${title}" to the team` }));
     return serialize(n.toObject(), meKey(kitchen));
   }
 

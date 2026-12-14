@@ -69,7 +69,7 @@ class OrderOpsService {
     ).lean();
     if (!saved) throw ApiError.conflict('This order was just changed by someone else. Refresh and try again.', 'ORDER_CHANGED');
     await invoiceService.syncOrderLines(order._id);
-    activity.record(kitchen, { action: 'order.edited', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${note}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'order.edited', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${note}` }));
     const vendor = await mongoose.model('Vendor').findById(order.vendor_id);
     await ticketService.syncParent(vendor, saved);
     return Order.findById(order._id).lean();
@@ -99,7 +99,7 @@ class OrderOpsService {
     const priority = String(body.priority || '');
     if (!PRIORITIES.includes(priority)) throw ApiError.badRequest('Priority is normal, high or urgent.', { priority: 'expected normal, high or urgent' });
     await Order.updateOne({ _id: order._id }, { $set: { priority } });
-    activity.record(kitchen, { action: 'order.priority', target_type: 'order', target_id: order._id, summary: `${order.order_number} set to ${priority} priority` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'order.priority', target_type: 'order', target_id: order._id, summary: `${order.order_number} set to ${priority} priority` }));
     if (priority === 'urgent') await alerts.emit(kitchen.vendorId, 'order_alerts', { title: `Urgent: ${order.order_number}`, body: order.table?.label ? `For ${order.table.label}` : 'Marked urgent', link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue' });
     return this.view(kitchen, order._id);
   }
@@ -115,12 +115,12 @@ class OrderOpsService {
       assigned = { type: 'staff', id: String(staff._id), name: staff.name };
     }
     await Order.updateOne({ _id: order._id }, { $set: { assigned_staff: assigned } });
-    activity.record(kitchen, {
+    runInBackground('orderOpsService: record', activity.record(kitchen, {
       action: 'order.assigned',
       target_type: 'order',
       target_id: order._id,
       summary: assigned ? `${order.order_number} given to ${assigned.name}` : `${order.order_number} no longer assigned`,
-    });
+    }));
     if (assigned) await alerts.toStaff(kitchen.vendorId, assigned.id, { title: `${order.order_number} is yours`, body: order.table?.label || config.orders.fulfillmentLabels[order.fulfillment || 'delivery'], link: '/vendor-dashboard/service' });
     return this.view(kitchen, order._id);
   }
@@ -240,7 +240,7 @@ class OrderOpsService {
     ).lean();
     if (!saved) throw ApiError.conflict('This order was just changed by someone else. Refresh and try again.', 'ORDER_CHANGED');
     await invoiceService.syncOrderLines(order._id);
-    activity.record(kitchen, { action: 'order.item_moved', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${item.name} → ${ticket.department_name}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'order.item_moved', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${item.name} → ${ticket.department_name}` }));
     return this.view(kitchen, order._id);
   }
 
@@ -276,7 +276,7 @@ class OrderOpsService {
     } else {
       throw ApiError.conflict('Only completed dine-in orders, or cancelled ones not yet paid, can be reopened.', 'ORDER_NOT_REOPENABLE');
     }
-    activity.record(kitchen, { action: 'order.reopened', target_type: 'order', target_id: order._id, summary: `Reopened ${order.order_number}: ${reason}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'order.reopened', target_type: 'order', target_id: order._id, summary: `Reopened ${order.order_number}: ${reason}` }));
     return this.view(kitchen, order._id);
   }
 
@@ -319,7 +319,7 @@ class OrderOpsService {
         await invoiceService.attachDineInOrder({ ...(await Order.findById(order._id).lean()) }, table);
       }
     }
-    activity.record(kitchen, { action: 'order.table_changed', target_type: 'order', target_id: order._id, summary: from ? `${order.order_number} moved from ${from} to ${table.label}` : `${order.order_number} assigned to ${table.label}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'order.table_changed', target_type: 'order', target_id: order._id, summary: from ? `${order.order_number} moved from ${from} to ${table.label}` : `${order.order_number} assigned to ${table.label}` }));
     return this.view(kitchen, order._id);
   }
 
@@ -334,7 +334,7 @@ class OrderOpsService {
       { returnDocument: 'after' }
     ).lean();
     if (!claimed) throw ApiError.conflict(`${order.collector?.name || 'Someone else'} is already collecting this order.`, 'ALREADY_CLAIMED');
-    activity.record(kitchen, { action: 'service.claimed', target_type: 'order', target_id: order._id, summary: `${kitchen.actor.name} is collecting ${order.order_number}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'service.claimed', target_type: 'order', target_id: order._id, summary: `${kitchen.actor.name} is collecting ${order.order_number}` }));
     return this.view(kitchen, order._id);
   }
 
@@ -371,7 +371,7 @@ class OrderOpsService {
       );
       if (!done.modifiedCount) throw ApiError.conflict('This order changed. Refresh and try again.', 'ORDER_CHANGED');
     }
-    activity.record(kitchen, { action: 'delivery.assigned', target_type: 'order', target_id: order._id, summary: `${staff.name} delivers ${order.order_number}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'delivery.assigned', target_type: 'order', target_id: order._id, summary: `${staff.name} delivers ${order.order_number}` }));
     await courierOffers.tellAssigned(order, staff);
   }
 
@@ -419,7 +419,7 @@ class OrderOpsService {
       done = await courierOffers.releaseToPlatform(order._id, { reason });
       if (!done) throw ApiError.conflict('KitchenLink delivery workers already have this order.', 'ALREADY_RELEASED');
     }
-    activity.record(kitchen, { action: 'delivery.released', target_type: 'order', target_id: order._id, summary: `${order.order_number} sent to KitchenLink delivery workers` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'delivery.released', target_type: 'order', target_id: order._id, summary: `${order.order_number} sent to KitchenLink delivery workers` }));
     return this.view(kitchen, order._id);
   }
 
@@ -428,7 +428,7 @@ class OrderOpsService {
     const order = await this.#load(kitchen, orderId);
     if (!order.kitchen_courier) throw ApiError.conflict('No courier is assigned.', 'NO_COURIER');
     await Order.updateOne({ _id: order._id }, { $set: { kitchen_courier: null }, $push: { status_history: { status: order.status, at: new Date(), note: 'Courier unassigned' } } });
-    activity.record(kitchen, { action: 'delivery.unassigned', target_type: 'order', target_id: order._id, summary: `No courier for ${order.order_number} any more` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: 'delivery.unassigned', target_type: 'order', target_id: order._id, summary: `No courier for ${order.order_number} any more` }));
     return this.view(kitchen, order._id);
   }
 
@@ -491,7 +491,7 @@ class OrderOpsService {
       runInBackground('orderOpsService: notifyCustomers', require('../notificationService')
         .notifyCustomers([order.customer_id], { type: 'order_update', title: status === 'collected' ? 'Your order has left the kitchen' : 'Your order is on the way', body: `${order.kitchen_courier.name} is bringing ${order.order_number}.`, link: `/orders/${order._id}` }));
     }
-    activity.record(kitchen, { action: `delivery.${status}`, target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${order.kitchen_courier.name} ${label}` });
+    runInBackground('orderOpsService: record', activity.record(kitchen, { action: `delivery.${status}`, target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${order.kitchen_courier.name} ${label}` }));
     if (mine && !kitchen.can('delivery.track') && !kitchen.can('orders.view')) {
       // A kitchen driver sees their delivery, not the order's money.
       const fresh = await Order.findById(order._id).select('order_number status kitchen_courier').lean();

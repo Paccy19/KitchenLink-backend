@@ -303,7 +303,7 @@ class ReservationService {
       await this.#assertTableFree(kitchen.vendorId, r.table_id, new Date(r.starts_at), new Date(r.ends_at), rules.buffer_minutes, r._id);
     }
     const saved = await this.#move(r, 'confirmed', { confirmed_at: new Date() }, { by: kitchen.actor.name });
-    this.#tellGuest(saved, 'Your table is booked', `${saved.party_size} guests, ${formatKigaliDateTime(saved.starts_at)}.`);
+    runInBackground('reservationService: #tellGuest', this.#tellGuest(saved, 'Your table is booked', `${saved.party_size} guests, ${formatKigaliDateTime(saved.starts_at)}.`));
     await activity.record(kitchen, { action: 'reservation.confirmed', target_type: 'reservation', target_id: r._id, summary: `Confirmed ${r.name}` });
     return serialize(saved);
   }
@@ -315,7 +315,7 @@ class ReservationService {
     const set = { cancelled_at: new Date() };
     if ((r.deposit?.paid_rwf || 0) > 0) Object.assign(set, { 'deposit.status': 'refunded', 'deposit.settled_at': new Date(), 'deposit.note': 'Booking declined: give the deposit back' });
     const saved = await this.#move(r, 'rejected', set, { by: kitchen.actor.name, note: reason });
-    this.#tellGuest(saved, 'Your booking could not be accepted', reason || 'The kitchen is fully booked at that time.');
+    runInBackground('reservationService: #tellGuest', this.#tellGuest(saved, 'Your booking could not be accepted', reason || 'The kitchen is fully booked at that time.'));
     await activity.record(kitchen, { action: 'reservation.rejected', target_type: 'reservation', target_id: r._id, summary: `Declined ${r.name}${reason ? `: ${reason}` : ''}` });
     return serialize(saved);
   }
@@ -419,7 +419,7 @@ class ReservationService {
     const { rules } = await this.settings(kitchen.vendorId);
     const set = { cancelled_at: new Date(), ...this.#depositOnCancel(r, rules, body, kitchen) };
     const saved = await this.#move(r, 'cancelled', set, { by: kitchen.actor.name, note: parseOptionalText(body.reason, { field: 'reason', max: 200 }) || '' });
-    this.#tellGuest(saved, 'Your booking was cancelled', `${formatKigaliDateTime(saved.starts_at)}.`);
+    runInBackground('reservationService: #tellGuest', this.#tellGuest(saved, 'Your booking was cancelled', `${formatKigaliDateTime(saved.starts_at)}.`));
     await activity.record(kitchen, { action: 'reservation.cancelled', target_type: 'reservation', target_id: r._id, summary: `Cancelled ${r.name}${set['deposit.status'] ? ` (deposit ${set['deposit.status']})` : ''}` });
     return serialize(saved);
   }
@@ -653,7 +653,7 @@ class ReservationService {
       link: '/vendor-dashboard/reservations',
       permission: rules.require_confirmation ? 'reservations.confirm' : 'reservations.view',
     });
-    activity.recordSystem(vendor._id, { action: 'reservation.online', target_type: 'reservation', target_id: r._id, summary: `${name} booked online for ${party}` }, { type: 'guest', id: null, name });
+    runInBackground('reservationService: recordSystem', activity.recordSystem(vendor._id, { action: 'reservation.online', target_type: 'reservation', target_id: r._id, summary: `${name} booked online for ${party}` }, { type: 'guest', id: null, name }));
     return { ...serialize(r.toObject(), { publicView: true }), kitchen: { id: String(vendor._id), name: vendor.name }, token };
   }
 
@@ -706,7 +706,7 @@ class ReservationService {
       if (!claimed.modifiedCount) continue;
       sent += 1;
       await alerts.emit(r.vendor_id, 'reservations', { title: `Arriving soon: ${r.name} (${r.party_size})`, body: `${formatKigaliDateTime(r.starts_at)}${r.table_label ? ` · ${r.table_label}` : ' · no table yet'}${r.preorder_items?.length ? ' · has a pre-order' : ''}`, link: '/vendor-dashboard/floor', permission: 'tables.seat' });
-      this.#tellGuest(r, 'See you soon', `Your table for ${r.party_size} is booked for ${formatKigaliDateTime(r.starts_at)}.`);
+      runInBackground('reservationService: #tellGuest', this.#tellGuest(r, 'See you soon', `Your table for ${r.party_size} is booked for ${formatKigaliDateTime(r.starts_at)}.`));
     }
     return sent;
   }

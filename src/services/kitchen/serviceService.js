@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId } = require('../../utils/vendorValidators');
@@ -176,7 +177,7 @@ class ServiceService {
       { arrayFilters: [{ 'it._id': { $in: ids }, 'it.service_status': 'waiting_collection' }] }
     );
     if (!result.modifiedCount) throw ApiError.conflict('Someone else just collected these items. Refresh the board.', 'ITEMS_CHANGED');
-    activity.record(kitchen, { action: 'service.collected', target_type: 'order', target_id: order._id, summary: `Collected ${ids.length} item${ids.length === 1 ? '' : 's'} for ${destination(order).label}` });
+    runInBackground('serviceService: record', activity.record(kitchen, { action: 'service.collected', target_type: 'order', target_id: order._id, summary: `Collected ${ids.length} item${ids.length === 1 ? '' : 's'} for ${destination(order).label}` }));
     return this.#fresh(kitchen, order._id);
   }
 
@@ -222,7 +223,7 @@ class ServiceService {
       { arrayFilters: [{ 'it._id': { $in: ids }, 'it.collected_at': null }] }
     );
     await this.completeIfDone(order._id);
-    activity.record(kitchen, { action: 'service.served', target_type: 'order', target_id: order._id, summary: `Served ${ids.length} item${ids.length === 1 ? '' : 's'} at ${destination(order).label}` });
+    runInBackground('serviceService: record', activity.record(kitchen, { action: 'service.served', target_type: 'order', target_id: order._id, summary: `Served ${ids.length} item${ids.length === 1 ? '' : 's'} at ${destination(order).label}` }));
     return this.#fresh(kitchen, order._id);
   }
 
@@ -241,7 +242,7 @@ class ServiceService {
       },
       { returnDocument: 'after' }
     ).lean();
-    if (done) orderNotifications.completed(done);
+    if (done) runInBackground('serviceService: completed', orderNotifications.completed(done));
     return Boolean(done);
   }
 

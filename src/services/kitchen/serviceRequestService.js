@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId, parseOptionalText } = require('../../utils/vendorValidators');
 const { ServiceRequest, TableSession, KitchenStaff } = require('../../models');
@@ -108,7 +109,7 @@ class ServiceRequestService {
     const set = { status, handled_by: kitchen.actor, [`${status === 'done' ? 'done' : 'acknowledged'}_at`]: new Date() };
     const saved = await ServiceRequest.findOneAndUpdate({ _id: id, vendor_id: kitchen.vendorId }, { $set: set }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.notFound('Request not found.', 'REQUEST_NOT_FOUND');
-    activity.record(kitchen, { action: `service.request_${status}`, target_type: 'table', target_id: saved.table_id, summary: `${saved.table_label}: ${KINDS[saved.kind]} → ${status}` });
+    runInBackground('serviceRequestService: record', activity.record(kitchen, { action: `service.request_${status}`, target_type: 'table', target_id: saved.table_id, summary: `${saved.table_label}: ${KINDS[saved.kind]} → ${status}` }));
     return serialize(saved);
   }
 

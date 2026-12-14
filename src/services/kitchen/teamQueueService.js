@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const mongoose = require('mongoose');
 const { KIGALI_OFFSET_HOURS, startOfDay } = require('../../utils/time');
 const ApiError = require('../../utils/ApiError');
@@ -333,7 +334,7 @@ class TeamQueueService {
       link: '/vendor-dashboard/inbox',
       recipients: { staff_ids: await this.#managerIds(order.vendor_id, ticket), admins: true },
     }).catch((error) => console.error('[team queue] could not alert the managers:', error.message));
-    activity.record(kitchen, { action: 'ticket.declined', target_type: 'order', target_id: order._id, summary: `${ticket.code} declined: ${label}${note ? ` (${note})` : ''}`, department_id: ticket.department_id });
+    runInBackground('teamQueueService: record', activity.record(kitchen, { action: 'ticket.declined', target_type: 'order', target_id: order._id, summary: `${ticket.code} declined: ${label}${note ? ` (${note})` : ''}`, department_id: ticket.department_id }));
     return this.#result(kitchen, order._id, ticket._id);
   }
 
@@ -417,7 +418,7 @@ class TeamQueueService {
       { arrayFilters }
     );
     if (!result.modifiedCount) throw ApiError.conflict('Someone else just updated this ticket. Refresh and try again.', 'TICKET_CHANGED');
-    activity.record(kitchen, { action: `ticket.override_${status}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} → ${status} (${note})`, department_id: ticket.department_id });
+    runInBackground('teamQueueService: record', activity.record(kitchen, { action: `ticket.override_${status}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} → ${status} (${note})`, department_id: ticket.department_id }));
   }
 
   /** Staff who count as managers for this ticket (same rule as the queue's buttons). */

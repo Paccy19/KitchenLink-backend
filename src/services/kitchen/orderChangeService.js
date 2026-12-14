@@ -188,7 +188,7 @@ class OrderChangeService {
       departmentId: ticket?.department_id || null,
     });
     await this.#tellServer(order, title, 'The kitchen is answering.');
-    activity.recordSystem(order.vendor_id, { action: 'order.change_asked', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${title}` }, actor);
+    runInBackground('orderChangeService: recordSystem', activity.recordSystem(order.vendor_id, { action: 'order.change_asked', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${title}` }, actor));
     return { result: 'asked', refund_rwf: 0 };
   }
 
@@ -256,7 +256,7 @@ class OrderChangeService {
       accept ? (refund ? `${money(refund)} goes back to you.` : 'Your bill was updated.') : reason || "The kitchen couldn't stop it in time, so it stays on your order."
     );
     await this.#tellServer(order, `${order.table?.label || order.order_number}: ${accept ? summary : `kept ${request.item_name} (too late)`}`, `Answered by ${kitchen.actor.name}.`);
-    activity.record(kitchen, { action: accept ? 'order.change_approved' : 'order.change_declined', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${accept ? summary : `kept ${request.item_name}`}`, department_id: ticket?.department_id || null });
+    runInBackground('orderChangeService: record', activity.record(kitchen, { action: accept ? 'order.change_approved' : 'order.change_declined', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${accept ? summary : `kept ${request.item_name}`}`, department_id: ticket?.department_id || null }));
     // Only the answer: department staff don't see the order's prices.
     const fresh = await Order.findById(order._id).lean();
     return { change: serialize(fresh).find((r) => r.id === String(rid)), order_status: fresh.status };
@@ -348,7 +348,7 @@ class OrderChangeService {
     if (refund) await require('../refundService').openItemRefund(saved, { amountRwf: refund, reason: note, kind: 'order_change' });
     await require('./invoiceService').syncOrderLines(order._id).catch(() => null);
     await require('./ticketService').syncParent(vendor, saved);
-    activity.recordSystem(order.vendor_id, { action: 'order.edited', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${note}` }, actor || { type: 'customer', name: 'Customer' });
+    runInBackground('orderChangeService: recordSystem', activity.recordSystem(order.vendor_id, { action: 'order.edited', target_type: 'order', target_id: order._id, summary: `${order.order_number}: ${note}` }, actor || { type: 'customer', name: 'Customer' }));
     return { order: await Order.findById(order._id).lean(), refund };
   }
 

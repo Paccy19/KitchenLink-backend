@@ -1,3 +1,4 @@
+const { runInBackground } = require('../../utils/background');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
@@ -460,7 +461,7 @@ class InvoiceService {
 ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoice.refunded_rwf ? `<tr><td>Refunded</td><td class="r">− ${esc(rwf(invoice.refunded_rwf))}</td></tr>` : ''}</table>` : ''}
 <table><tr class="t"><td>${due ? 'Still to pay' : 'Paid in full'}</td><td class="r">${due ? esc(rwf(due)) : ''}</td></tr></table>
 <p class="m" style="text-align:center;margin-top:24px">Thank you · KitchenLink</p></body></html>`;
-    activity.record(kitchen, { action: receipt ? 'invoice.receipt' : 'invoice.printed', target_type: 'invoice', target_id: invoice._id, summary: `${receipt ? 'Receipt' : 'Invoice'} ${invoice.invoice_number} printed or downloaded` });
+    runInBackground('invoiceService: record', activity.record(kitchen, { action: receipt ? 'invoice.receipt' : 'invoice.printed', target_type: 'invoice', target_id: invoice._id, summary: `${receipt ? 'Receipt' : 'Invoice'} ${invoice.invoice_number} printed or downloaded` }));
     return { filename: `${receipt ? 'receipt' : 'invoice'}-${invoice.invoice_number}.html`, html };
   }
 
