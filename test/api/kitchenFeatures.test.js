@@ -211,7 +211,6 @@ test('customers and loyalty: earn on a paid bill, spend points, personal discoun
   const order = await Order.findById(placed.order.id).lean();
   let bill = ok(await api('PUT', `/vendor/invoices/${order.invoice_id}/customer`, { token: owner, body: { customer_id: regular.id } }));
   ok(await api('POST', `/vendor/invoices/${bill.id}/payments`, { token: owner, body: { amount_rwf: bill.balance_due_rwf, idempotency_key: 'test-payment-key-0004', method: 'cash' } }));
-  await new Promise((resolve) => setTimeout(resolve, 200));
   let profile = ok(await api('GET', `/vendor/customers/${regular.id}`, { token: owner }));
   assert.ok(profile.loyalty_points >= 10, `earned points, got ${profile.loyalty_points}`);
   // Spend 5 points (RWF 500) on the next bill, with a 10% standing discount.
