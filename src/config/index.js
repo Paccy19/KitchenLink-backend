@@ -108,6 +108,20 @@ const config = {
       candidateLimit: numberFromEnv(process.env.TAXI_CANDIDATE_LIMIT, 60),
       resultLimit: numberFromEnv(process.env.TAXI_RESULT_LIMIT, 20),
     },
+    // TAXI and MOVE IN/OUT hires: the customer picks an available vehicle and
+    // pays the road distance from pickup to drop-off at its type's price per km.
+    hire: {
+      ratePerKmRwf: {
+        car: numberFromEnv(process.env.TAXI_HIRE_CAR_RWF_PER_KM, 900),
+        rifani: numberFromEnv(process.env.TAXI_HIRE_RIFANI_RWF_PER_KM, 1500),
+        pickup: numberFromEnv(process.env.TAXI_HIRE_PICKUP_RWF_PER_KM, 1800),
+        truck: numberFromEnv(process.env.TAXI_HIRE_TRUCK_RWF_PER_KM, 2000),
+      },
+      // A driver counts as available this long after their last position (minutes).
+      availableForMinutes: numberFromEnv(process.env.TAXI_HIRE_AVAILABLE_MINUTES, 20),
+      // Vehicles farther than this from the pickup are not listed (km).
+      searchRadiusKm: numberFromEnv(process.env.TAXI_HIRE_RADIUS_KM, 25),
+    },
     // Money and policies.
     payments: {
       // KitchenLink's share of each seat contribution.

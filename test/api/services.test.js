@@ -54,10 +54,11 @@ test('business types: food by default, grocery or all on request', async () => {
   assert.deepEqual(all.services.map((s) => s.code), ['food', 'grocery', 'taxi']);
 });
 
-test('home services: three, taxi not open yet', async () => {
+test('home services: four (marketplace the fourth), taxi not open yet', async () => {
   const res = await api('GET', '/home/services');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.services.map((s) => s.code), ['food', 'grocery', 'taxi']);
+  assert.deepEqual(res.body.services.map((s) => s.code), ['food', 'grocery', 'taxi', 'marketplace']);
+  assert.equal(res.body.services.find((s) => s.code === 'marketplace').available, true);
   const taxi = res.body.services.find((s) => s.code === 'taxi');
   assert.equal(taxi.available, false);
   assert.equal(taxi.status, 'coming_soon');

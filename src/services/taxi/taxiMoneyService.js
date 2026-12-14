@@ -43,8 +43,10 @@ class TaxiMoneyService {
   }
 
   /** The fee a passenger would pay to cancel now (0 when free). */
-  cancellationFee(booking, departureAt, now = Date.now()) {
+  cancellationFee(booking, departureAt, now = Date.now(), { hire = false } = {}) {
     if (!['confirmed', 'driver_arriving'].includes(booking.status)) return 0;
+    // A hire (TAXI, MOVE IN/OUT) is free to cancel until the driver is on the way.
+    if (hire) return booking.status === 'driver_arriving' ? Math.round((booking.contribution_rwf * P().lateCancelFeePercent) / 100) : 0;
     const minutesLeft = (new Date(departureAt).getTime() - now) / 60000;
     if (minutesLeft >= P().freeCancelMinutes) return 0;
     return Math.round((booking.contribution_rwf * P().lateCancelFeePercent) / 100);
@@ -114,8 +116,10 @@ class TaxiMoneyService {
     ).lean();
     if (booked) {
       booking = booked;
-      runInBackground('taxiMoneyService: notify', notify([booking.driver_customer_id], { title: 'New passenger', body: `${booking.reference}: ${booking.seats} seat${booking.seats === 1 ? '' : 's'} booked and paid.`, link: `/taxi/drive/journeys/${booking.journey_id}` }));
-      runInBackground('taxiMoneyService: notify', notify([booking.passenger_customer_id], { title: 'Your seat is booked', body: `${booking.reference}: show your pickup code to the driver when you get in.`, link: `/taxi/bookings/${booking._id}` }));
+      runInBackground('taxiMoneyService: notify', notify([booking.driver_customer_id], ['taxi', 'move'].includes(booking.service)
+        ? { title: booking.service === 'move' ? 'New moving job' : 'New taxi hire', body: `${booking.reference}: paid. Start the trip and go to ${booking.pickup?.label || 'the pickup'}.`, link: `/taxi/drive/journeys/${booking.journey_id}` }
+        : { title: 'New passenger', body: `${booking.reference}: ${booking.seats} seat${booking.seats === 1 ? '' : 's'} booked and paid.`, link: `/taxi/drive/journeys/${booking.journey_id}` }));
+      runInBackground('taxiMoneyService: notify', notify([booking.passenger_customer_id], { title: ['taxi', 'move'].includes(booking.service) ? 'Your driver is booked' : 'Your seat is booked', body: `${booking.reference}: show your pickup code to the driver when you get in.`, link: `/taxi/bookings/${booking._id}` }));
     }
     await Transaction.create({
       type: 'taxi_payment',

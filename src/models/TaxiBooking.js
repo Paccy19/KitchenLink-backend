@@ -21,6 +21,8 @@ const taxiBookingSchema = new mongoose.Schema(
     ride_request_id: { type: ObjectId, ref: 'TaxiRideRequest', default: null },
     // 'passenger' asked for a seat, or 'driver' offered one to a ride request.
     initiated_by: { type: String, enum: ['passenger', 'driver'], default: 'passenger' },
+    // The journey's service: 'ride', 'taxi' or 'move' (for My rides' filter).
+    service: { type: String, enum: ['ride', 'taxi', 'move'], default: 'ride' },
     seats: { type: Number, min: 1, required: true },
     pickup: { type: point, required: true },
     dropoff: { type: point, required: true },
@@ -65,7 +67,8 @@ const taxiBookingSchema = new mongoose.Schema(
     // Ratings, one each way, after the ride.
     rating_by_passenger: { stars: { type: Number, min: 1, max: 5 }, comment: { type: String, default: '' }, at: Date },
     rating_by_driver: { stars: { type: Number, min: 1, max: 5 }, comment: { type: String, default: '' }, at: Date },
-    // Messages between passenger and driver (no phone numbers are shared).
+    // Messages between passenger and driver (phone numbers are hidden in messages;
+    // during the trip the passenger sees the driver's number to call them).
     messages: [
       {
         from: { type: String, enum: ['passenger', 'driver', 'system'], required: true },

@@ -154,7 +154,7 @@ The kitchen endpoints below are under `/vendor` and need a kitchen session. `API
 | --- | --- |
 | Modules | `GET /vendor/modules`; `PUT /vendor/modules/:key` (kitchen administrators); `GET /vendors/:vendor_id/modules` (public) |
 | Store (kitchen) | `/vendor/store/categories` (CRUD); `/vendor/store/products` (CRUD, multipart `image`); `/vendor/store/products/:product_id/images`; `/vendor/store/products/:product_id/stock`; `GET /vendor/store/orders`; `PATCH /vendor/store/orders/:order_id/status` (the store ticket) |
-| Store (customers) | `GET /vendors/:vendor_id/store`; `GET /vendors/:vendor_id/store/products/:product_id`. Buying is `POST /cart` and `POST /orders/checkout`. |
+| Store (customers) | `GET /vendors/:vendor_id/store`; `GET /vendors/:vendor_id/store/products/:product_id`; `GET /marketplace/products` (MARKETPLACE, the fourth home service: every food kitchen store's published products, each with its kitchen). Buying is `POST /cart` and `POST /orders/checkout`. |
 | Programmes (kitchen) | `/vendor/programmes`, `/vendor/cohorts` (CRUD); `/vendor/cohorts/:cohort_id/attendance`; `/vendor/programme-applications` (list, get, `POST /:id/decision`); `/vendor/participants` (list, get, `PATCH`). Fees: `/vendor/invoices/:invoice_id/payments` and `/refunds`. |
 | Programmes (public and customers) | `GET /vendors/:vendor_id/programmes[/:programme_id]`; `POST /vendors/:vendor_id/programme-applications`; `GET /programme-applications`; `POST /programme-applications/:id/withdraw` |
 | Reports | `GET /vendor/reports/catalogue`; `GET /vendor/reports/preview`; `GET /vendor/reports/export/pdf` and `/excel`; `/vendor/reports/saved` (list, save, get, delete, `/pdf`, `/excel`) |

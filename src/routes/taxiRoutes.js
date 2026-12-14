@@ -17,6 +17,7 @@ const optionalCustomer = (req, res, next) => (req.headers.authorization ? requir
 const searchLimit = rateLimit({ windowMs: 60 * 1000, max: 60, code: 'TAXI_RATE_LIMITED', message: 'Too many searches. Please wait a moment.' });
 const routeLimit = rateLimit({ windowMs: 60 * 1000, max: 20, code: 'TAXI_RATE_LIMITED', message: 'Too many route requests. Please wait a moment.' });
 const writeLimit = rateLimit({ windowMs: 60 * 1000, max: Number(process.env.TAXI_WRITE_RATE_MAX) || 120, code: 'TAXI_RATE_LIMITED', message: 'Too many changes in a minute. Please wait a moment.' });
+const locationLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'TAXI_RATE_LIMITED', message: 'Location updates are too frequent.' });
 const driverFiles = upload.taxiDriver.fields([
   { name: 'licence', maxCount: 1 },
   { name: 'national_id', maxCount: 1 },
@@ -30,6 +31,11 @@ router.get('/status', json(() => taxiService.status()));
 // Driver mode (same customer account).
 router.get('/driver', requireAuth, json((req) => taxiService.getDriver(req.customer)));
 router.post('/driver', requireAuth, writeLimit, driverFiles, json((req) => taxiService.applyDriver(req.customer, req.body, req.files || {}), 201));
+// TAXI and MOVE IN/OUT hires: the driver says they are available; the customer
+// finds the vehicles of a type near them and hires one.
+router.put('/driver/availability', requireAuth, locationLimit, json((req) => taxiService.setAvailability(req.customer, req.body)));
+router.post('/hire/vehicles', optionalCustomer, routeLimit, json((req) => taxiService.hireVehicles(req.customer || null, req.body)));
+router.post('/hire', requireAuth, writeLimit, json((req) => taxiService.hire(req.customer, req.body), 201));
 router.get('/driver/journeys', requireAuth, json((req) => taxiService.myJourneys(req.customer, req.query)));
 
 // Journeys.
@@ -40,7 +46,6 @@ router.patch('/journeys/:journey_id', requireAuth, writeLimit, json((req) => tax
 router.post('/journeys/:journey_id/publish', requireAuth, writeLimit, json((req) => taxiService.publishJourney(req.customer, req.params.journey_id)));
 router.post('/journeys/:journey_id/cancel', requireAuth, writeLimit, json((req) => taxiService.cancelJourney(req.customer, req.params.journey_id, req.body)));
 // The trip.
-const locationLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'TAXI_RATE_LIMITED', message: 'Location updates are too frequent.' });
 router.post('/journeys/:journey_id/start', requireAuth, writeLimit, json((req) => taxiService.startJourney(req.customer, req.params.journey_id)));
 router.post('/journeys/:journey_id/location', requireAuth, locationLimit, json((req) => taxiService.updateLocation(req.customer, req.params.journey_id, req.body)));
 router.post('/journeys/:journey_id/complete', requireAuth, writeLimit, json((req) => taxiService.completeJourney(req.customer, req.params.journey_id)));

@@ -28,6 +28,16 @@ const taxiDriverSchema = new mongoose.Schema(
       year: { type: Number, min: 1980, default: null },
       // Passenger seats (the driver not counted).
       seats: { type: Number, min: 1, max: 8, required: true },
+      // 'car' (rides and TAXI hires), or a MOVE IN/OUT vehicle: 'rifani', 'pickup' (e.g. a Hilux), 'truck'.
+      kind: { type: String, enum: ['car', 'rifani', 'pickup', 'truck'], default: 'car' },
+    },
+    // Taking TAXI / MOVE IN/OUT hires now: switched on by the driver, with their
+    // last position (sent while their Drive page is open).
+    availability: {
+      on: { type: Boolean, default: false },
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+      at: { type: Date, default: null },
     },
     // The driving licence (private files: admins only); older applications also
     // have a national ID, vehicle registration or insurance.

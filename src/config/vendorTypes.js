@@ -18,7 +18,7 @@ const ApiError = require('../utils/ApiError');
 const SERVICES = [
   { code: 'food', label: 'Food', seller_label: 'Kitchen', description: 'Meals from kitchens, restaurants and home cooks.' },
   { code: 'grocery', label: 'Groceries', seller_label: 'Grocery shop', description: 'Fresh food and everyday groceries from shops near you.' },
-  { code: 'taxi', label: 'Taxi', seller_label: 'Driver', description: 'Share a ride with drivers going your way.' },
+  { code: 'taxi', label: 'Taxi', seller_label: 'Driver', description: 'A taxi, a shared ride, or a vehicle to move your things.' },
 ];
 const SERVICE_CODES = SERVICES.map((service) => service.code);
 const SELLER_SERVICES = ['food', 'grocery'];

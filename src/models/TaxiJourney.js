@@ -20,6 +20,11 @@ const taxiJourneySchema = new mongoose.Schema(
     reference: { type: String, required: true, unique: true },
     driver_id: { type: ObjectId, ref: 'TaxiDriver', required: true },
     driver_customer_id: { type: ObjectId, ref: 'Customer', required: true, index: true },
+    // 'ride' (a trip the driver posted, seats for anyone going that way), or a
+    // hire: 'taxi' (a car) or 'move' (a rifani, pickup or truck), made for one
+    // customer who picked this driver. Older journeys have no value: rides.
+    service: { type: String, enum: ['ride', 'taxi', 'move'], default: 'ride' },
+    vehicle_kind: { type: String, default: 'car' },
     origin: place,
     destination: place,
     route_line: {

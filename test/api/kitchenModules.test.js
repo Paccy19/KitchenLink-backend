@@ -149,6 +149,14 @@ test('products: categories, variants, stock adjustments, storefront', async () =
   assert.ok(!front.products.some((p) => p.id === draft.id), 'drafts stay hidden');
   assert.equal(front.categories[0].name, 'Coffee machines');
   assert.ok(ok(await api('GET', `/vendors/${A.vendor._id}/store?search=beans`)).products.length === 1);
+
+  // MARKETPLACE: every kitchen store's published products, each with its kitchen.
+  const market = ok(await api('GET', '/marketplace/products'));
+  assert.deepEqual(market.products.map((p) => p.name).sort(), ['Espresso Pro', 'House beans 1kg']);
+  assert.ok(market.products.every((p) => p.kitchen.id === String(A.vendor._id) && p.kitchen.name === 'Bean Lab'));
+  assert.equal(market.products.find((p) => p.name === 'Espresso Pro').has_variants, true);
+  assert.equal(market.meta.total, 2);
+  assert.deepEqual(ok(await api('GET', '/marketplace/products?q=beans')).products.map((p) => p.name), ['House beans 1kg']);
 });
 
 let mixed; // one order with a dish and two products

@@ -74,7 +74,7 @@ const search = asyncHandler(async (req, res) => {
 });
 
 /**
- * GET /home/services — the three services on the home page, in order, with
+ * GET /home/services — the four services on the home page, in order, with
  * whether each is open. Grocery shops count only approved, active ones.
  */
 const services = asyncHandler(async (req, res) => {
@@ -83,12 +83,15 @@ const services = asyncHandler(async (req, res) => {
   const { Vendor } = require('../models');
   const groceryShops = await Vendor.countDocuments({ vendor_type: { $in: typeCodesFor('grocery') }, is_active: true, deleted_at: null });
   res.json({
-    services: SERVICES.map((service) => ({
+    services: [...SERVICES.map((service) => ({
       ...service,
       available: service.code === 'taxi' ? config.services.taxiEnabled : true,
       status: service.code === 'taxi' && !config.services.taxiEnabled ? 'coming_soon' : 'open',
       ...(service.code === 'grocery' ? { seller_count: groceryShops } : {}),
     })),
+      // The fourth service: kitchens' store products (not a kind of seller).
+      { code: 'marketplace', label: 'Marketplace', seller_label: 'Kitchen store', description: 'Products from kitchen stores, ordered like a meal.', available: true, status: 'open' },
+    ],
   });
 });
 

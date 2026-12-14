@@ -73,6 +73,20 @@ const assertOpen = () => {
   if (!config.services.taxiEnabled) throw new ApiError(403, 'TAXI_NOT_OPEN', 'KitchenLink Taxi is not open yet.');
 };
 
+/* ------------------------------ hires ------------------------------ */
+
+// TAXI hires use cars; MOVE IN/OUT the three moving vehicles.
+const KIND_LABELS = { car: 'Car', rifani: 'Rifani', pickup: 'Pickup', truck: 'Truck' };
+const HIRE_KINDS = { taxi: ['car'], move: ['rifani', 'pickup', 'truck'] };
+const HIRE_SERVICES = Object.keys(HIRE_KINDS);
+const isHire = (journey) => HIRE_SERVICES.includes(journey?.service);
+const H = () => config.taxi.hire;
+/** Switched on and seen recently (their Drive page sends the position). */
+const isAvailable = (driver) => Boolean(driver?.availability?.on && driver.availability.at
+  && Date.now() - new Date(driver.availability.at).getTime() <= H().availableForMinutes * 60000);
+/** The price of a hire: road km from pickup to drop-off times the vehicle's price per km. */
+const hirePrice = (kind, meters) => Math.round((Math.max(meters, 1000) / 1000) * H().ratePerKmRwf[kind]);
+
 /* ------------------------------ serializers ------------------------------ */
 
 function serializeDriver(driver, { full = false } = {}) {
@@ -91,6 +105,8 @@ function serializeDriver(driver, { full = false } = {}) {
       model: driver.vehicle?.model || '',
       colour: driver.vehicle?.colour || '',
       seats: driver.vehicle?.seats || 0,
+      kind: driver.vehicle?.kind || 'car',
+      kind_label: KIND_LABELS[driver.vehicle?.kind || 'car'],
       ...(full ? { plate_number: driver.vehicle?.plate_number || '', year: driver.vehicle?.year ?? null } : {}),
     },
     ...(full
@@ -101,6 +117,7 @@ function serializeDriver(driver, { full = false } = {}) {
           licence_number: driver.licence_number,
           licence_expiry: driver.licence_expiry,
           rejection_reason: driver.rejection_reason || '',
+          available: isAvailable(driver),
           documents: (driver.verification_documents || []).map((d, index) => ({ index, kind: d.kind, label: d.label, uploaded_at: d.uploaded_at })),
           reviewed_at: driver.reviewed_at,
           created_at: driver.created_at,
@@ -118,6 +135,8 @@ function serializeJourney(journey, { driver = null, viewer = 'public', bookings 
     reference: journey.reference,
     status: journey.status,
     mode: journey.mode,
+    service: journey.service || 'ride',
+    vehicle_kind: journey.vehicle_kind || 'car',
     origin: placeView(journey.origin),
     destination: placeView(journey.destination),
     // [[lng, lat], ...] along the road, for the map.
@@ -148,6 +167,8 @@ function serializeJourney(journey, { driver = null, viewer = 'public', bookings 
 }
 
 const journeyActions = (journey) => {
+  // A hire is the customer's trip: the driver can only refuse it before starting.
+  if (isHire(journey)) return journey.status === 'published' ? ['cancel'] : [];
   if (journey.status === 'draft') return ['edit', 'publish', 'cancel'];
   if (journey.status === 'published') return ['edit', 'cancel'];
   return [];
@@ -169,6 +190,7 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
     id: String(booking._id),
     reference: booking.reference,
     journey_id: String(booking.journey_id?._id || booking.journey_id),
+    service: booking.service || journey?.service || 'ride',
     status: booking.status,
     status_label: taxiRules.LABELS[booking.status] || booking.status,
     seats: booking.seats,
@@ -189,7 +211,9 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
     picked_up_at: booking.picked_up_at || null,
     completed_at: booking.completed_at || null,
     // What cancelling now would cost the passenger (0 = free).
-    cancellation_fee_rwf: role === 'passenger' && journey ? taxiMoney.cancellationFee(booking, journey.departure_at) : undefined,
+    cancellation_fee_rwf: role === 'passenger' && journey ? taxiMoney.cancellationFee(booking, journey.departure_at, Date.now(), { hire: isHire(journey) }) : undefined,
+    // During the trip the passenger can call their driver.
+    driver_phone: role === 'passenger' && live && driver?.phone ? driver.phone : undefined,
     my_rating: role === 'passenger' ? booking.rating_by_passenger?.stars || null : booking.rating_by_driver?.stars || null,
     dispute: booking.dispute?.opened_at ? { opened_by: booking.dispute.opened_by, reason: booking.dispute.reason, opened_at: booking.dispute.opened_at, resolution: booking.dispute.resolution, refund_rwf: booking.dispute.refund_rwf, resolved_at: booking.dispute.resolved_at } : null,
     can_message: live || (booking.status === 'completed' && Date.now() - new Date(booking.completed_at || 0).getTime() < 24 * 3600000),
@@ -202,7 +226,7 @@ function serializeBooking(booking, { role, journey = null, driver = null, passen
     cancel_reason: booking.cancel_reason || '',
     cancelled_by: booking.cancelled_by,
     allowed_actions: taxiRules.allowedActions(booking, role, { journeyStatus: journey?.status, canDispute: canDispute(booking) }),
-    // Contact stays inside KitchenLink: first names only, no phone numbers.
+    // The driver sees the passenger's first name only.
     passenger: passenger ? { name: firstName(passenger.name), rating: passenger.rating ?? null } : undefined,
     journey: journey ? serializeJourney(journey, { driver }) : undefined,
     history: (booking.history || []).map((h) => ({ status: h.status, at: h.at, by: h.by, note: h.note })),
@@ -338,8 +362,24 @@ async function expireUnpaid(filter = {}) {
   const stale = await TaxiBooking.find({ ...filter, status: 'pending_payment', payment_status: { $ne: 'pending' }, created_at: { $lt: new Date(Date.now() - UNPAID_MINUTES * 60000) } }).lean();
   for (const b of stale) {
     const moved = await moveBooking(b, 'cancelled', 'system', { note: 'Not paid in time', set: { cancel_reason: 'Not paid in time.', cancelled_by: 'system' } }).catch(() => null);
-    if (moved) await releaseSeats(b);
+    if (moved) {
+      await releaseSeats(b);
+      await closeHire(b.journey_id, 'Not paid in time');
+    }
   }
+}
+
+/**
+ * A hire whose customer cancelled (or did not pay) before the trip: the
+ * journey ends and the driver is available again.
+ */
+async function closeHire(journeyId, note) {
+  const journey = await TaxiJourney.findOneAndUpdate(
+    { _id: journeyId, service: { $in: HIRE_SERVICES }, status: { $in: ['published', 'in_progress'] } },
+    { $set: { status: 'cancelled', cancelled_at: new Date(), cancel_reason: note }, $push: { history: { status: 'cancelled', at: new Date(), note } } },
+    { returnDocument: 'after' }
+  ).lean();
+  if (journey) await TaxiDriver.updateOne({ _id: journey.driver_id }, { $set: { 'availability.on': true, 'availability.at': new Date() } });
 }
 
 /* -------------------------------- service -------------------------------- */
@@ -375,6 +415,8 @@ class TaxiService {
     }
     const vehicle = typeof body.vehicle === 'string' ? (() => { try { return JSON.parse(body.vehicle); } catch { return null; } })() : body.vehicle;
     if (!vehicle || typeof vehicle !== 'object') throw ApiError.badRequest('Tell us about your car.', { vehicle: 'expected { make, colour, plate_number, seats }' });
+    const kind = vehicle.kind === undefined || vehicle.kind === null || vehicle.kind === '' ? 'car' : String(vehicle.kind);
+    if (!KIND_LABELS[kind]) throw ApiError.badRequest('Choose the type of vehicle.', { 'vehicle.kind': `expected one of: ${Object.keys(KIND_LABELS).join(', ')}` });
     const plate = text(vehicle.plate_number, { field: 'vehicle.plate_number', max: 12, required: true }).toUpperCase().replace(/\s+/g, ' ');
     if (!/^[A-Z0-9 ]{5,12}$/.test(plate)) throw ApiError.badRequest('That is not a valid plate number (e.g. RAB 123 C).', { 'vehicle.plate_number': 'expected letters and digits' });
     const fields = {
@@ -385,7 +427,9 @@ class TaxiService {
         model: text(vehicle.model, { field: 'vehicle.model', max: 40 }),
         colour: text(vehicle.colour, { field: 'vehicle.colour', max: 30, required: true }),
         plate_number: plate,
-        seats: wholeNumber(vehicle.seats, { field: 'vehicle.seats', min: 1, max: T().seatsMax }),
+        // Moving vehicles (rifani, pickup, truck) carry goods: seats are optional.
+        seats: wholeNumber(vehicle.seats, { field: 'vehicle.seats', min: 1, max: T().seatsMax, ...(kind === 'car' ? {} : { fallback: 1 }) }),
+        kind,
       },
     };
     // Documents: new uploads replace the same kind.
@@ -561,7 +605,7 @@ class TaxiService {
   async updateJourney(customer, journeyId, body = {}) {
     assertOpen();
     const journey = await this.#ownJourney(customer, journeyId);
-    if (!['draft', 'published'].includes(journey.status)) throw ApiError.conflict('This journey can no longer be changed.', 'JOURNEY_LOCKED');
+    if (!['draft', 'published'].includes(journey.status) || isHire(journey)) throw ApiError.conflict('This journey can no longer be changed.', 'JOURNEY_LOCKED');
     const holding = await TaxiBooking.countDocuments({ journey_id: journey._id, status: { $in: taxiRules.HOLDING } });
     if (holding) throw ApiError.conflict('Passengers already booked this ride: cancel it instead of changing it.', 'JOURNEY_HAS_PASSENGERS');
     const driver = await approvedDriver(customer);
@@ -629,6 +673,8 @@ class TaxiService {
     await expireUnpaid();
     const filter = {
       status: 'published',
+      // Hires are one customer's trip, never listed for others.
+      service: { $nin: HIRE_SERVICES },
       seats_available: { $gte: 1 },
       departure_at: { $gte: new Date(Date.now() - 15 * 60000) },
     };
@@ -736,6 +782,182 @@ class TaxiService {
     return paymentError ? { ...view, payment_error: paymentError.message } : view;
   }
 
+  /* ------------------------- TAXI and MOVE IN/OUT hires ------------------------- */
+
+  /**
+   * PUT /taxi/driver/availability { available, latitude, longitude } — an
+   * approved driver takes hires now (their position comes with it, and again
+   * every minute while their Drive page is open).
+   */
+  async setAvailability(customer, body = {}) {
+    assertOpen();
+    const driver = await approvedDriver(customer);
+    const on = body.available === true || body.available === 'true';
+    const set = { 'availability.on': on, 'availability.at': new Date() };
+    if (body.latitude !== undefined || body.lat !== undefined) {
+      const { lat, lng } = parseCoords({ lat: body.latitude ?? body.lat, lng: body.longitude ?? body.lng }, { field: 'location', inRwanda: true });
+      Object.assign(set, { 'availability.lat': lat, 'availability.lng': lng });
+    } else if (on && driver.availability?.lat == null) {
+      throw ApiError.badRequest('Share your location so customers near you can find you.', { location: 'required' });
+    }
+    const updated = await TaxiDriver.findOneAndUpdate({ _id: driver._id }, { $set: set }, { returnDocument: 'after' }).lean();
+    return { driver: serializeDriver(updated, { full: true }), can_publish: true };
+  }
+
+  /** The service, vehicle type and the two places of a hire request. */
+  async #hireTrip(body = {}) {
+    const service = String(body.service || '');
+    if (!HIRE_SERVICES.includes(service)) throw ApiError.badRequest('Choose Taxi or Move in/out.', { service: `expected one of: ${HIRE_SERVICES.join(', ')}` });
+    const kind = service === 'taxi' ? 'car' : String(body.kind || body.vehicle_kind || '');
+    if (!HIRE_KINDS[service].includes(kind)) {
+      throw ApiError.badRequest('Choose the vehicle: rifani, pickup or truck.', { kind: `expected one of: ${HIRE_KINDS[service].join(', ')}` });
+    }
+    const pickup = parsePlace(body.pickup, 'pickup');
+    const dropoff = parsePlace(body.dropoff, 'dropoff');
+    if (distanceM(pickup, dropoff) < 300) throw ApiError.badRequest('The pickup and the drop-off are too close together.', { dropoff: 'at least 300 m from the pickup' });
+    const route = await roadRoute(pickup, dropoff);
+    return { service, kind, pickup, dropoff, route, total: hirePrice(kind, route.distance_m) };
+  }
+
+  /** Approved drivers of `kind` who are available now and not on a trip, nearest first. */
+  async #availableDrivers(customer, kind, pickup) {
+    const since = new Date(Date.now() - H().availableForMinutes * 60000);
+    const drivers = await TaxiDriver.find({
+      status: 'approved',
+      'vehicle.kind': kind === 'car' ? { $in: ['car', null] } : kind,
+      'availability.on': true,
+      'availability.at': { $gte: since },
+      'availability.lat': { $ne: null },
+      ...(customer ? { customer_id: { $ne: customer._id } } : {}),
+    }).limit(200).lean();
+    const busy = new Set((await TaxiJourney.distinct('driver_id', {
+      driver_id: { $in: drivers.map((d) => d._id) },
+      $or: [{ status: 'in_progress' }, { service: { $in: HIRE_SERVICES }, status: 'published' }],
+    })).map(String));
+    const speed = T().matching.detourSpeedKmh * 1000 / 3600;
+    return drivers
+      .filter((d) => !busy.has(String(d._id)))
+      .map((d) => {
+        const meters = Math.round(distanceM({ lat: d.availability.lat, lng: d.availability.lng }, pickup) * config.delivery.roadFactor);
+        return { driver: d, meters, minutes: Math.max(1, Math.round(meters / speed / 60)) };
+      })
+      .filter((v) => v.meters <= H().searchRadiusKm * 1000)
+      .sort((a, b) => a.meters - b.meters)
+      .slice(0, 20);
+  }
+
+  /**
+   * POST /taxi/hire/vehicles { service, kind?, pickup, dropoff } — "Find": the
+   * price of the trip (road km x the vehicle's price per km) and the vehicles
+   * of that type available near the pickup, nearest first.
+   */
+  async hireVehicles(customer, body = {}) {
+    assertOpen();
+    if (customer) await expireUnpaid({ passenger_customer_id: customer._id });
+    const trip = await this.#hireTrip(body);
+    const vehicles = await this.#availableDrivers(customer, trip.kind, trip.pickup);
+    return {
+      service: trip.service,
+      kind: trip.kind,
+      kind_label: KIND_LABELS[trip.kind],
+      rate_per_km_rwf: H().ratePerKmRwf[trip.kind],
+      pickup: placeView(trip.pickup),
+      dropoff: placeView(trip.dropoff),
+      route: trip.route.coordinates,
+      distance_m: trip.route.distance_m,
+      duration_s: trip.route.duration_s,
+      total_rwf: trip.total,
+      vehicles: vehicles.map((v) => ({ driver: serializeDriver(v.driver), distance_to_pickup_m: v.meters, minutes_away: v.minutes, total_rwf: trip.total })),
+    };
+  }
+
+  /**
+   * POST /taxi/hire { service, kind?, driver_id, pickup, dropoff, phone } —
+   * the customer takes that vehicle: the driver is claimed (no one else can
+   * hire them), the trip is priced and the mobile money prompt goes out. It is
+   * then a booking like any ride: My rides, tracking, pickup code, SOS, chat.
+   */
+  async hire(customer, body = {}) {
+    assertOpen();
+    const trip = await this.#hireTrip(body);
+    const phone = normalizePhone(body.phone || '');
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+    if (!isObjectId(body.driver_id)) throw ApiError.badRequest('Choose a vehicle.', { driver_id: 'required' });
+    const choice = (await this.#availableDrivers(customer, trip.kind, trip.pickup)).find((v) => String(v.driver._id) === String(body.driver_id));
+    if (!choice) throw ApiError.conflict('This vehicle is no longer available. Choose another one.', 'VEHICLE_NOT_AVAILABLE');
+    // Claimed atomically: two customers can't hire the same driver.
+    const driver = await TaxiDriver.findOneAndUpdate(
+      { _id: choice.driver._id, 'availability.on': true },
+      { $set: { 'availability.on': false } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!driver) throw ApiError.conflict('This vehicle was just taken. Choose another one.', 'VEHICLE_NOT_AVAILABLE');
+    const now = new Date();
+    let journey;
+    let booking;
+    try {
+      journey = (await TaxiJourney.create({
+        reference: await reference('taxi_journey', 'TJ'),
+        service: trip.service,
+        vehicle_kind: trip.kind,
+        driver_id: driver._id,
+        driver_customer_id: driver.customer_id,
+        origin: trip.pickup,
+        destination: trip.dropoff,
+        route_line: { type: 'LineString', coordinates: trip.route.coordinates },
+        route_distance_m: trip.route.distance_m,
+        route_duration_s: trip.route.duration_s,
+        route_source: trip.route.source,
+        departure_at: new Date(now.getTime() + choice.minutes * 60000),
+        mode: 'immediate',
+        seats_total: 1,
+        seats_available: 0,
+        vehicle: { make: driver.vehicle.make, model: driver.vehicle.model, colour: driver.vehicle.colour, plate_number: driver.vehicle.plate_number },
+        status: 'published',
+        published_at: now,
+        history: [{ status: 'published', at: now, note: trip.service === 'move' ? 'Moving job' : 'Taxi hire' }],
+      })).toObject();
+      booking = (await TaxiBooking.create({
+        reference: await reference('taxi_booking', 'TB'),
+        journey_id: journey._id,
+        service: trip.service,
+        driver_id: driver._id,
+        driver_customer_id: driver.customer_id,
+        passenger_customer_id: customer._id,
+        seats: 1,
+        seats_held: true,
+        pickup: { lat: trip.pickup.lat, lng: trip.pickup.lng, label: trip.pickup.address },
+        dropoff: { lat: trip.dropoff.lat, lng: trip.dropoff.lng, label: trip.dropoff.address },
+        distance_m: trip.route.distance_m,
+        contribution_per_seat_rwf: trip.total,
+        contribution_rwf: trip.total,
+        eta_pickup: journey.departure_at,
+        pickup_code: String(crypto.randomInt(1000, 10000)),
+        payment_method: 'mobile_money',
+        payment_phone: phone,
+        status: 'pending_payment',
+        history: [{ status: 'pending_payment', at: now, by: 'passenger' }],
+      })).toObject();
+    } catch (error) {
+      if (journey) await TaxiJourney.deleteOne({ _id: journey._id });
+      await TaxiDriver.updateOne({ _id: driver._id }, { $set: { 'availability.on': true } });
+      throw error;
+    }
+    runInBackground('taxiService: notify', notify([driver.customer_id], {
+      title: trip.service === 'move' ? 'New moving job' : 'New taxi hire',
+      body: `${booking.reference}: ${trip.pickup.address || 'a pickup'} → ${trip.dropoff.address || 'a drop-off'}. The customer is paying now.`,
+      link: `/taxi/drive/journeys/${journey._id}`,
+    }));
+    let paymentError = null;
+    try {
+      await taxiMoney.pay(booking, { phone });
+    } catch (error) {
+      paymentError = error;
+    }
+    const view = await this.getBooking(customer, booking._id);
+    return paymentError ? { ...view, payment_error: paymentError.message } : view;
+  }
+
   /* ------------------------------- bookings ------------------------------- */
 
   async #bookingFor(customer, bookingId) {
@@ -761,8 +983,16 @@ class TaxiService {
 
   /** GET /taxi/bookings — the passenger's bookings (scope=active|past). */
   async myBookings(customer, query = {}) {
-    const statuses = query.scope === 'past' ? ['declined', 'cancelled', 'expired', 'completed', 'no_show', 'disputed'] : [...taxiRules.ACTIVE, 'picked_up'];
-    const bookings = await TaxiBooking.find({ passenger_customer_id: customer._id, status: { $in: statuses } }).sort({ created_at: -1 }).limit(100).lean();
+    await expireUnpaid({ passenger_customer_id: customer._id });
+    // Every ride is kept: current ones (on the way included), past ones, or all.
+    const past = ['declined', 'cancelled', 'expired', 'completed', 'no_show', 'disputed'];
+    const filter = { passenger_customer_id: customer._id };
+    if (query.scope === 'past') filter.status = { $in: past };
+    else if (query.scope !== 'all') filter.status = { $nin: past };
+    // ?service=ride|taxi|move (older bookings have none: rides).
+    if (query.service === 'ride') filter.service = { $nin: HIRE_SERVICES };
+    else if (HIRE_SERVICES.includes(query.service)) filter.service = query.service;
+    const bookings = await TaxiBooking.find(filter).sort({ created_at: -1 }).limit(200).lean();
     const journeys = new Map((await TaxiJourney.find({ _id: { $in: bookings.map((b) => b.journey_id) } }).lean()).map((j) => [String(j._id), j]));
     const drivers = new Map((await TaxiDriver.find({ _id: { $in: [...journeys.values()].map((j) => j.driver_id) } }).lean()).map((d) => [String(d._id), d]));
     return {
@@ -800,9 +1030,10 @@ class TaxiService {
     const updated = await moveBooking(booking, 'cancelled', role, { note: reason, set: { cancel_reason: reason, cancelled_by: role } });
     await releaseSeats(booking);
     // Money: a passenger cancelling late pays the fee to the driver; otherwise all of it goes back.
-    const fee = role === 'passenger' && journey ? taxiMoney.cancellationFee(booking, journey.departure_at) : 0;
+    const fee = role === 'passenger' && journey ? taxiMoney.cancellationFee(booking, journey.departure_at, Date.now(), { hire: isHire(journey) }) : 0;
     if (fee > 0) await taxiMoney.settleWithFee(updated, fee, { by: role, reason: 'Late cancellation' });
     else await taxiMoney.refundAll(updated, { by: role, reason: role === 'driver' ? 'The driver cancelled' : 'Cancelled in time' });
+    if (isHire(journey)) await closeHire(journey._id, role === 'driver' ? 'The driver cancelled' : 'The customer cancelled');
     runInBackground('taxiService: notify', notify([role === 'driver' ? booking.passenger_customer_id : booking.driver_customer_id], {
       title: role === 'driver' ? 'The driver cancelled your seat' : 'A passenger cancelled',
       body: `${booking.reference} was cancelled${reason ? `: ${reason}` : ''}.`,
@@ -821,6 +1052,9 @@ class TaxiService {
     assertOpen();
     const journey = await this.#ownJourney(customer, journeyId);
     if (journey.status !== 'published') throw ApiError.conflict('Only a published journey can start.', 'INVALID_TRANSITION');
+    if (isHire(journey) && !(await TaxiBooking.exists({ journey_id: journey._id, status: 'confirmed' }))) {
+      throw ApiError.conflict('Wait for the customer to pay before you set off.', 'NOT_PAID_YET');
+    }
     if (new Date(journey.departure_at).getTime() - Date.now() > 60 * 60000) {
       throw ApiError.conflict('You can start the journey from an hour before departure.', 'TOO_EARLY');
     }
@@ -874,6 +1108,10 @@ class TaxiService {
       { returnDocument: 'after' }
     ).lean();
     await TaxiDriver.updateOne({ _id: journey.driver_id }, { $inc: { completed_trips: 1 } });
+    // After a hire the driver is free again, where they dropped the customer.
+    if (isHire(journey)) {
+      await TaxiDriver.updateOne({ _id: journey.driver_id }, { $set: { 'availability.on': true, 'availability.at': new Date(), 'availability.lat': journey.destination.lat, 'availability.lng': journey.destination.lng } });
+    }
     return this.#driverJourneyView(done || journey);
   }
 

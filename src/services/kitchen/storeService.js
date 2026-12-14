@@ -669,6 +669,42 @@ class StoreService {
     };
   }
 
+  /**
+   * GET /marketplace/products?q&page&limit — MARKETPLACE: the products of every
+   * kitchen whose store is on (food kitchens; grocery shops have Groceries),
+   * newest and featured first, or matching a search. Each one says its kitchen,
+   * so it goes in the same cart and order as that kitchen's store.
+   */
+  async marketplaceProducts(query = {}) {
+    const { typeCodesFor, serviceOf } = require('../../config/vendorTypes');
+    const vendorFilter = { vendor_type: { $nin: typeCodesFor('grocery') }, is_active: true, deleted_at: null };
+    const ids = await moduleService.vendorIdFilter('store');
+    if (ids) vendorFilter._id = ids;
+    const kitchens = await Vendor.find(vendorFilter).select('name vendor_type is_open logo_url').lean();
+    const { limit, page, offset } = parsePagination(query, { defaultLimit: 24, maxLimit: 60 });
+    const filter = { vendor_id: { $in: kitchens.map((k) => k._id) }, deleted_at: null, status: 'published' };
+    const q = String(query.q || query.search || '').trim();
+    if (q.length >= 2) {
+      const re = { $regex: escapeRe(q), $options: 'i' };
+      filter.$or = [{ name: re }, { brand: re }, { description: re }];
+    }
+    const [products, total] = await Promise.all([
+      Product.find(filter).sort({ is_featured: -1, created_at: -1 }).skip(offset).limit(limit).lean(),
+      Product.countDocuments(filter),
+    ]);
+    const byKitchen = new Map(kitchens.map((k) => [String(k._id), k]));
+    return {
+      products: products.map((p) => {
+        const k = byKitchen.get(String(p.vendor_id));
+        return {
+          ...serializeProduct(p),
+          kitchen: { id: String(k._id), name: k.name, is_open: k.is_open !== false, service: serviceOf(k.vendor_type) },
+        };
+      }),
+      meta: { page, limit, total },
+    };
+  }
+
   async storefrontProduct(vendorId, productId) {
     await moduleService.assertActive(vendorId, 'store', { audience: 'public' });
     const p = await Product.findOne({ _id: oid(productId, 'product_id'), vendor_id: vendorId, deleted_at: null, status: 'published' }).lean();
