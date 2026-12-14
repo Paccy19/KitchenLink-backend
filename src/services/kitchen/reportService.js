@@ -1,13 +1,26 @@
-const { runInBackground } = require('../../utils/background');
+/**
+ * The kitchen's period reports (daily, weekly, monthly, yearly, or a custom
+ * range): sales, orders, departments, products, payments, staff, stock,
+ * customers and the floor, built from the kitchen's own records in Rwanda
+ * time. Closed periods are saved (KitchenReport) and generated on a schedule;
+ * the current one is built live. What a person sees depends on their role:
+ * a department scope, and #keepAllowed removing sections they can't see.
+ * Exports: CSV here, PDF in reportPdf.js.
+ */
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const config = require('../../config');
-const { Order, Invoice, StockMovement, InventoryItem, MenuItem, KitchenStaff, KitchenActivity, KitchenReport, Vendor, Refund, Reservation, TableSession, PackingTask, DiningTable } = require('../../models');
+const { MINUTE_MS, HOUR_MS, DAY_MS } = require('../../utils/time');
+const { runInBackground } = require('../../utils/background');
+const { Order, Invoice, StockMovement, InventoryItem, MenuItem, KitchenStaff, KitchenActivity, KitchenReport, Vendor, Refund, Reservation, TableSession, PackingTask, DiningTable, Customer } = require('../../models');
 const notificationService = require('../notificationService');
 const departmentService = require('./departmentService');
+const { buildReportPdf } = require('./reportPdf');
 
 const { ObjectId } = mongoose.Types;
-const OFFSET_MS = (config.vendor.timezoneOffsetHours ?? 2) * 3600 * 1000; // Rwanda time (UTC+2)
+const OFFSET_MS = (config.vendor.timezoneOffsetHours ?? 2) * HOUR_MS; // Rwanda time (UTC+2)
+/** Longest custom report range. */
+const MAX_CUSTOM_DAYS = 400;
 const PERIODS = ['daily', 'weekly', 'monthly', 'yearly'];
 const PERIOD_LABEL = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly', custom: 'Custom' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -64,7 +77,7 @@ function parsePeriod(query = {}) {
   if (type === 'custom') {
     const from = Date.parse(query.from);
     const to = Date.parse(query.to);
-    if (Number.isNaN(from) || Number.isNaN(to) || to <= from || to - from > 400 * 86400000) {
+    if (Number.isNaN(from) || Number.isNaN(to) || to <= from || to - from > MAX_CUSTOM_DAYS * DAY_MS) {
       throw ApiError.badRequest('Pick a start and end date (at most 400 days apart).', { from: 'invalid range' });
     }
     const start = new Date(from);
@@ -80,7 +93,7 @@ function parsePeriod(query = {}) {
 // ------------------------------------------------------------ the report itself
 
 const isSale = (order) => order.status !== 'cancelled' && (order.payment_status === 'paid' || order.payment_method === 'in_person');
-const minutesBetween = (a, b) => (a && b ? Math.max(0, (new Date(b) - new Date(a)) / 60000) : null);
+const minutesBetween = (a, b) => (a && b ? Math.max(0, (new Date(b) - new Date(a)) / MINUTE_MS) : null);
 const avg = (list) => (list.length ? Math.round((list.reduce((s, n) => s + n, 0) / list.length) * 10) / 10 : null);
 
 /**
@@ -96,13 +109,13 @@ async function operationsSection(vid, period, orders) {
     PackingTask.find({ vendor_id: vid, created_at: range }).select('kind status created_at packed_at handed_over_at').lean(),
     DiningTable.find({ vendor_id: vid, deleted_at: null }).select('label').lean(),
   ]);
-  const periodMinutes = Math.max(1, (Math.min(period.end, new Date()) - period.start) / 60000);
+  const periodMinutes = Math.max(1, (Math.min(period.end, new Date()) - period.start) / MINUTE_MS);
   const perTable = new Map(tables.map((t) => [String(t._id), { label: t.label, visits: 0, guests: 0, minutes: 0 }]));
   const visitMinutes = [];
   for (const sn of sessions) {
     const from = Math.max(new Date(sn.started_at), period.start);
     const to = Math.min(sn.closed_at ? new Date(sn.closed_at) : new Date(), period.end);
-    const minutes = Math.max(0, (to - from) / 60000);
+    const minutes = Math.max(0, (to - from) / MINUTE_MS);
     const row = perTable.get(String(sn.table_id)) || { label: sn.table_label, visits: 0, guests: 0, minutes: 0 };
     row.visits += 1;
     row.guests += sn.guest_count || 0;
@@ -177,33 +190,11 @@ async function operationsSection(vid, period, orders) {
 }
 
 /**
- * Everything that happened in a kitchen in one period, in one document.
- * `scope`: null = the whole kitchen, or the department ids a manager may see
- * (sales then only count their departments' dishes, and the kitchen-wide
- * money sections are left out unless `financial`).
+ * Orders and sales: every order of the period in the scope, counted by how it
+ * was fulfilled, where it came from, the hour, the chart bucket, department,
+ * dish and table, with preparation and completion times.
  */
-async function build(vendorId, period, { scope = null, financial = true, withComparison = true } = {}) {
-  const vid = new ObjectId(String(vendorId));
-  const range = { $gte: period.start, $lt: period.end };
-  const inScope = (departmentId) => scope === null || (departmentId && scope.includes(String(departmentId)));
-
-  const [orders, departments, invoices, movements, inventory, menu, staff, activityCount, refunds] = await Promise.all([
-    Order.find({ vendor_id: vid, created_at: range })
-      .select('customer_id order_number status fulfillment source payment_method payment_status subtotal_rwf delivery_fee_rwf total_rwf commission_rwf vendor_payout_rwf items tickets table created_at completed_at cancelled_at status_history kitchen_courier')
-      .lean(),
-    departmentService.listForVendor(vid),
-    financial ? Invoice.find({ vendor_id: vid, $or: [{ created_at: range }, { 'payments.at': range }, { 'refunds.at': range }] }).lean() : [],
-    StockMovement.find({ vendor_id: vid, item_id: { $type: 'objectId' }, created_at: range, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
-    InventoryItem.find({ vendor_id: vid, deleted_at: null, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
-    MenuItem.find({ vendor_id: vid, deleted_at: null }).select('name department_id is_available').lean(),
-    financial ? KitchenStaff.find({ vendor_id: vid }).select('name').lean() : [],
-    financial ? KitchenActivity.countDocuments({ vendor_id: vid, created_at: range }) : 0,
-    financial ? Refund.find({ vendor_id: vid, created_at: range }).lean().catch(() => []) : [],
-  ]);
-  const departmentName = new Map(departments.map((d) => [String(d._id), d.name]));
-  const nameOf = (id) => (id ? departmentName.get(String(id)) || 'Removed department' : 'Kitchen (no department)');
-
-  // --- orders & sales
+function salesSection(orders, period, { scope, inScope, nameOf }) {
   const sales = { gross_rwf: 0, food_rwf: 0, delivery_fees_rwf: 0, commission_rwf: 0, kitchen_earnings_online_rwf: 0, in_person_rwf: 0, online_rwf: 0 };
   const byFulfillment = {};
   const bySource = {};
@@ -300,88 +291,82 @@ async function build(vendorId, period, { scope = null, financial = true, withCom
     if (done !== null) fulfilTimes.push(done);
   }
   const salesOrders = Object.values(byFulfillment).reduce((s, f) => s + f.orders, 0);
+  return { sales, byFulfillment, bySource, byHour, seriesMap, deptStats, products, tables, prepTimes, fulfilTimes, placed, completed, cancelled, cancelledValue, salesOrders };
+}
 
-  const departmentsReport = [...deptStats.values()]
-    .map((d) => ({ department_id: d.department_id, name: d.name, sales_rwf: d.sales_rwf, items_sold: d.items_sold, orders: d.orders.size, tickets: d.tickets, avg_prep_minutes: avg(d.prep_minutes) }))
-    .sort((a, b) => b.sales_rwf - a.sales_rwf);
-  const productList = [...products.values()].sort((a, b) => b.quantity - a.quantity || b.sales_rwf - a.sales_rwf);
-  const soldNames = new Set(productList.map((p) => p.name));
-  const notSold = menu.filter((m) => inScope(m.department_id) && m.is_available && !soldNames.has(m.name)).map((m) => m.name).slice(0, 15);
-
-  // --- payments
-  let payments = null;
-  if (financial) {
-    const byMethod = {};
-    let collected = 0;
-    let refundedInPerson = 0;
-    for (const invoice of invoices) {
-      for (const payment of invoice.payments || []) {
-        if (payment.at < period.start || payment.at >= period.end || payment.channel !== 'in_person') continue;
-        byMethod[payment.method] = (byMethod[payment.method] || 0) + payment.amount_rwf;
-        collected += payment.amount_rwf;
-      }
-      for (const refund of invoice.refunds || []) {
-        if (refund.at >= period.start && refund.at < period.end) refundedInPerson += refund.amount_rwf;
-      }
+/** In-person and online money of the period, from the table invoices and refunds. */
+function paymentsSection(invoices, refunds, period, sales) {
+  const byMethod = {};
+  let collected = 0;
+  let refundedInPerson = 0;
+  for (const invoice of invoices) {
+    for (const payment of invoice.payments || []) {
+      if (payment.at < period.start || payment.at >= period.end || payment.channel !== 'in_person') continue;
+      byMethod[payment.method] = (byMethod[payment.method] || 0) + payment.amount_rwf;
+      collected += payment.amount_rwf;
     }
-    const created = invoices.filter((i) => i.created_at >= period.start && i.created_at < period.end);
-    payments = {
-      invoices_created: created.length,
-      invoices_paid: created.filter((i) => i.status === 'paid').length,
-      collected_in_person_rwf: collected,
-      collected_by_method: Object.entries(byMethod).map(([method, amount_rwf]) => ({ method, amount_rwf })),
-      paid_online_rwf: sales.online_rwf,
-      outstanding_rwf: created.filter((i) => ['unpaid', 'partially_paid'].includes(i.status)).reduce((s, i) => s + (i.total_rwf - i.amount_paid_rwf), 0),
-      unpaid_invoices: created.filter((i) => ['unpaid', 'partially_paid'].includes(i.status)).map((i) => ({ id: String(i._id), invoice_number: i.invoice_number, table: i.table_label || null, balance_due_rwf: i.total_rwf - i.amount_paid_rwf })).slice(0, 20),
-      refunded_in_person_rwf: refundedInPerson,
-      refunded_online_rwf: refunds.reduce((s, r) => s + (r.amount_rwf || 0), 0),
-    };
+    for (const refund of invoice.refunds || []) {
+      if (refund.at >= period.start && refund.at < period.end) refundedInPerson += refund.amount_rwf;
+    }
   }
+  const created = invoices.filter((i) => i.created_at >= period.start && i.created_at < period.end);
+  return {
+    invoices_created: created.length,
+    invoices_paid: created.filter((i) => i.status === 'paid').length,
+    collected_in_person_rwf: collected,
+    collected_by_method: Object.entries(byMethod).map(([method, amount_rwf]) => ({ method, amount_rwf })),
+    paid_online_rwf: sales.online_rwf,
+    outstanding_rwf: created.filter((i) => ['unpaid', 'partially_paid'].includes(i.status)).reduce((s, i) => s + (i.total_rwf - i.amount_paid_rwf), 0),
+    unpaid_invoices: created.filter((i) => ['unpaid', 'partially_paid'].includes(i.status)).map((i) => ({ id: String(i._id), invoice_number: i.invoice_number, table: i.table_label || null, balance_due_rwf: i.total_rwf - i.amount_paid_rwf })).slice(0, 20),
+    refunded_in_person_rwf: refundedInPerson,
+    refunded_online_rwf: refunds.reduce((s, r) => s + (r.amount_rwf || 0), 0),
+  };
+}
 
-  // --- staff
-  let staffReport = null;
-  if (financial) {
-    const perStaff = new Map();
-    const bump = (actor, field, n = 1) => {
-      if (!actor || actor.type !== 'staff' || !actor.id) return;
-      const row = perStaff.get(actor.id) || { staff_id: actor.id, name: actor.name, tickets_done: 0, items_served: 0, payments_taken: 0, payments_rwf: 0 };
-      row[field] += n;
-      perStaff.set(actor.id, row);
-    };
-    for (const order of orders) {
-      for (const ticket of order.tickets || []) {
-        const readyStep = (ticket.history || []).find((h) => h.status === 'ready');
-        if (readyStep) bump(readyStep.by, 'tickets_done');
-      }
-      for (const item of order.items || []) if (item.service_status === 'served') bump(item.served_by, 'items_served', item.quantity);
+/** Per employee: tickets finished, items served, payments taken, and attendance. */
+async function staffSection(vid, range, period, orders, invoices, staff) {
+  const perStaff = new Map();
+  const bump = (actor, field, n = 1) => {
+    if (!actor || actor.type !== 'staff' || !actor.id) return;
+    const row = perStaff.get(actor.id) || { staff_id: actor.id, name: actor.name, tickets_done: 0, items_served: 0, payments_taken: 0, payments_rwf: 0 };
+    row[field] += n;
+    perStaff.set(actor.id, row);
+  };
+  for (const order of orders) {
+    for (const ticket of order.tickets || []) {
+      const readyStep = (ticket.history || []).find((h) => h.status === 'ready');
+      if (readyStep) bump(readyStep.by, 'tickets_done');
     }
-    for (const invoice of invoices) {
-      for (const payment of invoice.payments || []) {
-        if (payment.at < period.start || payment.at >= period.end) continue;
-        bump(payment.received_by, 'payments_taken');
-        bump(payment.received_by, 'payments_rwf', payment.amount_rwf);
-      }
-    }
-    // Attendance: hours worked, late arrivals, early leaving and overtime in the period.
-    const attendance = await mongoose.model('StaffAttendance').find({ vendor_id: vid, clock_in_at: range }).lean();
-    for (const entry of attendance) {
-      const id = String(entry.staff_id);
-      const row = perStaff.get(id) || { staff_id: id, name: entry.staff_name, tickets_done: 0, items_served: 0, payments_taken: 0, payments_rwf: 0 };
-      row.shifts = (row.shifts || 0) + 1;
-      row.minutes_worked = (row.minutes_worked || 0) + (entry.clock_out_at ? Math.round((new Date(entry.clock_out_at) - new Date(entry.clock_in_at)) / 60000) : 0);
-      row.late = (row.late || 0) + (entry.in_status === 'late' || entry.late_minutes ? 1 : 0);
-      row.left_early = (row.left_early || 0) + (entry.out_status === 'left_early' ? 1 : 0);
-      row.overtime_minutes = (row.overtime_minutes || 0) + (entry.overtime_minutes || 0);
-      perStaff.set(id, row);
-    }
-    for (const row of perStaff.values()) {
-      for (const field of ['shifts', 'minutes_worked', 'late', 'left_early', 'overtime_minutes']) row[field] = row[field] || 0;
-    }
-    const names = new Map(staff.map((s) => [String(s._id), s.name]));
-    staffReport = [...perStaff.values()].map((row) => ({ ...row, name: names.get(row.staff_id) || row.name })).sort((a, b) => b.tickets_done + b.items_served - (a.tickets_done + a.items_served));
+    for (const item of order.items || []) if (item.service_status === 'served') bump(item.served_by, 'items_served', item.quantity);
   }
+  for (const invoice of invoices) {
+    for (const payment of invoice.payments || []) {
+      if (payment.at < period.start || payment.at >= period.end) continue;
+      bump(payment.received_by, 'payments_taken');
+      bump(payment.received_by, 'payments_rwf', payment.amount_rwf);
+    }
+  }
+  // Attendance: hours worked, late arrivals, early leaving and overtime in the period.
+  const attendance = await mongoose.model('StaffAttendance').find({ vendor_id: vid, clock_in_at: range }).lean();
+  for (const entry of attendance) {
+    const id = String(entry.staff_id);
+    const row = perStaff.get(id) || { staff_id: id, name: entry.staff_name, tickets_done: 0, items_served: 0, payments_taken: 0, payments_rwf: 0 };
+    row.shifts = (row.shifts || 0) + 1;
+    row.minutes_worked = (row.minutes_worked || 0) + (entry.clock_out_at ? Math.round((new Date(entry.clock_out_at) - new Date(entry.clock_in_at)) / MINUTE_MS) : 0);
+    row.late = (row.late || 0) + (entry.in_status === 'late' || entry.late_minutes ? 1 : 0);
+    row.left_early = (row.left_early || 0) + (entry.out_status === 'left_early' ? 1 : 0);
+    row.overtime_minutes = (row.overtime_minutes || 0) + (entry.overtime_minutes || 0);
+    perStaff.set(id, row);
+  }
+  for (const row of perStaff.values()) {
+    for (const field of ['shifts', 'minutes_worked', 'late', 'left_early', 'overtime_minutes']) row[field] = row[field] || 0;
+  }
+  const names = new Map(staff.map((s) => [String(s._id), s.name]));
+  return [...perStaff.values()].map((row) => ({ ...row, name: names.get(row.staff_id) || row.name })).sort((a, b) => b.tickets_done + b.items_served - (a.tickets_done + a.items_served));
+}
 
-  // --- inventory
+/** Stock moved and used in the period, what is low, and the stock's value. */
+function inventorySection(movements, inventory) {
   const usage = new Map();
   const movementTotals = {};
   for (const m of movements) {
@@ -389,15 +374,17 @@ async function build(vendorId, period, { scope = null, financial = true, withCom
     if (m.delta < 0) usage.set(String(m.item_id), (usage.get(String(m.item_id)) || 0) - m.delta);
   }
   const itemName = new Map(inventory.map((i) => [String(i._id), i]));
-  const inventoryReport = {
+  return {
     movements: movements.length,
     movements_by_reason: movementTotals,
     most_used: [...usage.entries()].map(([id, qty]) => ({ name: itemName.get(id)?.name || 'Removed item', unit: itemName.get(id)?.unit || '', used: Math.round(qty * 1000) / 1000 })).sort((a, b) => b.used - a.used).slice(0, 10),
     low_stock: inventory.filter((i) => i.low_stock_threshold > 0 && i.quantity <= i.low_stock_threshold).map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, threshold: i.low_stock_threshold })),
     stock_value_rwf: inventory.reduce((s, i) => s + Math.max(0, i.quantity) * (i.cost_per_unit_rwf || 0), 0),
   };
+}
 
-  // Customers: app customers who ordered, new to the kitchen or returning, and the biggest spenders.
+/** App customers who ordered: new or returning, the biggest spenders, and table guests. */
+async function customersSection(vid, period, orders) {
   const customerSpend = new Map();
   for (const order of orders) {
     if (!order.customer_id || order.status === 'cancelled' || !isSale(order)) continue;
@@ -407,21 +394,63 @@ async function build(vendorId, period, { scope = null, financial = true, withCom
     row.spent_rwf += order.total_rwf;
     customerSpend.set(key, row);
   }
-  let customersReport = null;
   if (customerSpend.size) {
     const ids = [...customerSpend.keys()].map((id) => new ObjectId(id));
     const before = new Set((await Order.distinct('customer_id', { vendor_id: vid, customer_id: { $in: ids }, created_at: { $lt: period.start } })).map(String));
-    const names = new Map((await require('../../models').Customer.find({ _id: { $in: ids } }).select('name').lean()).map((c) => [String(c._id), c.name]));
-    customersReport = {
+    const names = new Map((await Customer.find({ _id: { $in: ids } }).select('name').lean()).map((c) => [String(c._id), c.name]));
+    return {
       customers: customerSpend.size,
       new_customers: [...customerSpend.keys()].filter((id) => !before.has(id)).length,
       returning_customers: [...customerSpend.keys()].filter((id) => before.has(id)).length,
       table_guests: orders.filter((o) => o.fulfillment === 'dine_in' && !o.customer_id && o.status !== 'cancelled').length,
       top: [...customerSpend.values()].sort((a, b) => b.spent_rwf - a.spent_rwf).slice(0, 10).map((r) => ({ ...r, name: names.get(r.customer_id) || 'Customer' })),
     };
-  } else {
-    customersReport = { customers: 0, new_customers: 0, returning_customers: 0, table_guests: orders.filter((o) => o.fulfillment === 'dine_in' && o.status !== 'cancelled').length, top: [] };
   }
+  return { customers: 0, new_customers: 0, returning_customers: 0, table_guests: orders.filter((o) => o.fulfillment === 'dine_in' && o.status !== 'cancelled').length, top: [] };
+}
+
+/**
+ * Everything that happened in a kitchen in one period, in one document.
+ * `scope`: null = the whole kitchen, or the department ids a manager may see
+ * (sales then only count their departments' dishes, and the kitchen-wide
+ * money sections are left out unless `financial`).
+ */
+async function build(vendorId, period, { scope = null, financial = true, withComparison = true } = {}) {
+  const vid = new ObjectId(String(vendorId));
+  const range = { $gte: period.start, $lt: period.end };
+  const inScope = (departmentId) => scope === null || (departmentId && scope.includes(String(departmentId)));
+
+  const [orders, departments, invoices, movements, inventory, menu, staff, activityCount, refunds] = await Promise.all([
+    Order.find({ vendor_id: vid, created_at: range })
+      .select('customer_id order_number status fulfillment source payment_method payment_status subtotal_rwf delivery_fee_rwf total_rwf commission_rwf vendor_payout_rwf items tickets table created_at completed_at cancelled_at status_history kitchen_courier')
+      .lean(),
+    departmentService.listForVendor(vid),
+    financial ? Invoice.find({ vendor_id: vid, $or: [{ created_at: range }, { 'payments.at': range }, { 'refunds.at': range }] }).lean() : [],
+    StockMovement.find({ vendor_id: vid, item_id: { $type: 'objectId' }, created_at: range, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
+    InventoryItem.find({ vendor_id: vid, deleted_at: null, ...(scope ? { department_id: { $in: scope.map((id) => new ObjectId(id)) } } : {}) }).lean(),
+    MenuItem.find({ vendor_id: vid, deleted_at: null }).select('name department_id is_available').lean(),
+    financial ? KitchenStaff.find({ vendor_id: vid }).select('name').lean() : [],
+    financial ? KitchenActivity.countDocuments({ vendor_id: vid, created_at: range }) : 0,
+    financial ? Refund.find({ vendor_id: vid, created_at: range }).lean().catch(() => []) : [],
+  ]);
+  const departmentName = new Map(departments.map((d) => [String(d._id), d.name]));
+  const nameOf = (id) => (id ? departmentName.get(String(id)) || 'Removed department' : 'Kitchen (no department)');
+
+  const {
+    sales, byFulfillment, bySource, byHour, seriesMap, deptStats, products, tables, prepTimes, fulfilTimes, placed, completed, cancelled, cancelledValue, salesOrders,
+  } = salesSection(orders, period, { scope, inScope, nameOf });
+
+  const departmentsReport = [...deptStats.values()]
+    .map((d) => ({ department_id: d.department_id, name: d.name, sales_rwf: d.sales_rwf, items_sold: d.items_sold, orders: d.orders.size, tickets: d.tickets, avg_prep_minutes: avg(d.prep_minutes) }))
+    .sort((a, b) => b.sales_rwf - a.sales_rwf);
+  const productList = [...products.values()].sort((a, b) => b.quantity - a.quantity || b.sales_rwf - a.sales_rwf);
+  const soldNames = new Set(productList.map((p) => p.name));
+  const notSold = menu.filter((m) => inScope(m.department_id) && m.is_available && !soldNames.has(m.name)).map((m) => m.name).slice(0, 15);
+
+  const payments = financial ? paymentsSection(invoices, refunds, period, sales) : null;
+  const staffReport = financial ? await staffSection(vid, range, period, orders, invoices, staff) : null;
+  const inventoryReport = inventorySection(movements, inventory);
+  const customersReport = await customersSection(vid, period, orders);
 
   const busiest = byHour.reduce((best, h) => (h.orders > best.orders ? h : best), byHour[0]);
   const report = {
@@ -549,6 +578,9 @@ function toCsv(input) {
 
 // ------------------------------------------------------------ service
 
+/** Download name of a report, e.g. "kitchenlink-monthly-October-2026". */
+const fileStem = (period) => `kitchenlink-${period.type}-${period.label.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+
 class ReportService {
   /**
    * What this person may see. Kitchen-wide money needs a sales / financial
@@ -661,15 +693,14 @@ class ReportService {
   async exportPdf(kitchen, query = {}) {
     const report = await this.get(kitchen, query);
     const vendor = await Vendor.findById(kitchen.vendorId).select('name').lean();
-    const safeLabel = report.period.label.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const doc = require('./reportPdf').buildReportPdf(report, { kitchenName: vendor?.name || 'Kitchen' });
-    return { filename: `kitchenlink-${report.period.type}-${safeLabel}.pdf`, doc };
+    const doc = buildReportPdf(report, { kitchenName: vendor?.name || 'Kitchen' });
+    return { filename: `${fileStem(report.period)}.pdf`, doc };
   }
 
+  /** The same report as CSV (only what this person's role shows). */
   async exportCsv(kitchen, query = {}) {
     const report = await this.get(kitchen, query);
-    const safeLabel = report.period.label.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    return { filename: `kitchenlink-${report.period.type}-${safeLabel}.csv`, body: toCsv(report) };
+    return { filename: `${fileStem(report.period)}.csv`, body: toCsv(report) };
   }
 
   async #store(vendorId, period, data, by) {
@@ -711,12 +742,13 @@ class ReportService {
     }
   }
 
+  /** Starts the report schedule (not in tests). */
   start() {
     if (this.timer || config.env === 'test') return;
     const run = () => this.generateDue().catch((error) => console.error('[reports] schedule failed:', error.message));
     // Shortly after boot, then every 30 minutes (a period's report is saved in the first run after it ends).
-    this.bootTimer = setTimeout(run, 60 * 1000);
-    this.timer = setInterval(run, 30 * 60 * 1000);
+    this.bootTimer = setTimeout(run, MINUTE_MS);
+    this.timer = setInterval(run, 30 * MINUTE_MS);
     this.timer.unref?.();
     this.bootTimer.unref?.();
   }
