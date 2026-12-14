@@ -602,16 +602,28 @@ orderSchema.index(
   { unique: true, partialFilterExpression: { entry_key_hash: { $type: 'string' } }, name: 'one_order_per_waiter_entry' }
 );
 
+// The status this findOneAndUpdate sets (undefined when it leaves the status
+// alone): the hooks below wait for their work only when the update itself
+// changes the order to the status they react to.
+orderSchema.pre('findOneAndUpdate', function noteNewStatus() {
+  const update = this.getUpdate() || {};
+  this._newStatus = update.$set?.status ?? update.status;
+});
+
 // An order with a special delivery agreement keeps the request in step when
-// it is delivered or cancelled, whichever service made the change.
-orderSchema.post('findOneAndUpdate', function syncSpecialDelivery(doc) {
+// it is delivered or cancelled, whichever service made the change. When this
+// update is that change, it waits for the sync (database only; its
+// notifications go out in the background); a failure is logged, never thrown.
+orderSchema.post('findOneAndUpdate', async function syncSpecialDelivery(doc) {
   if (!doc?.special_delivery_request_id) return;
-  if (!['delivered', 'completed', 'cancelled'].includes(doc.status)) return;
+  const synced = ['delivered', 'completed', 'cancelled'];
+  if (!synced.includes(doc.status)) return;
   // Required here: the service needs the models (no import cycle at load time).
   // eslint-disable-next-line global-require
-  require('../services/specialDeliveryService')
+  const done = require('../services/specialDeliveryService')
     .syncWithOrder(doc)
     .catch((error) => console.error('[special-delivery] could not follow the order:', error.message));
+  if (synced.includes(this._newStatus)) await done;
 });
 
 // However an order is cancelled (kitchen, customer, admin, sweep), its
@@ -621,10 +633,6 @@ orderSchema.post('findOneAndUpdate', function syncSpecialDelivery(doc) {
 // the three steps run side by side (one failing never stops the others) and
 // a failure is logged, never thrown into the cancel. Later updates of an
 // already-cancelled order finish any leftover work in the background, as before.
-orderSchema.pre('findOneAndUpdate', function noteCancelling() {
-  const update = this.getUpdate() || {};
-  this._cancelsOrder = (update.$set?.status ?? update.status) === 'cancelled';
-});
 orderSchema.post('findOneAndUpdate', async function cancelTicketsAndBill(doc) {
   if (!doc || doc.status !== 'cancelled') return;
   const steps = [];
@@ -655,7 +663,7 @@ orderSchema.post('findOneAndUpdate', async function cancelTicketsAndBill(doc) {
       if (result.status === 'rejected') steps[i].failed(result.reason);
     })
   );
-  if (this._cancelsOrder) await done;
+  if (this._newStatus === 'cancelled') await done;
 });
 
 // Live dashboards (GET /vendor/events): every change to an order tells its
