@@ -175,6 +175,7 @@ class VendorOfferService {
       this.sendDueReminders()
         .then((sent) => sent > 0 && console.log(`[offers] sent ${sent} day-before offer reminder(s)`))
         .catch((error) => console.error('[offers] reminder check failed:', error.message));
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- tick() ends in .catch(), which logs every failure.
     tick();
     const timer = setInterval(tick, intervalMs);
     timer.unref?.();

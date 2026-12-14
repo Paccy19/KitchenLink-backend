@@ -246,6 +246,7 @@ class PopularityService {
     }
     const run = (source) =>
       this.recalculate({ source }).catch((error) => console.error('[popularity] recalculation failed:', error.message));
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- run() ends in .catch(), which logs every failure.
     run('start-up');
     const timer = setInterval(() => run('schedule'), intervalMinutes * MINUTE_MS);
     timer.unref?.();

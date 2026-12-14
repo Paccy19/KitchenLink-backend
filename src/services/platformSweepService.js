@@ -138,6 +138,7 @@ class PlatformSweepService {
   start(intervalMs = 15 * 60 * 1000) {
     const tick = () =>
       this.runIfDue().catch((error) => console.error('[sweep] payout schedule check failed:', error.message));
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- tick() ends in .catch(), which logs every failure.
     tick();
     const timer = setInterval(tick, intervalMs);
     timer.unref?.();
