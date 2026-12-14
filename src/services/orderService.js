@@ -824,7 +824,7 @@ class OrderService {
    * gets their pickup / handover code.
    */
   async #announcePaid(order, vendor) {
-    orderNotifications.newOrder(order);
+    runInBackground('orderService: newOrder', orderNotifications.newOrder(order));
     // Every paid order gets its invoice (already paid online), before the
     // customer is answered: the order screens and the kitchen read it at once.
     await invoiceService.ensureForOrder(order._id).catch((error) =>
@@ -1557,7 +1557,7 @@ class OrderService {
       at: cancelledAt,
       note: reason || 'Cancelled by customer',
     });
-    orderNotifications.customerCancelled(updated, reason);
+    runInBackground('orderService: customerCancelled', orderNotifications.customerCancelled(updated, reason));
 
     const { vendor } = await this.#loadWithVendor(updated);
     const payment = await paymentRepository.findLatestByOrder(order._id);

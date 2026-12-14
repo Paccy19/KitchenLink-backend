@@ -154,7 +154,7 @@ class AdminVendorService {
     }
 
     const updated = await vendorRepository.update(vendorId, update);
-    if (nextStatus !== vendor.verification_status) orderNotifications.vendorAccount(vendorId, nextStatus, note);
+    if (nextStatus !== vendor.verification_status) runInBackground('adminVendorService: vendorAccount', orderNotifications.vendorAccount(vendorId, nextStatus, note));
 
     await adminActionLogService.record(
       admin,

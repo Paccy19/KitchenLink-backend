@@ -617,11 +617,11 @@ class TaxiService {
         await taxiMoney.refundAll(moved, { by: 'driver', reason: 'The driver cancelled the journey' });
       }
     }
-    notify(bookings.map((b) => b.passenger_customer_id), {
+    runInBackground('taxiService: notify', notify(bookings.map((b) => b.passenger_customer_id), {
       title: 'Your ride was cancelled',
       body: `The driver cancelled journey ${journey.reference}${reason ? `: ${reason}` : ''}. Search again for another ride.`,
       link: '/taxi/bookings',
-    });
+    }));
     return this.#driverJourneyView(updated);
   }
 
@@ -811,11 +811,11 @@ class TaxiService {
     const fee = role === 'passenger' && journey ? taxiMoney.cancellationFee(booking, journey.departure_at) : 0;
     if (fee > 0) await taxiMoney.settleWithFee(updated, fee, { by: role, reason: 'Late cancellation' });
     else await taxiMoney.refundAll(updated, { by: role, reason: role === 'driver' ? 'The driver cancelled' : 'Cancelled in time' });
-    notify([role === 'driver' ? booking.passenger_customer_id : booking.driver_customer_id], {
+    runInBackground('taxiService: notify', notify([role === 'driver' ? booking.passenger_customer_id : booking.driver_customer_id], {
       title: role === 'driver' ? 'The driver cancelled your seat' : 'A passenger cancelled',
       body: `${booking.reference} was cancelled${reason ? `: ${reason}` : ''}.`,
       link: role === 'driver' ? '/taxi/bookings' : `/taxi/drive/journeys/${booking.journey_id}`,
-    });
+    }));
     return this.getBooking(customer, updated._id);
   }
 
@@ -846,9 +846,9 @@ class TaxiService {
         await taxiMoney.refundAll(moved, { by: 'system', reason: 'The trip started before the payment arrived' });
       }
     }
-    notify(open.map((b) => b.passenger_customer_id), { title: 'The ride left without you', body: `Ride ${journey.reference} started before your seat was paid.`, link: '/taxi/bookings' });
+    runInBackground('taxiService: notify', notify(open.map((b) => b.passenger_customer_id), { title: 'The ride left without you', body: `Ride ${journey.reference} started before your seat was paid.`, link: '/taxi/bookings' }));
     const riding = await TaxiBooking.find({ journey_id: journey._id, status: 'confirmed' }).select('passenger_customer_id').lean();
-    notify(riding.map((b) => b.passenger_customer_id), { title: 'Your driver is on the way', body: `${journey.reference} has started. Have your pickup code ready.`, link: '/taxi/bookings' });
+    runInBackground('taxiService: notify', notify(riding.map((b) => b.passenger_customer_id), { title: 'Your driver is on the way', body: `${journey.reference} has started. Have your pickup code ready.`, link: '/taxi/bookings' }));
     return this.#driverJourneyView(started);
   }
 
@@ -898,7 +898,7 @@ class TaxiService {
     assertOpen();
     const { booking } = await this.#driverBooking(customer, bookingId);
     await moveBooking(booking, 'driver_arriving', 'driver');
-    notify([booking.passenger_customer_id], { title: 'Your driver is coming', body: `${booking.reference}: be at ${booking.pickup.label || 'your pickup point'} with your pickup code.`, link: `/taxi/bookings/${booking._id}` });
+    runInBackground('taxiService: notify', notify([booking.passenger_customer_id], { title: 'Your driver is coming', body: `${booking.reference}: be at ${booking.pickup.label || 'your pickup point'} with your pickup code.`, link: `/taxi/bookings/${booking._id}` }));
     return this.getBooking(customer, booking._id);
   }
 
@@ -916,7 +916,7 @@ class TaxiService {
   async #dropOff(booking, who) {
     const done = await moveBooking(booking, 'completed', who, { set: { completed_at: new Date(), seats_held: false } });
     await taxiMoney.settleRide(done);
-    notify([booking.passenger_customer_id], { title: 'You have arrived', body: `${booking.reference} is complete. Rate your driver.`, link: `/taxi/bookings/${booking._id}` });
+    runInBackground('taxiService: notify', notify([booking.passenger_customer_id], { title: 'You have arrived', body: `${booking.reference} is complete. Rate your driver.`, link: `/taxi/bookings/${booking._id}` }));
     return done;
   }
 
@@ -943,7 +943,7 @@ class TaxiService {
     const moved = await moveBooking(booking, 'no_show', 'driver', { note, set: { seats_held: false } });
     const fee = Math.round((booking.contribution_rwf * config.taxi.payments.noShowFeePercent) / 100);
     await taxiMoney.settleWithFee(moved, fee, { by: 'driver', reason: 'No-show' });
-    notify([booking.passenger_customer_id], { title: 'Marked as no-show', body: `The driver says you were not at the pickup for ${booking.reference}. If that is wrong, open a dispute.`, link: `/taxi/bookings/${booking._id}` });
+    runInBackground('taxiService: notify', notify([booking.passenger_customer_id], { title: 'Marked as no-show', body: `The driver says you were not at the pickup for ${booking.reference}. If that is wrong, open a dispute.`, link: `/taxi/bookings/${booking._id}` }));
     return this.getBooking(customer, booking._id);
   }
 
@@ -984,7 +984,7 @@ class TaxiService {
       set: { dispute: { opened_by: role, reason, opened_at: new Date(), previous_status: booking.status } },
     });
     runInBackground('taxiService: notifyAdmin', notificationService.notifyAdmin({ type: 'general', title: 'Taxi dispute opened', body: `${booking.reference}: the ${role} disputes the ride. ${reason.slice(0, 120)}`, link: '/admin-dashboard/taxi/bookings?status=disputed' }));
-    notify([role === 'passenger' ? booking.driver_customer_id : booking.passenger_customer_id], { title: 'A ride is disputed', body: `${booking.reference}: KitchenLink will look at what happened and contact you.`, link: role === 'passenger' ? `/taxi/drive/journeys/${booking.journey_id}` : `/taxi/bookings/${booking._id}` });
+    runInBackground('taxiService: notify', notify([role === 'passenger' ? booking.driver_customer_id : booking.passenger_customer_id], { title: 'A ride is disputed', body: `${booking.reference}: KitchenLink will look at what happened and contact you.`, link: role === 'passenger' ? `/taxi/drive/journeys/${booking.journey_id}` : `/taxi/bookings/${booking._id}` }));
     return this.getBooking(customer, booking._id);
   }
 
@@ -1005,12 +1005,12 @@ class TaxiService {
     const message = hidePhones(text(body.body, { field: 'body', max: 1000, required: true }));
     if ((booking.messages || []).length >= 300) throw ApiError.conflict('This conversation is full.', 'CHAT_FULL');
     await TaxiBooking.updateOne({ _id: booking._id }, { $push: { messages: { from: role, body: message, at: new Date() } } });
-    notify([role === 'passenger' ? booking.driver_customer_id : booking.passenger_customer_id], {
+    runInBackground('taxiService: notify', notify([role === 'passenger' ? booking.driver_customer_id : booking.passenger_customer_id], {
       type: 'taxi_request',
       title: role === 'passenger' ? 'Message from your passenger' : 'Message from your driver',
       body: `${booking.reference}: ${message.slice(0, 120)}`,
       link: role === 'passenger' ? `/taxi/drive/journeys/${booking.journey_id}` : `/taxi/bookings/${booking._id}`,
-    });
+    }));
     return this.messages(customer, bookingId);
   }
 
@@ -1212,11 +1212,11 @@ class TaxiService {
     });
     if (outcome === 'completed' && !booking.settled_at) await taxiMoney.settleRide(resolved);
     if (refund > 0) await taxiMoney.disputeRefund(await TaxiBooking.findById(bookingId).lean(), refund);
-    notify([booking.passenger_customer_id, booking.driver_customer_id], {
+    runInBackground('taxiService: notify', notify([booking.passenger_customer_id, booking.driver_customer_id], {
       title: 'Dispute resolved',
       body: `${booking.reference}: ${note}${refund ? ` ${refund} RWF goes back to the passenger.` : ''}`,
       link: `/taxi/bookings/${booking._id}`,
-    });
+    }));
     return { booking: serializeBooking(await TaxiBooking.findById(bookingId).lean(), { role: 'driver' }) };
   }
 
@@ -1261,7 +1261,7 @@ class TaxiService {
       { returnDocument: 'after' }
     ).lean();
     if (!report) throw ApiError.conflict('This report is already resolved.', 'INVALID_TRANSITION');
-    if (body.status === 'resolved') notify([report.reporter_customer_id], { title: 'Your report was reviewed', body: `${report.reference}: ${resolution}`, link: '/taxi/bookings' });
+    if (body.status === 'resolved') runInBackground('taxiService: notify', notify([report.reporter_customer_id], { title: 'Your report was reviewed', body: `${report.reference}: ${resolution}`, link: '/taxi/bookings' }));
     return { id: String(report._id), status: report.status, resolution: report.resolution };
   }
 
@@ -1317,11 +1317,11 @@ class TaxiService {
       { returnDocument: 'after' }
     ).lean();
     if (!driver) throw ApiError.conflict(`This driver can't be ${decision === 'reinstate' ? 'reinstated' : `${decision}d`} now.`, 'INVALID_TRANSITION');
-    notify([driver.customer_id], {
+    runInBackground('taxiService: notify', notify([driver.customer_id], {
       title: next === 'approved' ? 'You are a verified driver' : decision === 'suspend' ? 'Your driver account is suspended' : 'Your driver application needs changes',
       body: next === 'approved' ? 'You can now publish journeys and take passengers.' : reason,
       link: '/taxi/drive',
-    });
+    }));
     return { driver: serializeDriver(driver, { full: true }) };
   }
 }

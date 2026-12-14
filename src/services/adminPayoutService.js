@@ -131,7 +131,7 @@ class AdminPayoutService {
     }
 
     if (!isDriver) {
-      orderNotifications.vendorPayout(withdrawal, { status: nextStatus, reference: cleanReference, reason: failureReason });
+      runInBackground('adminPayoutService: vendorPayout', orderNotifications.vendorPayout(withdrawal, { status: nextStatus, reference: cleanReference, reason: failureReason }));
     }
     if (isDriver) {
       runInBackground('adminPayoutService: notifyDriverPayout', notificationService

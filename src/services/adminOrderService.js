@@ -108,12 +108,12 @@ class AdminOrderService {
     // Admin marking an order delivered/complete releases the held payout.
     if (nextStatus === 'delivered') {
       const settled = await settlementService.releaseOrder(orderId);
-      if (order.settlement_status === 'held' && settled) orderNotifications.completed(settled);
+      if (order.settlement_status === 'held' && settled) runInBackground('adminOrderService: completed', orderNotifications.completed(settled));
     }
     if (nextStatus === 'cancelled') {
       if (order.payment_status === 'paid') await settlementService.refundOrder(order, { by: 'admin', reason });
       await deliveryService.cancelOpenDelivery(orderId, 'Order cancelled by support');
-      orderNotifications.adminCancelled(order, reason);
+      runInBackground('adminOrderService: adminCancelled', orderNotifications.adminCancelled(order, reason));
     }
 
     await adminActionLogService.record(

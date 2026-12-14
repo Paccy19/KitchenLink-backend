@@ -582,7 +582,7 @@ class DeliveryService {
         data: { delivery_id: String(delivery._id), order_number: delivery.order_number, reason: 'late_pickup' },
         sms: true,
       }));
-    if (order) orderNotifications.findingNewWorker(order);
+    if (order) runInBackground('deliveryService: findingNewWorker', orderNotifications.findingNewWorker(order));
     runInBackground('deliveryService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'late_pickup',
@@ -830,7 +830,7 @@ class DeliveryService {
       at: now,
       note: `Delivery worker ${driver.name} assigned`,
     });
-    if (order) orderNotifications.deliveryAccepted(order, driver.name);
+    if (order) runInBackground('deliveryService: deliveryAccepted', orderNotifications.deliveryAccepted(order, driver.name));
 
     const distanceKm = distanceToKitchen != null ? Math.round(distanceToKitchen * 10) / 10 : null;
     return {
@@ -952,11 +952,11 @@ class DeliveryService {
     });
     // Kitchen and customer: who is coming now (and why, if it's a replacement).
     if (updatedOrder) {
-      orderNotifications.deliveryWorkerChanged(updatedOrder, {
+      runInBackground('deliveryService: deliveryWorkerChanged', orderNotifications.deliveryWorkerChanged(updatedOrder, {
         workerName: driver.name,
         replaced: Boolean(previous),
         late: lateReason,
-      });
+      }));
     }
     return deliveryRepository.findById(delivery._id);
   }
@@ -1333,7 +1333,7 @@ class DeliveryService {
     });
 
     const settled = await settlementService.releaseOrder(order._id);
-    if (settled) orderNotifications.completed(settled);
+    if (settled) runInBackground('deliveryService: completed', orderNotifications.completed(settled));
   }
 
   /**

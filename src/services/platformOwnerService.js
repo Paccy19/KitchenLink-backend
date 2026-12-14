@@ -321,12 +321,12 @@ class PlatformOwnerService {
     await adminAuthService.verifyActionCode(admin, 'platform_withdrawal', body.otp_code);
 
     const { withdrawal, result } = await this.#createWithdrawal({ admin, amount, destination, source, req });
-    this.#alertOwner(
+    runInBackground('platformOwnerService: #alertOwner', this.#alertOwner(
       admin,
       result.status === 'sent'
         ? `Withdrawal of ${money(amount)} to ${destination.label} (${destination.account_number}) was sent automatically.`
         : `Withdrawal of ${money(amount)} to ${destination.label} (${destination.account_number}) was requested. If this wasn't you, change your password now.`
-    );
+    ));
     return { withdrawal: serializeWithdrawal(withdrawal) };
   }
 
@@ -335,7 +335,7 @@ class PlatformOwnerService {
     parseObjectId(withdrawalId, 'withdrawal_id');
     const reference = requiredText(body.reference, 'reference', { min: 3, max: 120 });
     const withdrawal = await this.#finalizeCompleted(withdrawalId, { reference, adminId: admin._id, admin, req });
-    this.#alertOwner(admin, `Withdrawal of ${money(withdrawal.amount_rwf)} to ${withdrawal.destination?.label} recorded as paid (ref ${reference}).`);
+    runInBackground('platformOwnerService: #alertOwner', this.#alertOwner(admin, `Withdrawal of ${money(withdrawal.amount_rwf)} to ${withdrawal.destination?.label} recorded as paid (ref ${reference}).`));
     return { withdrawal: serializeWithdrawal(withdrawal) };
   }
 
@@ -459,10 +459,10 @@ class PlatformOwnerService {
         created_by: admin._id,
       });
       if (previous && previous.status === 'active') await payoutDestinationRepository.remove(previous._id);
-      this.#alertOwner(
+      runInBackground('platformOwnerService: #alertOwner', this.#alertOwner(
         admin,
         `Your payout account was changed to ${account.provider} ${account.account_number} (${account.account_name}). It can receive withdrawals after ${owner.destinationCooldownHours} hours. If this wasn't you, change your password now.`
-      );
+      ));
     }
 
     await ownerPayoutSettingsRepository.save({
@@ -539,7 +539,7 @@ class PlatformOwnerService {
       target_label: doc.label,
       metadata: { ...doc, activates_at: activatesAt },
     }, req);
-    this.#alertOwner(admin, `New payout account "${doc.label}" (${doc.provider} ${doc.account_number}) was added. It can receive withdrawals after ${owner.destinationCooldownHours} hours. If this wasn't you, remove it and change your password.`);
+    runInBackground('platformOwnerService: #alertOwner', this.#alertOwner(admin, `New payout account "${doc.label}" (${doc.provider} ${doc.account_number}) was added. It can receive withdrawals after ${owner.destinationCooldownHours} hours. If this wasn't you, remove it and change your password.`));
     return { destination: serializeDestination(destination) };
   }
 

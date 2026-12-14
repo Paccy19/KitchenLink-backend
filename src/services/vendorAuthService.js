@@ -248,12 +248,12 @@ class VendorAuthService {
           link: '/vendor-dashboard/activity',
           permission: 'audit.security_events',
         });
-        kitchenActivity.recordSystem(staff.vendor_id, {
+        runInBackground('vendorAuthService: recordSystem', kitchenActivity.recordSystem(staff.vendor_id, {
           action: 'security.login_failed',
           target_type: 'staff',
           target_id: staff._id,
           summary: `Wrong password for ${staff.name} (${login})`,
-        });
+        }));
       }
       await otpGuardService.recordFailedAttempt(guardKey, 'staff-login');
       throw ApiError.unauthorized('Wrong username or password.', 'INVALID_CREDENTIALS');
@@ -351,11 +351,11 @@ class VendorAuthService {
   }
 
   async #issueStaffSession(vendor, staff, method = 'password') {
-    kitchenActivity.recordSystem(
+    runInBackground('vendorAuthService: recordSystem', kitchenActivity.recordSystem(
       vendor._id,
       { action: 'security.login', target_type: 'staff', target_id: staff._id, summary: `${staff.name} signed in (${method === 'code' ? 'sign-in code' : 'username and password'})` },
       { type: 'staff', id: String(staff._id), name: staff.name }
-    );
+    ));
     const token = signToken({
       sub: String(vendor._id),
       role: config.vendor.jwtRole,

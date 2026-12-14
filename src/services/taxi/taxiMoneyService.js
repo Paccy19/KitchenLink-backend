@@ -114,8 +114,8 @@ class TaxiMoneyService {
     ).lean();
     if (booked) {
       booking = booked;
-      notify([booking.driver_customer_id], { title: 'New passenger', body: `${booking.reference}: ${booking.seats} seat${booking.seats === 1 ? '' : 's'} booked and paid.`, link: `/taxi/drive/journeys/${booking.journey_id}` });
-      notify([booking.passenger_customer_id], { title: 'Your seat is booked', body: `${booking.reference}: show your pickup code to the driver when you get in.`, link: `/taxi/bookings/${booking._id}` });
+      runInBackground('taxiMoneyService: notify', notify([booking.driver_customer_id], { title: 'New passenger', body: `${booking.reference}: ${booking.seats} seat${booking.seats === 1 ? '' : 's'} booked and paid.`, link: `/taxi/drive/journeys/${booking.journey_id}` }));
+      runInBackground('taxiMoneyService: notify', notify([booking.passenger_customer_id], { title: 'Your seat is booked', body: `${booking.reference}: show your pickup code to the driver when you get in.`, link: `/taxi/bookings/${booking._id}` }));
     }
     await Transaction.create({
       type: 'taxi_payment',
@@ -230,11 +230,11 @@ class TaxiMoneyService {
     if (amount <= 0) return 0;
     await TaxiBooking.updateOne({ _id: booking._id }, { $inc: { refunded_rwf: amount } });
     await require('../refundService').openTaxiRefund({ booking, amount, by, reason });
-    notify([booking.passenger_customer_id], {
+    runInBackground('taxiMoneyService: notify', notify([booking.passenger_customer_id], {
       title: 'Refund on its way',
       body: `${amount} RWF for ${booking.reference} will be sent back to ${booking.payment_phone || 'your mobile money'}.`,
       link: `/taxi/bookings/${booking._id}`,
-    });
+    }));
     return amount;
   }
 
@@ -378,7 +378,7 @@ class TaxiMoneyService {
       metadata: { withdrawal_id: String(done._id), admin_id: admin ? String(admin._id) : null },
     });
     const driver = await TaxiDriver.findById(done.taxi_driver_id).lean();
-    if (driver) notify([driver.customer_id], { title: 'Payout sent', body: `${done.amount_rwf} RWF was sent to ${done.account_number} (ref ${reference}).`, link: '/taxi/drive/earnings' });
+    if (driver) runInBackground('taxiMoneyService: notify', notify([driver.customer_id], { title: 'Payout sent', body: `${done.amount_rwf} RWF was sent to ${done.account_number} (ref ${reference}).`, link: '/taxi/drive/earnings' }));
     return done;
   }
 
@@ -394,7 +394,7 @@ class TaxiMoneyService {
     if (!failed) throw ApiError.conflict('This payout is not waiting to be sent.', 'INVALID_TRANSITION');
     await TaxiDriver.updateOne({ _id: failed.taxi_driver_id }, { $inc: { balance_rwf: failed.amount_rwf } });
     const driver = await TaxiDriver.findById(failed.taxi_driver_id).lean();
-    if (driver) notify([driver.customer_id], { title: 'Payout failed', body: `${failed.amount_rwf} RWF is back in your balance: ${reason}`, link: '/taxi/drive/earnings' });
+    if (driver) runInBackground('taxiMoneyService: notify', notify([driver.customer_id], { title: 'Payout failed', body: `${failed.amount_rwf} RWF is back in your balance: ${reason}`, link: '/taxi/drive/earnings' }));
     return failed;
   }
 
