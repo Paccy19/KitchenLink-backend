@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Seeds the PostgreSQL mirror so it matches a freshly seeded MongoDB.
  *

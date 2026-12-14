@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Sets the food categories to the official list, in this order.
  * Any other category is deleted, or hidden (is_active: false) if a vendor,

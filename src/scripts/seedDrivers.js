@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Seeds demo drivers so the Driver Web App can be tested immediately.
  * Drivers authenticate with the OTP flow, so no password is needed.

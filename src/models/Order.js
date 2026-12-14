@@ -619,7 +619,6 @@ orderSchema.post('findOneAndUpdate', async function syncSpecialDelivery(doc) {
   const synced = ['delivered', 'completed', 'cancelled'];
   if (!synced.includes(doc.status)) return;
   // Required here: the service needs the models (no import cycle at load time).
-  // eslint-disable-next-line global-require
   const done = require('../services/specialDeliveryService')
     .syncWithOrder(doc)
     .catch((error) => console.error('[special-delivery] could not follow the order:', error.message));
@@ -636,7 +635,6 @@ orderSchema.post('findOneAndUpdate', async function syncSpecialDelivery(doc) {
 orderSchema.post('findOneAndUpdate', async function cancelTicketsAndBill(doc) {
   if (!doc || doc.status !== 'cancelled') return;
   const steps = [];
-  /* eslint-disable global-require */
   if ((doc.tickets || []).some((t) => t.status !== 'cancelled')) {
     steps.push({
       run: () => require('../services/kitchen/ticketService').cascadeFromOrder(doc._id, 'cancelled'),
@@ -656,7 +654,6 @@ orderSchema.post('findOneAndUpdate', async function cancelTicketsAndBill(doc) {
       failed: (error) => console.error('[invoice] could not update the bill of', doc.order_number, error.message),
     });
   }
-  /* eslint-enable global-require */
   if (!steps.length) return;
   const done = Promise.allSettled(steps.map((step) => Promise.resolve().then(step.run))).then((results) =>
     results.forEach((result, i) => {

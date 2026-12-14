@@ -810,7 +810,6 @@ class SpecialDeliveryService {
       },
     });
 
-    // eslint-disable-next-line global-require
     const settlementService = require('./settlementService');
     let refundNote = '';
     if (plan) {
@@ -824,7 +823,6 @@ class SpecialDeliveryService {
     }
     if (body.outcome === 'customer_cancelled' && order && order.status !== 'cancelled') {
       // The normal admin cancellation: settlement opens the refund.
-      // eslint-disable-next-line global-require
       await require('./adminOrderService').cancel(
         order._id,
         { reason: `Special delivery ${updated.reference} cancelled by support: ${resolution}`.slice(0, 500) },
@@ -905,7 +903,6 @@ class SpecialDeliveryService {
     ).lean();
     if (!updated) throw ApiError.conflict('The order changed while resolving. Refresh and try again.', 'ORDER_CHANGED');
 
-    // eslint-disable-next-line global-require
     const refundService = require('./refundService');
     const refund = plan.cash > 0
       ? await refundService.openDeliveryAdjustment(updated, { amountRwf: plan.cash, reason: `${request.reference}: ${reason}`, requestId: request._id })
@@ -1024,7 +1021,6 @@ class SpecialDeliveryService {
     const order = request.order_id
       ? await Order.findById(request.order_id, 'order_number status payment_status total_rwf delivery_fee_rwf settlement_status').lean()
       : null;
-    // eslint-disable-next-line global-require
     const { serializeRefund } = require('./refundService');
     const refunds = order ? await refundRepository.listByOrder(order._id) : [];
     return {

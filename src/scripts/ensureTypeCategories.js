@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Makes sure every vendor type's default food categories exist (the
  * categories kitchens get automatically, config/vendorTypes.js

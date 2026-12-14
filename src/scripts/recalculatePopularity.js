@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Recalculates every dish's popularity score and badges now (the server also
  * does it every POPULARITY_INTERVAL_MINUTES). Safe while the server runs: a

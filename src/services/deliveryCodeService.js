@@ -97,7 +97,6 @@ class DeliveryCodeService {
   async #send({ channel, to }, delivery, code) {
     if (channel === 'none') return false;
     const ref = delivery.order_number ? `order ${delivery.order_number}` : 'your order';
-    // eslint-disable-next-line global-require
     const { goods } = await require('../utils/orderContents').wordsForOrderId(delivery.order_id);
     const hours = validHours();
     if (channel === 'sms') {
@@ -116,7 +115,6 @@ class DeliveryCodeService {
 
   async #notify(delivery, target, { reminder = false } = {}) {
     // Required here: notificationService is loaded by many services.
-    // eslint-disable-next-line global-require
     const notificationService = require('./notificationService');
     await notificationService
       .notifyDeliveryCodeSent(delivery.customer_id, {
