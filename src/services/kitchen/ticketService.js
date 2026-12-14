@@ -451,8 +451,8 @@ class TicketService {
     const names = itemIds.length ? order.items.filter((i) => itemIds.some((id) => String(id) === String(i._id))).map((i) => i.name).join(', ') : '';
     const alert = { title: `${ticket.department_name || 'Kitchen'} ${label}: ${where}`, body: [names, note].filter(Boolean).join(' · '), link: '/vendor-dashboard/service' };
     const alerts = require('./alertService');
-    if (order.assigned_staff?.id && order.assigned_staff.type === 'staff') alerts.toStaff(order.vendor_id, order.assigned_staff.id, { ...alert, type: 'order_alerts' });
-    alerts.emit(order.vendor_id, 'order_alerts', { ...alert, permission: kind === 'assistance' ? 'service.view_ready' : 'service.view_assigned' });
+    if (order.assigned_staff?.id && order.assigned_staff.type === 'staff') await alerts.toStaff(order.vendor_id, order.assigned_staff.id, { ...alert, type: 'order_alerts' });
+    await alerts.emit(order.vendor_id, 'order_alerts', { ...alert, permission: kind === 'assistance' ? 'service.view_ready' : 'service.view_assigned' });
     activity.record(kitchen, { action: `ticket.flag_${kind}`, target_type: 'order', target_id: order._id, summary: `${ticket.code} ${label}${names ? ` (${names})` : ''}${note ? `: ${note}` : ''}`, department_id: ticket.department_id });
     // The customer is told too: a delay as a message, a missing dish with choices.
     await require('./customerIssueService').fromFlag(order, ticket, { kind, itemIds, minutes, note });

@@ -99,7 +99,7 @@ class OrderOpsService {
     if (!PRIORITIES.includes(priority)) throw ApiError.badRequest('Priority is normal, high or urgent.', { priority: 'expected normal, high or urgent' });
     await Order.updateOne({ _id: order._id }, { $set: { priority } });
     activity.record(kitchen, { action: 'order.priority', target_type: 'order', target_id: order._id, summary: `${order.order_number} set to ${priority} priority` });
-    if (priority === 'urgent') alerts.emit(kitchen.vendorId, 'order_alerts', { title: `Urgent: ${order.order_number}`, body: order.table?.label ? `For ${order.table.label}` : 'Marked urgent', link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue' });
+    if (priority === 'urgent') await alerts.emit(kitchen.vendorId, 'order_alerts', { title: `Urgent: ${order.order_number}`, body: order.table?.label ? `For ${order.table.label}` : 'Marked urgent', link: '/vendor-dashboard/kitchen', permission: 'kitchen.view_queue' });
     return this.view(kitchen, order._id);
   }
 
@@ -120,7 +120,7 @@ class OrderOpsService {
       target_id: order._id,
       summary: assigned ? `${order.order_number} given to ${assigned.name}` : `${order.order_number} no longer assigned`,
     });
-    if (assigned) alerts.toStaff(kitchen.vendorId, assigned.id, { title: `${order.order_number} is yours`, body: order.table?.label || config.orders.fulfillmentLabels[order.fulfillment || 'delivery'], link: '/vendor-dashboard/service' });
+    if (assigned) await alerts.toStaff(kitchen.vendorId, assigned.id, { title: `${order.order_number} is yours`, body: order.table?.label || config.orders.fulfillmentLabels[order.fulfillment || 'delivery'], link: '/vendor-dashboard/service' });
     return this.view(kitchen, order._id);
   }
 
@@ -169,7 +169,7 @@ class OrderOpsService {
     const added = items[items.length - 1];
     if (added.takeaway) await require('./packingService').forNewTakeawayItems({ ...order, items: [added] }, kitchen.actor);
     // The department sees a new dish on its ticket; the customer sees it on their bill.
-    alerts.emit(order.vendor_id, 'order_alerts', {
+    await alerts.emit(order.vendor_id, 'order_alerts', {
       title: `${order.table?.label || order.order_number}: ${quantity}× ${dish.name} added`,
       body: `On ${ticket.code}, by ${kitchen.actor.name}.`,
       link: '/vendor-dashboard/kitchen',
@@ -485,7 +485,7 @@ class OrderOpsService {
     );
     if (!done.modifiedCount) throw ApiError.conflict('This delivery just changed. Refresh and try again.', 'COURIER_CHANGED');
     if (['failed', 'customer_unavailable', 'returned'].includes(status)) {
-      alerts.emit(kitchen.vendorId, 'deliveries', { title: `${order.order_number}: ${label}`, body: note, link: '/vendor-dashboard/deliveries', permission: 'delivery.change_assignments' });
+      await alerts.emit(kitchen.vendorId, 'deliveries', { title: `${order.order_number}: ${label}`, body: note, link: '/vendor-dashboard/deliveries', permission: 'delivery.change_assignments' });
     }
     if (['collected', 'in_transit'].includes(status) && order.customer_id) {
       require('../notificationService')

@@ -216,7 +216,7 @@ class ReservationService {
       history: [{ status: 'confirmed', at: new Date(), by: kitchen.actor.name, note: 'Booked by the kitchen' }],
       created_by: kitchen.actor,
     });
-    alerts.emit(kitchen.vendorId, 'reservations', { title: `New booking: ${r.name} (${party})`, body: formatKigaliDateTime(startsAt), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
+    await alerts.emit(kitchen.vendorId, 'reservations', { title: `New booking: ${r.name} (${party})`, body: formatKigaliDateTime(startsAt), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
     await activity.record(kitchen, { action: 'reservation.created', target_type: 'reservation', target_id: r._id, summary: `Booked ${r.name} for ${party}` });
     return serialize(r.toObject());
   }
@@ -324,7 +324,7 @@ class ReservationService {
     anyOf(kitchen, ['reservations.check_in', 'tables.seat']);
     const r = await this.#load(kitchen, id);
     const saved = await this.#move(r, 'arrived', { arrived_at: new Date() }, { by: kitchen.actor.name });
-    alerts.emit(kitchen.vendorId, 'reservations', { title: `${r.name} (${r.party_size}) has arrived`, body: r.table_label ? `Booked ${r.table_label}` : 'No table assigned yet', link: '/vendor-dashboard/floor', permission: 'tables.seat' });
+    await alerts.emit(kitchen.vendorId, 'reservations', { title: `${r.name} (${r.party_size}) has arrived`, body: r.table_label ? `Booked ${r.table_label}` : 'No table assigned yet', link: '/vendor-dashboard/floor', permission: 'tables.seat' });
     await activity.record(kitchen, { action: 'reservation.arrived', target_type: 'reservation', target_id: r._id, summary: `${r.name} arrived` });
     return serialize(saved);
   }
@@ -376,7 +376,7 @@ class ReservationService {
     } catch (error) {
       // A dish went off the menu: the server takes the order at the table instead.
       await Reservation.updateOne({ _id: r._id }, { $set: { preorder_order_id: null }, $push: { history: { status: 'seated', at: new Date(), by: 'system', note: `Pre-order not sent: ${error.message}` } } });
-      alerts.emit(r.vendor_id, 'reservations', { title: `Pre-order for ${r.name} not sent`, body: error.message, link: '/vendor-dashboard/floor', permission: 'service.order_for_guests' });
+      await alerts.emit(r.vendor_id, 'reservations', { title: `Pre-order for ${r.name} not sent`, body: error.message, link: '/vendor-dashboard/floor', permission: 'service.order_for_guests' });
     }
   }
 
@@ -471,7 +471,7 @@ class ReservationService {
     ).lean();
     if (!saved) throw ApiError.conflict('The deposit just changed. Refresh and try again.', 'RESERVATION_CHANGED');
     if (saved.status === 'seated') await this.applyDeposit(saved._id);
-    alerts.emit(kitchen.vendorId, 'reservations', { title: `Deposit received: ${r.name}`, body: `RWF ${amount.toLocaleString('en-US')}`, link: '/vendor-dashboard/reservations', permission: 'reservations.deposits' });
+    await alerts.emit(kitchen.vendorId, 'reservations', { title: `Deposit received: ${r.name}`, body: `RWF ${amount.toLocaleString('en-US')}`, link: '/vendor-dashboard/reservations', permission: 'reservations.deposits' });
     await activity.record(kitchen, { action: 'reservation.deposit', target_type: 'reservation', target_id: r._id, summary: `Deposit RWF ${amount.toLocaleString('en-US')} for ${r.name}`, details: { amount_rwf: amount, method } });
     return serialize(await Reservation.findById(r._id).lean());
   }
@@ -646,7 +646,7 @@ class ReservationService {
       history: [{ status: rules.require_confirmation ? 'pending' : 'confirmed', at: new Date(), by: name, note: 'Booked online' }],
       created_by: { type: customer ? 'customer' : 'guest', id: customer ? String(customer._id) : null, name },
     });
-    alerts.emit(vendor._id, 'reservations', {
+    await alerts.emit(vendor._id, 'reservations', {
       title: `${rules.require_confirmation ? 'Booking to confirm' : 'New online booking'}: ${name} (${party})`,
       body: formatKigaliDateTime(startsAt),
       link: '/vendor-dashboard/reservations',
@@ -677,7 +677,7 @@ class ReservationService {
     const set = { status: 'cancelled', cancelled_at: new Date(), ...this.#depositOnCancel(r, rules, {}, null) };
     const saved = await Reservation.findOneAndUpdate({ _id: r._id, status: r.status }, { $set: set, $push: { history: { status: 'cancelled', at: new Date(), by: r.name, note: 'Cancelled by the guest' } } }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.conflict('This booking just changed. Refresh and try again.', 'RESERVATION_CHANGED');
-    alerts.emit(r.vendor_id, 'reservations', { title: `${r.name} cancelled their booking`, body: formatKigaliDateTime(r.starts_at), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
+    await alerts.emit(r.vendor_id, 'reservations', { title: `${r.name} cancelled their booking`, body: formatKigaliDateTime(r.starts_at), link: '/vendor-dashboard/reservations', permission: 'reservations.view' });
     return this.publicGet(token);
   }
 
@@ -704,7 +704,7 @@ class ReservationService {
       const claimed = await Reservation.updateOne({ _id: r._id, reminder_sent_at: null }, { $set: { reminder_sent_at: now } });
       if (!claimed.modifiedCount) continue;
       sent += 1;
-      alerts.emit(r.vendor_id, 'reservations', { title: `Arriving soon: ${r.name} (${r.party_size})`, body: `${formatKigaliDateTime(r.starts_at)}${r.table_label ? ` · ${r.table_label}` : ' · no table yet'}${r.preorder_items?.length ? ' · has a pre-order' : ''}`, link: '/vendor-dashboard/floor', permission: 'tables.seat' });
+      await alerts.emit(r.vendor_id, 'reservations', { title: `Arriving soon: ${r.name} (${r.party_size})`, body: `${formatKigaliDateTime(r.starts_at)}${r.table_label ? ` · ${r.table_label}` : ' · no table yet'}${r.preorder_items?.length ? ' · has a pre-order' : ''}`, link: '/vendor-dashboard/floor', permission: 'tables.seat' });
       this.#tellGuest(r, 'See you soon', `Your table for ${r.party_size} is booked for ${formatKigaliDateTime(r.starts_at)}.`);
     }
     return sent;

@@ -182,7 +182,7 @@ class SeatAssignmentService {
       customer_id: customer?._id || null,
       claim_key_hash: hashKey(key),
     });
-    alerts.emit(vendor._id, 'requests', {
+    await alerts.emit(vendor._id, 'requests', {
       title: 'A guest needs help finding their seat',
       body: [guestName, note].filter(Boolean).join(' · ') || 'Find the guest and assign their table and seat.',
       link: '/vendor-dashboard/service',

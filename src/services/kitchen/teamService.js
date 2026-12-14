@@ -148,7 +148,7 @@ class TeamService {
     kitchen.assert('staff.schedules');
     const { staff, ...shift } = await this.#parseShift(kitchen, body);
     const saved = await StaffShift.create({ ...shift, vendor_id: kitchen.vendorId, created_by: kitchen.actor.name });
-    alerts.toStaff(kitchen.vendorId, staff._id, { title: 'New shift', body: `${saved.starts_at.toLocaleString('en-GB', { timeZone: 'Africa/Kigali' })}`, link: '/vendor-dashboard/staff', type: 'employee_alerts' });
+    await alerts.toStaff(kitchen.vendorId, staff._id, { title: 'New shift', body: `${saved.starts_at.toLocaleString('en-GB', { timeZone: 'Africa/Kigali' })}`, link: '/vendor-dashboard/staff', type: 'employee_alerts' });
     await activity.record(kitchen, { action: 'staff.shift_created', target_type: 'staff', target_id: staff._id, summary: `Shift for ${staff.name}` });
     const ctx = await this.#names(kitchen);
     return serializeShift(saved.toObject(), ctx.names, ctx.departments);
@@ -232,7 +232,7 @@ class TeamService {
         note,
       });
       if (status.in_status === 'late') {
-        alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} clocked in ${status.late_minutes} min late`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
+        await alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} clocked in ${status.late_minutes} min late`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
       }
       await activity.record(kitchen, { action: 'staff.clock_in', target_type: 'staff', target_id: staff._id, summary: `${staff.name} clocked in (${rules.IN_LABELS[status.in_status].toLowerCase()}${status.late_minutes ? `, ${status.late_minutes} min` : ''})${by !== staff.name ? ` by ${by}` : ''}` });
       return serializeAttendance(entry.toObject());
@@ -250,7 +250,7 @@ class TeamService {
     const saved = await StaffAttendance.findOneAndUpdate({ _id: open._id, clock_out_at: null }, { $set: { clock_out_at: now, ...status, clocked_out_by: by } }, { returnDocument: 'after' }).lean();
     if (!saved) throw ApiError.conflict('Already clocked out.', 'NOT_CLOCKED_IN');
     if (status.out_status === 'left_early') {
-      alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} left ${status.left_early_minutes} min early`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
+      await alerts.emit(kitchen.vendorId, 'employee_alerts', { title: `${staff.name} left ${status.left_early_minutes} min early`, link: '/vendor-dashboard/staff', permission: 'staff.attendance' });
     }
     await activity.record(kitchen, { action: 'staff.clock_out', target_type: 'staff', target_id: staff._id, summary: `${staff.name} clocked out (${rules.OUT_LABELS[saved.out_status].toLowerCase()})${by !== staff.name ? ` by ${by}` : ''}` });
     return serializeAttendance(saved);

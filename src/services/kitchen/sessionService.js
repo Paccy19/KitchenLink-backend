@@ -313,7 +313,7 @@ class SessionService {
     }
     if (waiting) await WaitlistEntry.updateOne({ _id: waiting._id, status: 'waiting' }, { $set: { status: 'seated', session_id: session._id, seated_at: new Date() } });
     if (server) {
-      alerts.toStaff(kitchen.vendorId, server._id, { type: 'floor', title: `New table: ${table.label}`, body: `${count} guest${count === 1 ? '' : 's'}${session.customer_name ? ` (${session.customer_name})` : ''}`, link: '/vendor-dashboard/my-tables' });
+      await alerts.toStaff(kitchen.vendorId, server._id, { type: 'floor', title: `New table: ${table.label}`, body: `${count} guest${count === 1 ? '' : 's'}${session.customer_name ? ` (${session.customer_name})` : ''}`, link: '/vendor-dashboard/my-tables' });
     }
     await activity.record(kitchen, { action: 'session.seated', target_type: 'table', target_id: table._id, summary: `Seated ${count} at ${table.label}${server ? `, server ${server.name}` : ''}` });
     if (reservation) return { id: String(session._id) };
@@ -402,7 +402,7 @@ class SessionService {
       { table_session_id: s._id, status: { $nin: DONE } },
       { $set: { assigned_staff: server ? { type: 'staff', id: String(server._id), name: server.name } : null } }
     );
-    if (server) alerts.toStaff(kitchen.vendorId, server._id, { type: 'floor', title: `${s.table_label} is yours`, body: s.server_name ? `Moved from ${s.server_name}.` : 'You look after this table now.', link: '/vendor-dashboard/my-tables' });
+    if (server) await alerts.toStaff(kitchen.vendorId, server._id, { type: 'floor', title: `${s.table_label} is yours`, body: s.server_name ? `Moved from ${s.server_name}.` : 'You look after this table now.', link: '/vendor-dashboard/my-tables' });
     await activity.record(kitchen, { action: 'session.server', target_type: 'table', target_id: s.table_id, summary: `${s.table_label}: server ${server ? server.name : 'removed'}${s.server_name ? ` (was ${s.server_name})` : ''}` });
     return this.get(kitchen, s._id, { checked: true });
   }

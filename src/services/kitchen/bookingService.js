@@ -130,7 +130,7 @@ class BookingService {
       if (!(await moduleService.isActive(o.vendor_id, 'big_events'))) continue;
       sent += 1;
       const balance = o.deposit?.balance_rwf && !o.deposit?.balance_paid_at ? ` · balance of ${Math.round(o.deposit.balance_rwf).toLocaleString('en-US')} RWF not paid yet` : '';
-      alerts.emit(o.vendor_id, 'events', {
+      await alerts.emit(o.vendor_id, 'events', {
         title: `Tomorrow: big event, ${o.event.guests} guests`,
         body: `${formatKigaliDateTime(o.scheduled_for)} · ${o.event.package_name || 'Event'} · ${o.order_number}${o.fulfillment === 'pickup' ? ' · customer collects' : ''}${balance}`,
         link: '/vendor-dashboard/bookings',

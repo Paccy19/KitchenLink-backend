@@ -72,7 +72,7 @@ class PackingService {
       requested_by: actor,
     });
     const where = order.table?.label || order.order_number;
-    alerts.emit(order.vendor_id, 'packing', {
+    await alerts.emit(order.vendor_id, 'packing', {
       title: `${{ leftover: 'Pack leftovers', takeaway: 'Pack takeaway', delivery: 'Pack for delivery', pickup: 'Pack for pickup' }[kind]}: ${where}`,
       body: items.map((i) => `${i.quantity}× ${i.name}`).join(', ').slice(0, 200),
       link: '/vendor-dashboard/packing',
@@ -198,7 +198,7 @@ class PackingService {
     }
     const who = order?.assigned_staff?.id;
     if (who && ['leftover', 'takeaway'].includes(t.kind)) alerts.toStaff(kitchen.vendorId, who, { type: 'packing', title: `Packed for ${t.table_label || t.order_number}`, body: 'Ready to hand to the guests.', link: '/vendor-dashboard/my-tables' });
-    if (t.kind === 'delivery') alerts.emit(kitchen.vendorId, 'deliveries', { title: `${t.order_number} is packed`, body: 'Ready for the courier.', link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
+    if (t.kind === 'delivery') await alerts.emit(kitchen.vendorId, 'deliveries', { title: `${t.order_number} is packed`, body: 'Ready for the courier.', link: '/vendor-dashboard/deliveries', permission: 'delivery.view_orders' });
     await activity.record(kitchen, { action: 'packing.packed', target_type: 'order', target_id: t.order_id, summary: `Packed ${t.kind} for ${t.table_label || t.order_number}` });
     return view(saved);
   }
@@ -245,7 +245,7 @@ class PackingService {
       // Back to the table: the items are served there as usual.
       await Order.updateOne({ _id: t.order_id }, { $set: { 'items.$[it].takeaway': false } }, { arrayFilters: [{ 'it._id': { $in: t.items.map((i) => i.item_id) } }] });
     }
-    if (issue) alerts.emit(kitchen.vendorId, 'packing', { title: `Packing problem: ${t.table_label || t.order_number}`, body: issue, link: '/vendor-dashboard/packing', permission: 'service.view_assigned' });
+    if (issue) await alerts.emit(kitchen.vendorId, 'packing', { title: `Packing problem: ${t.table_label || t.order_number}`, body: issue, link: '/vendor-dashboard/packing', permission: 'service.view_assigned' });
     await activity.record(kitchen, { action: cancel ? 'packing.cancelled' : 'packing.issue', target_type: 'order', target_id: t.order_id, summary: `${t.table_label || t.order_number}: ${issue || 'packing request withdrawn'}` });
     return view(saved);
   }
