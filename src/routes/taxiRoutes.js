@@ -34,6 +34,11 @@ router.post('/driver', requireAuth, writeLimit, driverFiles, json((req) => taxiS
 // TAXI and MOVE IN/OUT hires: the driver says they are available; the customer
 // finds the vehicles of a type near them and hires one.
 router.put('/driver/availability', requireAuth, locationLimit, json((req) => taxiService.setAvailability(req.customer, req.body)));
+router.patch('/driver', requireAuth, writeLimit, json((req) => taxiService.updateDriver(req.customer, req.body)));
+router.get('/taxis', optionalCustomer, searchLimit, json((req) => taxiService.taxis(req.customer || null, req.query)));
+router.get('/move/vehicles', json(() => taxiService.moveOptions()));
+router.post('/journeys/:journey_id/accept', requireAuth, writeLimit, json((req) => taxiService.acceptHire(req.customer, req.params.journey_id)));
+router.post('/bookings/:booking_id/items-photo', requireAuth, writeLimit, upload.single('photo'), json((req) => taxiService.itemsPhoto(req.customer, req.params.booking_id, req.file)));
 router.post('/hire/vehicles', optionalCustomer, routeLimit, json((req) => taxiService.hireVehicles(req.customer || null, req.body)));
 router.post('/hire', requireAuth, writeLimit, json((req) => taxiService.hire(req.customer, req.body), 201));
 router.get('/driver/journeys', requireAuth, json((req) => taxiService.myJourneys(req.customer, req.query)));

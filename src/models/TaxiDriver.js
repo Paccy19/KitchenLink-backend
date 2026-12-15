@@ -31,8 +31,21 @@ const taxiDriverSchema = new mongoose.Schema(
       // 'car' (rides and TAXI hires), or a MOVE IN/OUT vehicle: 'rifani', 'pickup' (e.g. a Hilux), 'truck'.
       kind: { type: String, enum: ['car', 'rifani', 'pickup', 'truck'], default: 'car' },
     },
-    // Taking TAXI / MOVE IN/OUT hires now: switched on by the driver, with their
-    // last position (sent while their Drive page is open).
+    // How they drive: 'ride' (post trips they are making, passengers book seats),
+    // 'taxi' (full-time, hired on demand) or 'move' (MOVE IN/OUT with a rifani,
+    // pickup or truck). Older drivers have none: a car is 'ride', others 'move'.
+    service: { type: String, enum: ['ride', 'taxi', 'move', null], default: null },
+    // A taxi's stage (where it waits): where it is listed when its position is old.
+    stage: {
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+      address: { type: String, default: '' },
+    },
+    // The hire they are doing now ("In use"): set when hired (taxi, move now) or
+    // when a booked move starts; cleared when it ends.
+    in_use_journey_id: { type: ObjectId, ref: 'TaxiJourney', default: null },
+    // On duty (TAXI, MOVE IN/OUT): switched by the driver, with their last
+    // position (sent while their Drive page is open). Off duty: shown greyed, not hired.
     availability: {
       on: { type: Boolean, default: false },
       lat: { type: Number, default: null },

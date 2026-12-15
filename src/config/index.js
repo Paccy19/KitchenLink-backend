@@ -119,8 +119,17 @@ const config = {
         pickup: numberFromEnv(process.env.TAXI_HIRE_PICKUP_RWF_PER_KM, 1800),
         truck: numberFromEnv(process.env.TAXI_HIRE_TRUCK_RWF_PER_KM, 2000),
       },
-      // A driver counts as available this long after their last position (minutes).
+      // A driver's last position counts this long (minutes); after that a taxi is placed at its stage.
       availableForMinutes: numberFromEnv(process.env.TAXI_HIRE_AVAILABLE_MINUTES, 20),
+      // MOVE IN/OUT: each loader (helper carrying things) costs this, at most maxLoaders.
+      loaderRwf: numberFromEnv(process.env.TAXI_MOVE_LOADER_RWF, 5000),
+      maxLoaders: numberFromEnv(process.env.TAXI_MOVE_MAX_LOADERS, 4),
+      // A move must be accepted by the driver: within this many minutes for "now",
+      // and at least this many minutes before the time for a booked date.
+      acceptNowMinutes: numberFromEnv(process.env.TAXI_MOVE_ACCEPT_MINUTES, 10),
+      acceptBeforeMinutes: numberFromEnv(process.env.TAXI_MOVE_ACCEPT_BEFORE_MINUTES, 60),
+      // Moves can be booked this many days ahead.
+      maxDaysAhead: numberFromEnv(process.env.TAXI_MOVE_MAX_DAYS_AHEAD, 30),
       // Vehicles farther than this from the pickup are not listed (km).
       searchRadiusKm: numberFromEnv(process.env.TAXI_HIRE_RADIUS_KM, 25),
     },

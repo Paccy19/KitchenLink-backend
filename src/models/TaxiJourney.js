@@ -25,6 +25,16 @@ const taxiJourneySchema = new mongoose.Schema(
     // customer who picked this driver. Older journeys have no value: rides.
     service: { type: String, enum: ['ride', 'taxi', 'move'], default: 'ride' },
     vehicle_kind: { type: String, default: 'car' },
+    // MOVE IN/OUT only: booked for a date (else "now"), loaders, what is moved, and
+    // when the driver accepted the job (a move waits for the driver's yes).
+    move: {
+      scheduled: { type: Boolean, default: false },
+      loaders: { type: Number, min: 0, default: 0 },
+      loaders_rwf: { type: Number, min: 0, default: 0 },
+      items: { type: String, default: '' },
+      items_photo_url: { type: String, default: '' },
+      accepted_at: { type: Date, default: null },
+    },
     origin: place,
     destination: place,
     route_line: {
