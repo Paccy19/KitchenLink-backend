@@ -57,6 +57,7 @@ const storeStock = require('./kitchen/storeStock');
 const alertService = require('./kitchen/alertService');
 const bigEventDeliveryService = require('./bigEventDeliveryService');
 const specialDeliveryService = require('./specialDeliveryService');
+const referralService = require('./referralService');
 const {
   eventPackageFor,
   serializeEventOffer,
@@ -689,12 +690,14 @@ class OrderService {
     // Each dish goes to the department that prepares it (one ticket each); store products to the store ticket.
     const orderNumber = generateOrderNumber();
     const split = await ticketService.buildTickets(vendor._id, [...items, ...productLines], orderNumber);
+    const hostReferral = await referralService.resolveForOrder(customerId, vendor._id, body.referral_code);
     let order;
     try {
       order = await orderRepository.create({
         order_number: orderNumber,
         customer_id: customerId,
         vendor_id: vendor._id,
+        ...(hostReferral ? { host_referral: hostReferral } : {}),
         items: split.items,
         tickets: split.tickets,
         subtotal_rwf: subtotal,
@@ -738,6 +741,7 @@ class OrderService {
       await storeStock.release(productLines);
       throw error;
     }
+    await referralService.attachRedemption(order);
 
     const { updatedOrder, payment } = await this.#payAndAnnounce(order, { vendor, paymentMethod, simulate });
 
@@ -1166,6 +1170,7 @@ class OrderService {
     const plan = depositPlan(price.total_rwf, eventAt);
     const now = new Date();
     const eventNumber = generateOrderNumber();
+    const hostReferral = await referralService.resolveForOrder(customerId, vendor._id, body.referral_code);
     // The event plate is the kitchen's own ticket.
     const eventSplit = await ticketService.buildTickets(
       vendor._id,
@@ -1183,6 +1188,7 @@ class OrderService {
     const order = await orderRepository.create({
       _id: orderId,
       order_number: eventNumber,
+      ...(hostReferral ? { host_referral: hostReferral } : {}),
       source: 'event',
       tickets: eventSplit.tickets,
       customer_id: customerId,
@@ -1230,6 +1236,7 @@ class OrderService {
       eta_minutes: null,
       estimated_delivery_at: eventAt,
     });
+    await referralService.attachRedemption(order);
 
     // No code with the deposit: it comes with the balance (payBalance).
     const { updatedOrder, payment } = await this.#payAndAnnounce(order, { vendor, paymentMethod, simulate: body.payment_simulate });

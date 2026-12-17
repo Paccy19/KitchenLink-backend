@@ -88,6 +88,25 @@ const ticketSchema = new mongoose.Schema({
 
 const orderSchema = new mongoose.Schema(
   {
+    // A host referral code used at checkout (absent otherwise): attached
+    // before payment, never changed after, used only for host earnings.
+    host_referral: {
+      type: new mongoose.Schema(
+        {
+          referral_code_id: { type: ObjectId, ref: 'HostReferralCode', default: null },
+          host_id: { type: ObjectId, ref: 'Host', default: null },
+          partnership_id: { type: ObjectId, ref: 'HostPartnership', default: null },
+          customer_id: { type: ObjectId, ref: 'Customer', default: null },
+          vendor_id: { type: ObjectId, ref: 'Vendor', default: null },
+          campaign_id: { type: String, default: null },
+          attached_at: { type: Date, default: null },
+          terms_snapshot: { type: mongoose.Schema.Types.Mixed, default: null },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+
     order_number: { type: String, required: true, unique: true },
     customer_id: {
       type: mongoose.Schema.Types.ObjectId,

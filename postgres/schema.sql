@@ -161,7 +161,7 @@ CREATE TABLE vendors (
   owner_name          TEXT,
   description         TEXT        NOT NULL DEFAULT '',
   email               TEXT        UNIQUE,           -- sparse unique in MongoDB; PG allows many NULLs
-  phone               TEXT        UNIQUE,           -- sparse unique in MongoDB; PG allows many NULLs
+  phone               TEXT,                         -- not unique: one owner's phone may own several businesses
   password_hash       TEXT,
   last_login_at       TIMESTAMPTZ,
   location            JSONB,                        -- GeoJSON Point {type, coordinates:[lng,lat]}

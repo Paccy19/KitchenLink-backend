@@ -22,7 +22,9 @@
     "seed:categories": "node src/scripts/seedCategories.js",
     "seed:type-categories": "node src/scripts/ensureTypeCategories.js",
     "seed:pg": "node src/scripts/seedPostgres.js",
-    "popularity:recalculate": "node src/scripts/recalculatePopularity.js"
+    "popularity:recalculate": "node src/scripts/recalculatePopularity.js",
+    "migrate:identity": "node src/scripts/migrateAccountIdentity.js",
+    "migrate:identity:execute": "node src/scripts/migrateAccountIdentity.js --execute"
   },
   "keywords": [],
   "author": "",

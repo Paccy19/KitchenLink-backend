@@ -22,6 +22,7 @@ const paypackService = require('../paypackService');
 const tableService = require('./tableService');
 const diningSessionService = require('./diningSessionService');
 const activity = require('./activityService');
+const referralService = require('../referralService');
 
 const AUTHORIZATION_TTL_MS = 15 * 60 * 1000;
 const MAX_SELECTED_SEATS = 20;
@@ -557,6 +558,15 @@ class TablePaymentService {
    */
   async initiatePayment(token, customer, sessionKey, body = {}) {
     const { table, vendor, tableSession, customerSession } = await this.#resolve(token, customer, sessionKey);
+    const referral = await referralService.resolveForInvoice(vendor._id, body.referral_code);
+    if (referral) {
+      await Invoice.updateOne(
+        { vendor_id: vendor._id, session_id: tableSession._id, kind: 'table', is_open: true, 'host_referral.referral_code_id': null },
+        { $set: { host_referral: referral } }
+      );
+      const invoice = await Invoice.findOne({ vendor_id: vendor._id, session_id: tableSession._id, kind: 'table', is_open: true }).lean();
+      await referralService.attachInvoiceRedemption(invoice);
+    }
     const idempotencyKeyHash = parseIdempotencyKey(body.idempotency_key);
     const selections = this.#parseSelection(body.seats);
     const details = parsePaymentDetails('mobile_money', body.payment_details);
@@ -564,6 +574,7 @@ class TablePaymentService {
       method: 'mobile_money',
       phone: details.phone,
       seats: selectionFingerprint(selections),
+      referral_code: String(body.referral_code || '').trim().toUpperCase(),
     }));
     const previous = await Payment.findOne({
       payer_customer_session_id: customerSession._id,
@@ -934,6 +945,15 @@ class TablePaymentService {
       status: 'active',
     }).lean();
     if (!tableSession) throw ApiError.conflict('This table has no active dining session.', 'TABLE_SESSION_NOT_ACTIVE');
+    const referral = await referralService.resolveForInvoice(kitchen.vendorId, body.referral_code);
+    if (referral) {
+      await Invoice.updateOne(
+        { vendor_id: kitchen.vendorId, session_id: tableSession._id, kind: 'table', is_open: true, 'host_referral.referral_code_id': null },
+        { $set: { host_referral: referral } }
+      );
+      const invoice = await Invoice.findOne({ vendor_id: kitchen.vendorId, session_id: tableSession._id, kind: 'table', is_open: true }).lean();
+      await referralService.attachInvoiceRedemption(invoice);
+    }
 
     const idempotencyKeyHash = parseIdempotencyKey(body.idempotency_key);
     const selections = this.#parseSelection(body.seats);
@@ -947,6 +967,7 @@ class TablePaymentService {
       method,
       reference: referenceText,
       seats: selectionFingerprint(selections),
+      referral_code: String(body.referral_code || '').trim().toUpperCase(),
     }));
     const replay = async (payment) => {
       if (payment.request_hash !== requestHash) {

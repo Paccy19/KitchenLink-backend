@@ -25,6 +25,7 @@ const { privateRef, resolveImageUrl } = require('../utils/uploads');
 const vendorRepository = require('../repositories/vendorRepository');
 const vendorCategoryService = require('./vendorCategoryService');
 const loginOtpService = require('./loginOtpService');
+const identityService = require('./identityService');
 const otpGuardService = require('./otpGuardService');
 const { identifierFrom } = require('../utils/identifier');
 const notificationService = require('./notificationService');
@@ -45,7 +46,12 @@ class VendorAuthService {
    * Registers a new vendor. Accounts start as `pending` verification and are
    * hidden from discovery (`is_active: false`) until an admin approves them.
    */
-  async register(body = {}, files = {}) {
+  /**
+   * `ownerIdentity`: a signed-in person adding another business on their own
+   * verified phone (POST /identity/businesses). Only then may a phone already
+   * used by one of their businesses be used again.
+   */
+  async register(body = {}, files = {}, { ownerIdentity = null } = {}) {
     const name = parseRequiredText(body.name, { field: 'name', min: 2, max: NAME_MAX_LENGTH });
     const ownerName = capitalizeName(
       parseRequiredText(body.owner_name, {
@@ -94,7 +100,8 @@ class VendorAuthService {
     });
 
     const existing = await vendorRepository.findByPhone(phone);
-    if (existing) {
+    const ownPhone = ownerIdentity && ownerIdentity.phone === phone;
+    if (existing && !ownPhone) {
       throw ApiError.conflict(
         'A vendor with this phone number is already registered.',
         'PHONE_ALREADY_REGISTERED'
@@ -184,7 +191,36 @@ class VendorAuthService {
     this.#assertCanLogin(vendor);
     if (staff) {
       await KitchenStaff.updateOne({ _id: staff._id }, { $set: { last_login_at: new Date() } });
+      try {
+        await identityService.ensureStaff(vendor, staff, identifier);
+      } catch (error) {
+        if (error?.code !== 'IDENTITY_CONFLICT') throw error;
+        console.warn('Staff sign-in succeeded; workspace linking was skipped because identity records conflict.');
+      }
       return this.#issueStaffSession(vendor, staff, 'code');
+    }
+    try {
+      await identityService.ensureVendor(vendor, identifier);
+    } catch (error) {
+      if (error?.code !== 'IDENTITY_CONFLICT') throw error;
+      console.warn('Vendor sign-in succeeded; workspace linking was skipped because identity records conflict.');
+    }
+    await vendorRepository.touchLogin(vendor._id);
+    return this.#issueSession(vendor);
+  }
+
+  async createWorkspaceSession(vendor, { staffId = null } = {}) {
+    this.#assertCanLogin(vendor);
+    if (staffId) {
+      const staff = await KitchenStaff.findOne({
+        _id: staffId,
+        vendor_id: vendor._id,
+        is_current: true,
+        is_active: true,
+        deleted_at: null,
+      });
+      if (!staff) throw ApiError.forbidden('This kitchen team workspace is no longer available.', 'WORKSPACE_FORBIDDEN');
+      return this.#issueStaffSession(vendor, staff, 'workspace');
     }
     await vendorRepository.touchLogin(vendor._id);
     return this.#issueSession(vendor);

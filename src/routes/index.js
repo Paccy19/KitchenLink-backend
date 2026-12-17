@@ -29,6 +29,8 @@ const requireVendorAuth = require('../middleware/requireVendorAuth');
 const can = require('../middleware/requireKitchenPermission');
 const kitchenRoutes = require('./kitchenRoutes');
 const tableRoutes = require('./tableRoutes');
+const identityRoutes = require('./identityRoutes');
+const hostRoutes = require('./hostRoutes');
 
 const {
   customerSupportRoutes,
@@ -94,6 +96,8 @@ router.use('/vendor', kitchenModuleRoutes);
 // Table QR codes (public): the menu and ordering at the table.
 router.use('/', require('./moduleRoutes'));
 router.use('/tables', tableRoutes);
+router.use('/', identityRoutes);
+router.use('/', hostRoutes);
 // Typing your table and seat, or asking a waiter for one (the QR code's alternatives).
 router.use('/dine-in', require('./dineInRoutes'));
 // Table bookings from a kitchen's public page.

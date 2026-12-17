@@ -13,6 +13,7 @@ const CATEGORIES = [
   { id: 'support', label: 'Support', description: 'Conversations with customers, vendors and delivery workers, and complaints.' },
   { id: 'finance', label: 'Finance', description: 'Payments, payouts to vendors and delivery workers, refunds and the platform books.' },
   { id: 'reports', label: 'Reports', description: 'Analytics.' },
+  { id: 'partners', label: 'Hosts & Partnerships', description: 'Host applications, partnerships, events and referral monitoring.' },
   { id: 'owner', label: 'Owner only', description: 'Commission rate, the owner\'s money, the audit log and the team. Never given to a role.' },
 ];
 
@@ -46,6 +47,8 @@ const PERMISSIONS = {
   'wallet:read': { category: 'finance', label: 'See the platform wallet and the books' },
 
   'analytics:read': { category: 'reports', label: 'See analytics' },
+  'hosts:read': { category: 'partners', label: 'See host applications, partnerships, events and referral activity' },
+  'hosts:write': { category: 'partners', label: 'Approve, reject or suspend hosts and verify events' },
 
   'commissions:write': { category: 'owner', label: 'Change the commission rate' },
   'actions:read': { category: 'owner', label: 'See the audit log' },
@@ -67,6 +70,7 @@ const ROLES = {
       'complaints:read',
       'complaints:write',
       'chats:read',
+      'hosts:read',
     ],
   },
   operations_manager: {
@@ -90,6 +94,8 @@ const ROLES = {
       'complaints:read',
       'complaints:write',
       'chats:read',
+      'hosts:read',
+      'hosts:write',
     ],
   },
   finance_officer: {
@@ -107,6 +113,7 @@ const ROLES = {
       'refunds:write',
       'wallet:read',
       'analytics:read',
+      'hosts:read',
     ],
   },
   analyst: {

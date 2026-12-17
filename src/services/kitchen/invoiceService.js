@@ -115,6 +115,7 @@ const recalc = (invoiceId) =>
  */
 async function markOrdersPaid(invoice) {
   if (invoice.status !== 'paid') return;
+  await require('../referralService').creditInvoice(invoice);
   const orders = await Order.find({ _id: { $in: invoice.order_ids }, payment_method: 'in_person', payment_status: 'pending' })
     .select('_id total_rwf')
     .lean();
@@ -641,6 +642,7 @@ ${payments ? `<table><tr><td colspan="2"><b>Paid</b></td></tr>${payments}${invoi
     ).lean();
     if (!updated) throw ApiError.conflict('Another refund was just recorded. Refresh and try again.', 'INVOICE_CHANGED');
     const refunded = await recalc(invoice._id);
+    await require('../referralService').reverseInvoice(refunded, reason);
     if (refunded.kind === 'programme') await require('./programmeService').syncFromInvoice(refunded);
     await activity.record(kitchen, {
       action: 'invoice.refund',

@@ -216,6 +216,12 @@ const start = async () => {
       console.error('Cart migration failed:', error.message);
     }
     try {
+      const { relaxed } = await require('./scripts/relaxVendorPhoneIndex')();
+      if (relaxed) console.log('Businesses: one phone number may now own several businesses');
+    } catch (error) {
+      console.error('Business phone index update failed:', error.message);
+    }
+    try {
       const identity = await require('./scripts/migrateCustomerIdentity')();
       if (identity.droppedOldPhoneIndex) console.log('Customers: phone numbers are now unique only among customers who have one (email sign-up)');
       if (identity.normalized > 0) console.log(`Customers: wrote ${identity.normalized} phone number(s) in the standard +2507… form`);

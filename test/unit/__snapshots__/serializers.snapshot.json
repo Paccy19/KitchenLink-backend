@@ -1917,6 +1917,8 @@
       "refunds:write",
       "wallet:read",
       "analytics:read",
+      "hosts:read",
+      "hosts:write",
       "commissions:write",
       "actions:read",
       "team:manage"
@@ -1944,7 +1946,8 @@
       "refunds:read",
       "complaints:read",
       "complaints:write",
-      "chats:read"
+      "chats:read",
+      "hosts:read"
     ],
     "is_active": false,
     "phone": null,
@@ -1969,7 +1972,8 @@
       "refunds:read",
       "refunds:write",
       "wallet:read",
-      "analytics:read"
+      "analytics:read",
+      "hosts:read"
     ],
     "is_active": true,
     "phone": null,

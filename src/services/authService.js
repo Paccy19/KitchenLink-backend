@@ -12,6 +12,7 @@ const vendorRepository = require('../repositories/vendorRepository');
 const driverRepository = require('../repositories/driverRepository');
 const adminRepository = require('../repositories/adminRepository');
 const loginOtpService = require('./loginOtpService');
+const identityService = require('./identityService');
 
 const serializeCustomer = (customer) => ({
   id: String(customer._id),
@@ -267,7 +268,20 @@ class AuthService {
     return this.#session(customer);
   }
 
-  #session(customer) {
+  async createWorkspaceSession(customer) {
+    if (!customer || customer.is_active === false) {
+      throw ApiError.forbidden('This customer workspace is no longer available.', 'WORKSPACE_FORBIDDEN');
+    }
+    return this.#session(customer);
+  }
+
+  async #session(customer) {
+    try {
+      await identityService.ensureCustomer(customer);
+    } catch (error) {
+      if (error?.code !== 'IDENTITY_CONFLICT') throw error;
+      console.warn('Customer sign-in succeeded; workspace linking was skipped because identity records conflict.');
+    }
     const token = signToken({ sub: String(customer._id), ...(customer.phone_number ? { phone: customer.phone_number } : {}) });
     return {
       token,

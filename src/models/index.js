@@ -81,6 +81,14 @@ const ParticipantAttendance = require('./ParticipantAttendance');
 const ProductCategory = require('./ProductCategory');
 const Product = require('./Product');
 const SavedReport = require('./SavedReport');
+const AccountIdentity = require('./AccountIdentity');
+const WorkspaceMembership = require('./WorkspaceMembership');
+const Host = require('./Host');
+const HostPartnership = require('./HostPartnership');
+const HostReferralCode = require('./HostReferralCode');
+const HostEvent = require('./HostEvent');
+const HostEarning = require('./HostEarning');
+const HostWithdrawal = require('./HostWithdrawal');
 
 module.exports = {
   KitchenModuleState,
@@ -93,6 +101,14 @@ module.exports = {
   ProductCategory,
   Product,
   SavedReport,
+  AccountIdentity,
+  WorkspaceMembership,
+  Host,
+  HostPartnership,
+  HostReferralCode,
+  HostEvent,
+  HostEarning,
+  HostWithdrawal,
   Department,
   KitchenRole,
   KitchenStaff,

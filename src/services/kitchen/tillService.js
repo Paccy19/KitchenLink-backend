@@ -6,6 +6,7 @@ const storeStock = require('./storeStock');
 const invoiceService = require('./invoiceService');
 const activity = require('./activityService');
 const { quantityLabel } = require('../../utils/productUnits');
+const referralService = require('../referralService');
 
 const METHODS = ['cash', 'mobile_money', 'card', 'other'];
 const orderNumber = () => {
@@ -103,6 +104,7 @@ class TillService {
       throw ApiError.badRequest(`The payments add up to RWF ${paid.toLocaleString('en-US')}, but the sale is RWF ${total.toLocaleString('en-US')}.`, { payments: `expected a total of ${total}` });
     }
     const cashPaid = payments.filter((p) => p.method === 'cash').reduce((s, p) => s + p.amount_rwf, 0);
+    const hostReferral = await referralService.resolveForInvoice(kitchen.vendorId, body.referral_code);
     let change = 0;
     if (body.cash_tendered_rwf !== undefined && body.cash_tendered_rwf !== null && body.cash_tendered_rwf !== '') {
       const tendered = Number(body.cash_tendered_rwf);
@@ -123,6 +125,7 @@ class TillService {
           order_number: orderNumber(),
           vendor_id: kitchen.vendorId,
           customer_id: null,
+          ...(hostReferral ? { host_referral: hostReferral } : {}),
           items: lines.map((l) => ({ ...l, service_status: 'handed_over' })),
           tickets: [],
           subtotal_rwf: total,
@@ -163,6 +166,7 @@ class TillService {
       invoice_number: await invoiceService.nextNumber(kitchen.vendorId),
       kind: 'counter',
       is_open: true,
+      ...(hostReferral ? { host_referral: hostReferral } : {}),
       order_ids: [order._id],
       lines: invoiceService.linesFrom(order),
       delivery_fee_rwf: 0,
@@ -171,6 +175,7 @@ class TillService {
       customer_name: order.guest.name,
       created_by: actor,
     });
+    if (hostReferral) await referralService.attachInvoiceRedemption(await Invoice.findById(invoiceId).lean());
     await Order.updateOne({ _id: order._id }, { $set: { invoice_id: invoiceId } });
     await invoiceService.recalc(invoiceId);
     for (const [i, p] of payments.entries()) {

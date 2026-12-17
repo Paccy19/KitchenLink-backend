@@ -84,4 +84,5 @@ Throw `ApiError` (`src/utils/ApiError.js`). `middleware/errorHandler.js` turns i
 - `400 VALIDATION_ERROR` carries field-level `details`.
 - Error messages are written for end users, in plain language.
 - Never print secrets or DB passwords: use `maskUri` and `redactUrl`.
+- When handing over a generated or configured value, read it from its actual source in the same task; never reconstruct it from memory or treat raw config-file text as the runtime value. For credentials, use the application's parser/runtime and verify the exact value being handed over with a safe authentication check where possible, without logging or echoing the secret.
 - When you add or change an endpoint, update `../KitchenLink-frontend/API_CONTRACT.md` and the frontend's `src/api/`. The mobile apps and the website's demo server (`src/demo/server.js` in the frontend) mirror these endpoints too.

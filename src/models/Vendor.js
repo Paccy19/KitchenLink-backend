@@ -111,7 +111,10 @@ const vendorSchema = new mongoose.Schema(
       sparse: true,
       index: true,
     },
-    phone: { type: String, trim: true, unique: true, sparse: true },
+    // Not unique: one person (one verified phone) may own several businesses.
+    // A new number is still refused at public sign-up when already in use
+    // (vendorAuthService.register); only its owner adds more (identity).
+    phone: { type: String, trim: true, index: true, sparse: true },
     password_hash: { type: String, select: false },
     last_login_at: { type: Date },
     // Storefront details.

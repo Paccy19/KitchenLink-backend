@@ -23,6 +23,7 @@ const adminOperationsController = require('../controllers/adminOperationsControl
 const adminSettingsController = require('../controllers/adminSettingsController');
 const adminSupportController = require('../controllers/adminSupportController');
 const adminTeamController = require('../controllers/adminTeamController');
+const hostAdminRoutes = require('./hostAdminRoutes');
 
 /**
  * Admin API (/api/v1/admin): every route needs a signed-in admin who has
@@ -35,6 +36,7 @@ router.use(requireAdminAuth);
 // Still on the seeded password: nothing but changing it (under /admin/auth).
 router.use(requirePasswordChanged);
 router.use(adminRateLimit);
+router.use(hostAdminRoutes);
 
 /* ------------------------------- dashboard ------------------------------- */
 router.get('/dashboard/overview', requirePermission('dashboard:read'), adminDashboardController.overview);

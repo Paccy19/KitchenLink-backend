@@ -218,7 +218,9 @@ class VendorRepository {
   }
 
   async findByPhone(phone) {
-    return Vendor.findOne({ phone, deleted_at: null }).lean();
+    // One phone may own several businesses: signing in opens the first one,
+    // the workspace switcher the others.
+    return Vendor.findOne({ phone, deleted_at: null }).sort({ created_at: 1, _id: 1 }).lean();
   }
 
   /** Includes removed accounts: the unique email index still covers them. */

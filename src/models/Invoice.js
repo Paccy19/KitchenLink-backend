@@ -17,6 +17,23 @@ const actor = {
  */
 const invoiceSchema = new mongoose.Schema(
   {
+    // Only when a host referral code was used (absent otherwise).
+    host_referral: {
+      type: new mongoose.Schema(
+        {
+          referral_code_id: { type: ObjectId, ref: 'HostReferralCode', default: null },
+          host_id: { type: ObjectId, ref: 'Host', default: null },
+          partnership_id: { type: ObjectId, ref: 'HostPartnership', default: null },
+          vendor_id: { type: ObjectId, ref: 'Vendor', default: null },
+          campaign_id: { type: String, default: null },
+          attached_at: { type: Date, default: null },
+          terms_snapshot: { type: mongoose.Schema.Types.Mixed, default: null },
+          redemption_counted_at: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     vendor_id: { type: ObjectId, ref: 'Vendor', required: true },
     invoice_number: { type: String, required: true },
     order_ids: [{ type: ObjectId, ref: 'Order' }],

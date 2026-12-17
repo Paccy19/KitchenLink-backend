@@ -14,6 +14,9 @@ const adminActionLogSchema = new mongoose.Schema(
     target_type: {
       type: String,
       enum: [
+        'host',
+        'host_event',
+        'host_withdrawal',
         'vendor',
         'customer',
         'driver',

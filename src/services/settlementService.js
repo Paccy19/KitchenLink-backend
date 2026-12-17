@@ -147,6 +147,7 @@ class SettlementService {
     });
 
     const fresh = await orderRepository.findById(order._id);
+    if (fresh) await require('./referralService').creditPayment(fresh);
     if (fresh?.status === 'delivered') {
       return this.releaseOrder(order._id);
     }
@@ -236,6 +237,7 @@ class SettlementService {
       totalRwf: split.subtotal,
       balanceRwf: split.vendorPayout,
     });
+    await require('./referralService').releaseOrder(order);
 
     await Promise.all(
       (order.items || []).map((item) =>
@@ -340,6 +342,7 @@ class SettlementService {
     if (!fresh) return orderRepository.findById(order._id);
 
     // Required here to avoid a load-order cycle (refundService -> notifications).
+    await require('./referralService').reverseOrder(fresh, context.reason || 'Order refunded');
     await require('./refundService').open(fresh, context);
     return fresh;
   }

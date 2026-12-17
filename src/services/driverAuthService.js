@@ -13,6 +13,7 @@ const driverRepository = require('../repositories/driverRepository');
 const loginOtpService = require('./loginOtpService');
 const { identifierFrom } = require('../utils/identifier');
 const notificationService = require('./notificationService');
+const identityService = require('./identityService');
 
 class DriverAuthService {
   /**
@@ -94,6 +95,18 @@ class DriverAuthService {
     const identifier = identifierFrom(body, 'phone', 'email');
     await loginOtpService.verify({ identifier, purpose: 'driver', code: body.code });
     const driver = await this.#findForLogin(identifier, 'This delivery worker account is no longer available.');
+    this.#assertCanLogin(driver);
+    try {
+      await identityService.ensureDriver(driver, identifier);
+    } catch (error) {
+      if (error?.code !== 'IDENTITY_CONFLICT') throw error;
+      console.warn('Driver sign-in succeeded; workspace linking was skipped because identity records conflict.');
+    }
+    await driverRepository.touchLogin(driver._id);
+    return this.#issueSession(driver);
+  }
+
+  async createWorkspaceSession(driver) {
     this.#assertCanLogin(driver);
     await driverRepository.touchLogin(driver._id);
     return this.#issueSession(driver);
