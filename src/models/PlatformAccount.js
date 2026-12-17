@@ -31,6 +31,9 @@ const platformAccountSchema = new mongoose.Schema(
     total_taxi_collected_rwf: { type: Number, default: 0 },
     total_taxi_fees_rwf: { type: Number, default: 0 },
     total_taxi_payouts_rwf: { type: Number, default: 0 },
+    // Hosts: paid in by businesses and not yet paid out; payouts sent.
+    host_payable_rwf: { type: Number, default: 0 },
+    total_host_payouts_rwf: { type: Number, default: 0 },
     total_adjustments_rwf: { type: Number, default: 0 },
     // Late-pickup penalties kept from riders' delivery fees (platform money).
     total_driver_penalties_rwf: { type: Number, default: 0 },

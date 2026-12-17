@@ -256,6 +256,10 @@ class VendorRepository {
     ).lean();
   }
 
+  async findBalance(vendorId) {
+    return Vendor.findOne({ _id: vendorId, deleted_at: null }).select('available_balance').lean();
+  }
+
   /** Atomically reserves funds; returns null when the balance is insufficient. */
   async decrementBalance(vendorId, amountRwf) {
     return Vendor.findOneAndUpdate(

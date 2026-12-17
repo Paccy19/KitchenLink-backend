@@ -22,6 +22,7 @@ const refundRepository = require('../repositories/refundRepository');
  *   riders    what riders are owed  (balances + payouts being processed)
  *   commission the owner's money: commission earned + adjustments + late-pickup
  *              penalties - what the owner already withdrew
+ *   hosts     taken from businesses' balances for their hosts, not yet paid out
  *   refunds   cancelled paid orders whose money is not yet sent back
  *              (a `refund` entry is written only when it is sent)
  *
@@ -49,6 +50,9 @@ class PlatformLedgerService {
       ownerPaidOut,
       ownerProcessing,
       refundsOwed,
+      hostCharged,
+      hostReturned,
+      hostPaidOut,
     ] = await Promise.all([
       transactionRepository.sum({ type: 'order_payment' }),
       transactionRepository.sum({ type: 'refund' }),
@@ -67,17 +71,22 @@ class PlatformLedgerService {
       transactionRepository.sum({ type: 'platform_withdrawal' }),
       platformWithdrawalRepository.sum({ status: 'processing' }),
       refundRepository.totalOwed(),
+      transactionRepository.sum({ type: 'host_charge' }),
+      transactionRepository.sum({ type: 'host_charge_return' }),
+      transactionRepository.sum({ type: 'host_payout' }),
     ]);
 
     // TAXI: seat payments in, payouts out; paid seats not yet settled are
     // held, taxi drivers' balances are owed, and the platform fees are the owner's.
     const taxi = await require('./taxi/taxiMoneyService').ledgerTerms();
 
-    const cash = collected + taxi.collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut;
+    const cash = collected + taxi.collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut - hostPaidOut;
+    // HOSTS: taken from businesses' balances for their hosts and not yet paid out.
+    const hostPayable = hostCharged - hostReturned - hostPaidOut;
     const vendorPayable = vendorBalances + vendorProcessing;
     const driverPayable = driverBalances + driverProcessing;
     const ownerBalance = commission + adjustments + driverPenalties + taxi.fees - ownerPaidOut;
-    const accountedFor = held + taxi.held + vendorPayable + driverPayable + taxi.payable + ownerBalance + refundsOwed;
+    const accountedFor = held + taxi.held + vendorPayable + driverPayable + taxi.payable + ownerBalance + refundsOwed + hostPayable;
 
     return platformAccountRepository.saveSnapshot({
       cash_balance_rwf: cash,
@@ -103,6 +112,8 @@ class PlatformLedgerService {
       total_taxi_collected_rwf: taxi.collected,
       total_taxi_fees_rwf: taxi.fees,
       total_taxi_payouts_rwf: taxi.paidOut,
+      host_payable_rwf: hostPayable,
+      total_host_payouts_rwf: hostPaidOut,
       computed_at: new Date(),
     });
   }

@@ -798,7 +798,8 @@ CREATE TABLE transactions (
   type         TEXT        NOT NULL
                CHECK (type IN ('order_payment','vendor_earning','driver_earning','driver_penalty',
                                'commission','refund','adjustment','platform_withdrawal',
-                               'vendor_payout','driver_payout','withdrawal')),
+                               'vendor_payout','driver_payout','withdrawal',
+                               'host_charge','host_charge_return','host_payout')),
   direction    TEXT        NOT NULL CHECK (direction IN ('credit','debit','internal')),
   status       TEXT        NOT NULL DEFAULT 'settled'
                CHECK (status IN ('held','settled','refunded')),

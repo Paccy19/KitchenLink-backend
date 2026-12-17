@@ -97,7 +97,7 @@ class ReferralService {
     const amount = referralAmountRwf(terms, invoice.subtotal_rwf);
     if (amount <= 0) return null;
     try {
-      return await HostEarning.create({
+      const earning = await HostEarning.create({
         host_id: invoice.host_referral.host_id,
         business_id: invoice.vendor_id,
         partnership_id: invoice.host_referral.partnership_id,
@@ -108,6 +108,9 @@ class ReferralService {
         status: 'available',
         approved_at: new Date(),
       });
+      // The business pays the host from its KitchenLink balance.
+      await require('./hostChargeService').collectOwed(invoice.vendor_id);
+      return earning;
     } catch (error) {
       if (error?.code === 11000) return HostEarning.findOne({ source_type: 'customer_referral', source_id: invoice._id }).lean();
       throw error;
@@ -280,10 +283,13 @@ class ReferralService {
       reversed_by: 'system',
       transaction_id: null,
     };
-    await HostEarning.updateOne(
+    const reversed = await HostEarning.findOneAndUpdate(
       { source_type: sourceType, source_id: sourceId, status: { $nin: ['reversed', 'paid'] } },
-      { $set: { status: 'reversed', reversal } }
-    );
+      { $set: { status: 'reversed', reversal } },
+      { returnDocument: 'after' }
+    ).lean();
+    // Not paid to the host yet: the business gets back what was taken.
+    if (reversed) await require('./hostChargeService').returnCharge(reversed._id, reason);
     const earning = await HostEarning.findOne({
       source_type: sourceType,
       source_id: sourceId,

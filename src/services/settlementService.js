@@ -238,6 +238,8 @@ class SettlementService {
       balanceRwf: split.vendorPayout,
     });
     await require('./referralService').releaseOrder(order);
+    // The business pays its hosts from what it just earned (and any older debts).
+    await require('./hostChargeService').collectOwed(order.vendor_id);
 
     await Promise.all(
       (order.items || []).map((item) =>

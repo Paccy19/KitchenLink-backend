@@ -10,6 +10,15 @@ const hostEarningSchema = new mongoose.Schema(
     source_type: { type: String, enum: ['customer_referral', 'event_hosting', 'event_attendance'], required: true },
     amount_rwf: { type: Number, required: true, min: 0 },
     recovery_due_rwf: { type: Number, min: 0, default: 0 },
+    recovered_at: { type: Date, default: null },
+    // The payout that keeps this debt back (one payout at a time).
+    recovery_withdrawal_id: { type: mongoose.Schema.Types.ObjectId, ref: 'HostWithdrawal', default: null },
+    // How much of this earning was taken from the business's balance so far
+    // (hostChargeService). The host can withdraw it once it is all taken.
+    business_charge_rwf: { type: Number, min: 0, default: 0 },
+    // Given back to the business (earning reversed, or recovered from the host).
+    business_charge_returned_rwf: { type: Number, min: 0, default: 0 },
+    last_returned_rwf: { type: Number, min: 0, default: 0 },
     currency: { type: String, enum: ['RWF'], default: 'RWF' },
     terms_snapshot: { type: mongoose.Schema.Types.Mixed, required: true },
     status: { type: String, enum: ['pending', 'approved', 'available', 'paid', 'reversed', 'disputed'], default: 'pending', index: true },

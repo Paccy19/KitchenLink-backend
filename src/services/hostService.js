@@ -281,6 +281,11 @@ class HostService {
         referral_count: earnings.filter((e) => e.source_type === 'customer_referral' && counted.includes(e.status)).length,
         events_rwf: total(['event_hosting', 'event_attendance'], counted),
         events_count: earnings.filter((e) => e.source_type !== 'customer_referral' && counted.includes(e.status)).length,
+        // Taken from this business's balance for its hosts, and still to take.
+        paid_from_balance_rwf: earnings.reduce((sum, e) => sum + Math.max(0, (e.business_charge_rwf || 0)), 0),
+        owed_rwf: earnings
+          .filter((e) => ['available', 'approved'].includes(e.status))
+          .reduce((sum, e) => sum + Math.max(0, e.amount_rwf - (e.business_charge_rwf || 0)), 0),
       },
       earnings: earnings.map((e) => ({
         id: String(e._id),
@@ -288,6 +293,7 @@ class HostService {
         host_name: hostNames.get(String(e.host_id)) || '',
         source_type: e.source_type,
         amount_rwf: e.amount_rwf,
+        paid_from_balance_rwf: e.business_charge_rwf || 0,
         status: e.status,
         created_at: e.created_at,
       })),
@@ -465,6 +471,8 @@ class HostService {
       } catch (error) {
         if (error?.code !== 11000) throw error;
       }
+      // The business pays the host from its KitchenLink balance.
+      await require('./hostChargeService').collectOwed(event.vendor_id);
     }
     await adminActionLogService.record(admin, {
       action: 'host_event.verify',
@@ -484,6 +492,7 @@ class HostService {
         summary: {
           pending_rwf: 0,
           gross_available_rwf: 0,
+          awaiting_business_rwf: 0,
           recovery_due_rwf: 0,
           available_rwf: 0,
           paid_rwf: 0,
@@ -498,7 +507,8 @@ class HostService {
           $group: {
             _id: null,
             pending_rwf: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, '$amount_rwf', 0] } },
-            gross_available_rwf: { $sum: { $cond: [{ $eq: ['$status', 'available'] }, '$amount_rwf', 0] } },
+            gross_available_rwf: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'available'] }, { $gte: [{ $ifNull: ['$business_charge_rwf', 0] }, '$amount_rwf'] }] }, '$amount_rwf', 0] } },
+            awaiting_business_rwf: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'available'] }, { $lt: [{ $ifNull: ['$business_charge_rwf', 0] }, '$amount_rwf'] }] }, '$amount_rwf', 0] } },
             recovery_due_rwf: { $sum: '$recovery_due_rwf' },
             paid_rwf: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, '$amount_rwf', 0] } },
           },
@@ -507,7 +517,10 @@ class HostService {
     ]);
     const vendorNames = await namesOf(Vendor, earnings.map((e) => e.business_id));
     earnings.forEach((e) => { e.business_name = vendorNames.get(String(e.business_id)) || ''; });
-    const summary = totals[0] || { pending_rwf: 0, gross_available_rwf: 0, recovery_due_rwf: 0, available_rwf: 0, paid_rwf: 0 };
+    const summary = totals[0] || { pending_rwf: 0, gross_available_rwf: 0, awaiting_business_rwf: 0, recovery_due_rwf: 0, available_rwf: 0, paid_rwf: 0 };
+    earnings.forEach((e) => {
+      e.waiting_for_business = e.status === 'available' && (e.business_charge_rwf || 0) < e.amount_rwf;
+    });
     delete summary._id;
     summary.available_rwf = hostWithdrawableRwf(summary.gross_available_rwf, summary.recovery_due_rwf);
     return { earnings, summary };
@@ -518,26 +531,31 @@ class HostService {
     if (!host || host.status !== 'approved') throw ApiError.forbidden('Only an approved host can withdraw earnings.', 'HOST_NOT_APPROVED');
     const amount = Number(body.amount_rwf);
     if (!Number.isInteger(amount) || amount < 1) throw ApiError.badRequest('Enter a whole RWF withdrawal amount.', { amount_rwf: 'expected a positive integer' });
-    const available = await HostEarning.find({ host_id: host._id, status: 'available' }).lean();
+    // Only earnings the business has fully paid in can be withdrawn.
+    const available = await HostEarning.find({
+      host_id: host._id,
+      status: 'available',
+      $expr: { $gte: [{ $ifNull: ['$business_charge_rwf', 0] }, '$amount_rwf'] },
+    }).lean();
     const grossAvailableRwf = available.reduce((sum, earning) => sum + earning.amount_rwf, 0);
-    const recoveryDueRwf = await HostEarning.aggregate([
-      { $match: { host_id: host._id, recovery_due_rwf: { $gt: 0 } } },
-      { $group: { _id: null, total_rwf: { $sum: '$recovery_due_rwf' } } },
-    ]);
-    const availableRwf = hostWithdrawableRwf(grossAvailableRwf, recoveryDueRwf[0]?.total_rwf || 0);
+    // Refunded orders the host was already paid for: kept back from this payout.
+    const debts = await HostEarning.find({ host_id: host._id, recovery_due_rwf: { $gt: 0 }, recovery_withdrawal_id: null }).select('_id recovery_due_rwf').lean();
+    const recoveryRwf = debts.reduce((sum, debt) => sum + debt.recovery_due_rwf, 0);
+    const availableRwf = hostWithdrawableRwf(grossAvailableRwf, recoveryRwf);
     if (amount > availableRwf) throw ApiError.conflict(`The available host balance is ${availableRwf} RWF.`, 'HOST_BALANCE_INSUFFICIENT');
     const method = String(body.method || host.payout_details?.method || 'mobile_money');
     if (!['mobile_money', 'bank_transfer', 'cash', 'other'].includes(method)) throw ApiError.badRequest('Choose a valid payout method.', { method: 'invalid payout method' });
 
     const selected = [];
     let selectedRwf = 0;
+    const target = amount + recoveryRwf;
     for (const earning of available.sort((a, b) => a.amount_rwf - b.amount_rwf)) {
-      if (selectedRwf + earning.amount_rwf > amount) continue;
+      if (selectedRwf + earning.amount_rwf > target) continue;
       selected.push(earning);
       selectedRwf += earning.amount_rwf;
-      if (selectedRwf === amount) break;
+      if (selectedRwf === target) break;
     }
-    if (selectedRwf !== amount) throw ApiError.conflict('The requested amount cannot be matched to whole earning records. Try a smaller amount.', 'HOST_BALANCE_FRAGMENTATION');
+    if (selectedRwf !== target) throw ApiError.conflict('The requested amount cannot be matched to whole earning records. Try a smaller amount.', 'HOST_BALANCE_FRAGMENTATION');
     const earningIds = selected.map((earning) => earning._id);
     const withdrawalId = new mongoose.Types.ObjectId();
     const reservedAt = new Date();
@@ -562,6 +580,21 @@ class HostService {
       throw ApiError.conflict('Some earnings have already been reserved for another withdrawal. Refresh your balance and try again.', 'HOST_EARNINGS_ALREADY_RESERVED');
     }
 
+    if (debts.length) {
+      const held = await HostEarning.updateMany(
+        { _id: { $in: debts.map((debt) => debt._id) }, recovery_withdrawal_id: null },
+        { $set: { recovery_withdrawal_id: withdrawalId } }
+      );
+      if (held.modifiedCount !== debts.length) {
+        await HostEarning.updateMany({ recovery_withdrawal_id: withdrawalId }, { $set: { recovery_withdrawal_id: null } });
+        await HostEarning.updateMany(
+          { withdrawal_id: withdrawalId, status: 'approved' },
+          { $set: { status: 'available', approved_at: null, withdrawal_id: null } }
+        );
+        throw ApiError.conflict('Another payout is being prepared. Refresh your balance and try again.', 'HOST_EARNINGS_ALREADY_RESERVED');
+      }
+    }
+
     let withdrawal;
     try {
       [withdrawal] = await HostWithdrawal.create([{
@@ -573,6 +606,8 @@ class HostService {
         account_number: String(body.account_number || host.payout_details?.account_number || '').trim(),
         bank_name: String(body.bank_name || host.payout_details?.bank_name || '').trim(),
         earning_ids: earningIds,
+        recovery_rwf: recoveryRwf,
+        recovery_earning_ids: debts.map((debt) => debt._id),
       }]);
     } catch (error) {
       await HostEarning.updateMany(
@@ -596,6 +631,7 @@ class HostService {
       status: withdrawal.status,
       reference: withdrawal.reference || '',
       failure_reason: withdrawal.failure_reason || '',
+      recovery_rwf: withdrawal.recovery_rwf || 0,
       created_at: withdrawal.created_at,
       processed_at: withdrawal.processed_at,
     };
@@ -668,6 +704,14 @@ class HostService {
     if (!withdrawal) {
       await this.rollbackWithdrawalEarnings(pending, status);
       throw ApiError.conflict('This withdrawal was already processed.', 'WITHDRAWAL_ALREADY_PROCESSED');
+    }
+    if (status === 'failed') {
+      await HostEarning.updateMany({ recovery_withdrawal_id: withdrawal._id, recovery_due_rwf: { $gt: 0 } }, { $set: { recovery_withdrawal_id: null } });
+    }
+    if (status === 'completed') {
+      const charges = require('./hostChargeService');
+      await charges.recordPayout(withdrawal);
+      await charges.settleRecoveries(withdrawal);
     }
     await adminActionLogService.record(admin, {
       action: `host_withdrawal.${status}`,

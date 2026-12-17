@@ -13,6 +13,10 @@ const hostWithdrawalSchema = new mongoose.Schema(
     reference: { type: String, default: '' },
     failure_reason: { type: String, default: '' },
     earning_ids: [{ type: mongoose.Schema.Types.ObjectId, ref: 'HostEarning' }],
+    // Kept back from this payout: what the host owed for refunded orders they
+    // were already paid for (it goes back to those businesses when paid).
+    recovery_rwf: { type: Number, min: 0, default: 0 },
+    recovery_earning_ids: [{ type: mongoose.Schema.Types.ObjectId, ref: 'HostEarning' }],
     processed_at: { type: Date, default: null },
   },
   { timestamps }

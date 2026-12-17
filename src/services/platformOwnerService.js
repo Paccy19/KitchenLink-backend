@@ -116,6 +116,7 @@ class PlatformOwnerService {
         held_balance_rwf: books.held_balance_rwf,
         vendor_payable_rwf: books.vendor_payable_rwf,
         driver_payable_rwf: books.driver_payable_rwf,
+        host_payable_rwf: books.host_payable_rwf ?? 0,
         owner_balance_rwf: books.commission_balance_rwf,
         unreconciled_rwf: books.unreconciled_rwf,
         balanced: books.unreconciled_rwf === 0,

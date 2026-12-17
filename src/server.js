@@ -222,6 +222,13 @@ const start = async () => {
       console.error('Business phone index update failed:', error.message);
     }
     try {
+      // Hosts are paid by the business they earned from: take what is still owed.
+      const taken = await require('./services/hostChargeService').collectAll();
+      if (taken > 0) console.log(`Hosts: ${taken} RWF taken from business balances for their hosts`);
+    } catch (error) {
+      console.error('Host charges failed:', error.message);
+    }
+    try {
       const identity = await require('./scripts/migrateCustomerIdentity')();
       if (identity.droppedOldPhoneIndex) console.log('Customers: phone numbers are now unique only among customers who have one (email sign-up)');
       if (identity.normalized > 0) console.log(`Customers: wrote ${identity.normalized} phone number(s) in the standard +2507… form`);

@@ -2308,6 +2308,7 @@
     "vendor_payable_rwf": 0,
     "driver_payable_rwf": 0,
     "refunds_owed_rwf": 0,
+    "host_payable_rwf": 0,
     "commission_balance_rwf": 0,
     "reconciliation": {
       "balanced": true,
@@ -2329,6 +2330,7 @@
     "vendor_payable_rwf": 30,
     "driver_payable_rwf": 10,
     "refunds_owed_rwf": 5,
+    "host_payable_rwf": 0,
     "commission_balance_rwf": 4,
     "reconciliation": {
       "balanced": false,

@@ -16,8 +16,8 @@ test('parallel host withdrawal requests cannot reserve the same earnings', async
   const savedCreate = original(HostWithdrawal, 'create');
   const savedForCustomer = original(hostService, 'forCustomer');
   const earnings = [
-    { _id: 'earning-1', amount_rwf: 3000, status: 'available', withdrawal_id: null },
-    { _id: 'earning-2', amount_rwf: 2000, status: 'available', withdrawal_id: null },
+    { _id: 'earning-1', amount_rwf: 3000, business_charge_rwf: 3000, status: 'available', withdrawal_id: null },
+    { _id: 'earning-2', amount_rwf: 2000, business_charge_rwf: 2000, status: 'available', withdrawal_id: null },
   ];
   const withdrawals = [];
   t.after(() => {
@@ -29,7 +29,10 @@ test('parallel host withdrawal requests cannot reserve the same earnings', async
   });
 
   hostService.forCustomer = async () => ({ _id: 'host-1', status: 'approved', payout_details: {} });
-  HostEarning.find = () => ({ lean: async () => earnings.map((earning) => ({ ...earning })) });
+  // Funded earnings (business paid them in) for the payout; no refund debts to keep back.
+  HostEarning.find = (filter) => (filter.recovery_due_rwf
+    ? { select: () => ({ lean: async () => [] }) }
+    : { lean: async () => earnings.map((earning) => ({ ...earning })) });
   HostEarning.aggregate = async () => [];
   HostEarning.updateMany = async (filter, update) => {
     const ids = new Set((filter._id?.$in || []).map(String));
@@ -120,12 +123,17 @@ test('repeated invoice referral attachment increments a code redemption once', a
 test('refunding a paid referral earning records its recovery amount once', async (t) => {
   const savedFindOne = original(HostEarning, 'findOne');
   const savedUpdateOne = original(HostEarning, 'updateOne');
+  const savedFindOneAndUpdate = original(HostEarning, 'findOneAndUpdate');
   let recoveryDue = 0;
   const paidAmount = 4200;
   t.after(() => {
     restore(HostEarning, 'findOne', savedFindOne);
     restore(HostEarning, 'updateOne', savedUpdateOne);
+    restore(HostEarning, 'findOneAndUpdate', savedFindOneAndUpdate);
   });
+
+  // Already paid out: nothing unpaid to reverse (so nothing to give back to the business).
+  HostEarning.findOneAndUpdate = () => ({ lean: async () => null });
 
   HostEarning.findOne = (filter) => ({
     select: () => ({

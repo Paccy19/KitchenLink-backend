@@ -1109,6 +1109,8 @@ function serializePlatformAccount(account = {}) {
     vendor_payable_rwf: n(account.vendor_payable_rwf),
     driver_payable_rwf: n(account.driver_payable_rwf),
     refunds_owed_rwf: n(account.refunds_owed_rwf),
+    // Paid in by businesses for their hosts, not yet paid out to the hosts.
+    host_payable_rwf: n(account.host_payable_rwf),
     commission_balance_rwf: n(account.commission_balance_rwf),
     reconciliation: {
       balanced: unreconciled === 0,

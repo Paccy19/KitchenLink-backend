@@ -27,13 +27,16 @@ const registeredPayoutPhone = (phone) => {
 
 class VendorWalletService {
   async getWallet(vendor) {
-    const [withdrawnRwf, activeSalesRwf, withdrawals] = await Promise.all([
+    const transactionRepository = require('../repositories/transactionRepository');
+    const [withdrawnRwf, activeSalesRwf, withdrawals, hostCharged, hostReturned] = await Promise.all([
       withdrawalRepository.totalWithdrawn(vendor._id),
       orderRepository.activeSalesTotal(
         vendor._id,
         config.vendor.pendingInternalStatuses
       ),
       withdrawalRepository.listByVendor(vendor._id),
+      transactionRepository.sum({ type: 'host_charge', vendor_id: vendor._id }),
+      transactionRepository.sum({ type: 'host_charge_return', vendor_id: vendor._id }),
     ]);
 
     const commissionPercent = await commissionService.globalPercent();
@@ -43,6 +46,8 @@ class VendorWalletService {
       available_balance_rwf: vendor.available_balance ?? 0,
       total_sales_rwf: vendor.total_sales ?? 0,
       withdrawn_rwf: withdrawnRwf,
+      // Taken from the balance to pay this business's hosts (net of returns).
+      paid_to_hosts_rwf: Math.max(0, hostCharged - hostReturned),
       pending_balance_rwf: Math.round(activeSalesRwf * (1 - commissionRate)),
       commission_percent: commissionPercent,
       // Suggested payout number: the phone the kitchen registered with.

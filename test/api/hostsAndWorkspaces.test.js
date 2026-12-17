@@ -10,6 +10,10 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('../helpers/testServer');
+const platformLedgerService = require('../../src/services/platformLedgerService');
+
+const unreconciled = async () => (await platformLedgerService.snapshot()).unreconciled_rwf;
+const balanceOf = async (vendorId) => (await models.Vendor.findById(vendorId).lean()).available_balance;
 
 let models;
 let signToken;
@@ -148,6 +152,7 @@ test("a kitchen employee sees only their own accounts, never the owner's", async
 });
 
 test('hosts: approval, partnership, a shared 24-hour code, earnings on completed orders, events without codes, payout', async () => {
+  const booksBefore = await unreconciled();
   const shop = await shopWithProduct('Gisozi Farm');
   const hostPhone = phone();
   await models.Customer.create({ name: 'Grace Host', phone_number: hostPhone, is_verified: true });
@@ -197,6 +202,9 @@ test('hosts: approval, partnership, a shared 24-hour code, earnings on completed
   assert.equal(earnings.summary.pending_rwf, 2000, '10% of two 10,000 orders, pending');
   assert.equal(earnings.summary.available_rwf, 0);
   await collect(shop, orderA.id);
+  // The business pays its host from what it earned: its net minus the host's share.
+  const netA = (await models.Order.findById(orderA.id).lean()).vendor_payout_rwf;
+  assert.equal(await balanceOf(shop.vendor._id), netA - 1000, 'the host share is taken from the business balance');
   earnings = ok(await h.api('GET', '/host/earnings', { token: host.token }));
   assert.equal(earnings.summary.available_rwf, 1000, 'completed order: withdrawable');
   assert.equal(earnings.summary.pending_rwf, 1000);
@@ -221,7 +229,7 @@ test('hosts: approval, partnership, a shared 24-hour code, earnings on completed
   const eventHostId = ok(await h.api('POST', '/host/apply', { token: eventHost.token, body: { name: 'Eric Events' } }), 201).host.id;
   ok(await h.api('POST', `/admin/hosts/${eventHostId}/status`, { token: adminToken, body: { status: 'approved' } }));
   // This time the business invites, the host accepts.
-  const invite = ok(await h.api('POST', `/vendor/host/partners/${eventHostId}/invite`, { token: shop.token, body: { referral_type: 'percent', referral_amount: 5, event_type: 'fixed', event_amount: 30000 } }), 201).partnership;
+  const invite = ok(await h.api('POST', `/vendor/host/partners/${eventHostId}/invite`, { token: shop.token, body: { referral_type: 'percent', referral_amount: 5, event_type: 'fixed', event_amount: 12000 } }), 201).partnership;
   assert.equal(invite.status, 'pending_host');
   ok(await h.api('POST', `/host/partners/${invite.id}/accept`, { token: eventHost.token, body: {} }));
   const proposed = ok(await h.api('POST', '/host/events', { token: eventHost.token, body: { vendor_id: String(shop.vendor._id), title: 'Friday tasting', scheduled_for: new Date(Date.now() + 86400000).toISOString(), expected_attendance: 25 } }), 201).event;
@@ -229,8 +237,21 @@ test('hosts: approval, partnership, a shared 24-hour code, earnings on completed
   ok(await h.api('POST', `/vendor/host/events/${proposed.id}/complete`, { token: shop.token, body: { actual_attendance: 22 } }));
   assert.equal(ok(await h.api('GET', '/host/earnings', { token: eventHost.token })).summary.available_rwf, 0, 'not before the admin verifies');
   ok(await h.api('POST', `/admin/hosts/events/${proposed.id}/verify`, { token: adminToken, body: {} }));
-  const eventEarnings = ok(await h.api('GET', '/host/earnings', { token: eventHost.token }));
-  assert.equal(eventEarnings.summary.available_rwf, 30000);
+  // The business has less than 12,000 on its balance: all of it goes to the host,
+  // and the host waits for the rest.
+  assert.equal(await balanceOf(shop.vendor._id), 0);
+  let eventEarnings = ok(await h.api('GET', '/host/earnings', { token: eventHost.token }));
+  assert.equal(eventEarnings.summary.available_rwf, 0, 'waiting for the business');
+  assert.equal(eventEarnings.summary.awaiting_business_rwf, 12000);
+  assert.equal(eventEarnings.earnings[0].waiting_for_business, true);
+  const stillOwed = ok(await h.api('GET', '/vendor/host/earnings', { token: shop.token })).summary.owed_rwf;
+  assert.equal(stillOwed, 12000 - (netA - 1000));
+  // The next completed order pays the rest (and order B's host share first).
+  await collect(shop, orderB.id);
+  const netB = (await models.Order.findById(orderB.id).lean()).vendor_payout_rwf;
+  assert.equal(await balanceOf(shop.vendor._id), netB - 1000 - stillOwed);
+  eventEarnings = ok(await h.api('GET', '/host/earnings', { token: eventHost.token }));
+  assert.equal(eventEarnings.summary.available_rwf, 12000);
   assert.equal(eventEarnings.earnings[0].source_type, 'event_hosting');
   assert.equal(await models.HostReferralCode.countDocuments({ host_id: eventHostId }), 0, 'no code was ever made');
 
@@ -238,14 +259,40 @@ test('hosts: approval, partnership, a shared 24-hour code, earnings on completed
   const owed = ok(await h.api('GET', '/vendor/host/earnings', { token: shop.token }));
   assert.equal(owed.summary.referral_rwf, 2000);
   assert.equal(owed.summary.referral_count, 2);
-  assert.equal(owed.summary.events_rwf, 30000);
+  assert.equal(owed.summary.events_rwf, 12000);
+  assert.equal(owed.summary.owed_rwf, 0);
+  assert.equal(owed.summary.paid_from_balance_rwf, 14000);
 
   // Payout: the host asks, an admin pays; recorded in the audit log.
-  const withdrawal = ok(await h.api('POST', '/host/withdrawals', { token: eventHost.token, body: { amount_rwf: 30000 } }), 201).withdrawal;
+  const withdrawal = ok(await h.api('POST', '/host/withdrawals', { token: eventHost.token, body: { amount_rwf: 12000 } }), 201).withdrawal;
   assert.equal(ok(await h.api('GET', '/host/earnings', { token: eventHost.token })).summary.available_rwf, 0, 'reserved');
   ok(await h.api('POST', `/admin/host-withdrawals/${withdrawal.id}/status`, { token: adminToken, body: { status: 'completed', reference: 'MM-123' } }));
-  assert.equal(ok(await h.api('GET', '/host/earnings', { token: eventHost.token })).summary.paid_rwf, 30000);
+  assert.equal(ok(await h.api('GET', '/host/earnings', { token: eventHost.token })).summary.paid_rwf, 12000);
   assert.equal(await models.AdminActionLog.countDocuments({ action: 'host_withdrawal.completed' }), 1);
+
+  // A refund after the host was paid: the host's next payout keeps it back,
+  // and it goes back to the business.
+  ok(await h.api('POST', '/host/withdrawals', { token: host.token, body: { amount_rwf: 2000 } }), 201);
+  const graceWd = await models.HostWithdrawal.findOne({ host_id: hostId }).lean();
+  ok(await h.api('POST', `/admin/host-withdrawals/${graceWd._id}/status`, { token: adminToken, body: { status: 'completed' } }));
+  await require('../../src/services/referralService').reverseEarning('customer_referral', orderA.id, 'Order refunded');
+  assert.equal(ok(await h.api('GET', '/host/earnings', { token: host.token })).summary.recovery_due_rwf, 1000);
+  const code2 = ok(await h.api('POST', '/host/referrals/generate', { token: host.token, body: { vendor_id: String(shop.vendor._id), partnership_id: active.id } }), 201);
+  for (const name of ['Customer G', 'Customer H']) {
+    const buyer = await h.createCustomer(name);
+    await collect(shop, ok(await buy(shop, buyer.token, code2.code)).id);
+  }
+  const graceNow = ok(await h.api('GET', '/host/earnings', { token: host.token })).summary;
+  assert.equal(graceNow.available_rwf, 1000, '2,000 earned minus the 1,000 owed');
+  const beforeRecovery = await balanceOf(shop.vendor._id);
+  const kept = ok(await h.api('POST', '/host/withdrawals', { token: host.token, body: { amount_rwf: 1000 } }), 201).withdrawal;
+  assert.equal(kept.recovery_rwf, 1000);
+  ok(await h.api('POST', `/admin/host-withdrawals/${kept.id}/status`, { token: adminToken, body: { status: 'completed' } }));
+  assert.equal(await balanceOf(shop.vendor._id), beforeRecovery + 1000, 'the business gets the refunded share back');
+  assert.equal(ok(await h.api('GET', '/host/earnings', { token: host.token })).summary.recovery_due_rwf, 0);
+
+  // Not a franc appears or disappears in the platform's books.
+  assert.equal(await unreconciled(), booksBefore);
 
   // One host cannot see another's data: each sees only their own.
   assert.equal(ok(await h.api('GET', '/host/partners', { token: eventHost.token })).partnerships.length, 1);

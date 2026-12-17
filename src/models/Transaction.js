@@ -39,6 +39,11 @@ const TRANSACTION_TYPES = [
   'taxi_payment',
   'taxi_driver_earning',
   'taxi_platform_fee',
+  // HOSTS: a business pays its host (from its balance), gets it back when the
+  // earning is reversed, and the host payout leaves the platform account.
+  'host_charge',
+  'host_charge_return',
+  'host_payout',
 ];
 
 const transactionSchema = new mongoose.Schema(
