@@ -36,9 +36,12 @@ router.put('/auth/me/location', requireAuth, authController.updateLocation);
 // A new phone or email only counts once its code is verified (the current
 // one stays until then). Same per-IP limit as sign-in.
 const authService = require('../services/authService');
+const customerErasureService = require('../services/customerErasureService');
 router.post('/auth/me/phone/send-code', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.startPhoneChange(req.customer, req.body || {}))));
 router.post('/auth/me/phone/verify', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.confirmPhoneChange(req.customer, req.body || {}))));
 router.post('/auth/me/email/send-code', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.startEmailVerification(req.customer, req.body || {}))));
 router.post('/auth/me/email/verify', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.confirmEmailVerification(req.customer, req.body || {}))));
+// "Delete my account": the signed-in customer erases their own account (body.confirm = "DELETE").
+router.post('/auth/me/delete', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await customerErasureService.deleteOwn(req.customer, req.body || {}, req))));
 
 module.exports = router;

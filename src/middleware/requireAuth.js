@@ -23,7 +23,8 @@ const requireAuth = async (req, res, next) => {
     }
 
     const customer = await customerRepository.findById(payload.sub);
-    if (!customer) {
+    // A deleted (erased) account signs out everywhere, like one that no longer exists.
+    if (!customer || customer.erased_at) {
       throw ApiError.unauthorized('Account no longer exists.', 'INVALID_TOKEN');
     }
     if (customer.is_active === false) {

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
 const config = require('../config');
 const {
@@ -14,6 +15,14 @@ const {
   OtpCode,
   OtpGuard,
   AdminActionLog,
+  AccountIdentity,
+  WorkspaceMembership,
+  Host,
+  HostEarning,
+  HostWithdrawal,
+  HostReferralCode,
+  HostPartnership,
+  HostEvent,
 } = require('../models');
 const { deleteLocalUpload } = require('../utils/uploads');
 const adminActionLogService = require('./adminActionLogService');
@@ -66,6 +75,23 @@ class CustomerErasureService {
           .join(' and ')}. Finish or cancel them first, so no money is left unpaid.`,
         'ERASURE_BLOCKED'
       );
+    }
+
+    // A host closes with the account, but never with money still on its way to them.
+    const host = await Host.findOne({ customer_id: customer._id }).lean();
+    if (host) {
+      const [waiting, paying] = await Promise.all([
+        HostEarning.countDocuments({ host_id: host._id, status: { $in: ['approved', 'available'] }, amount_rwf: { $gt: 0 } }),
+        HostWithdrawal.countDocuments({ host_id: host._id, status: 'processing' }),
+      ]);
+      if (waiting || paying) {
+        throw ApiError.conflict(
+          paying
+            ? 'A host payout is still being sent. Wait until it arrives, then delete the account.'
+            : 'There are host earnings still waiting for you. Withdraw them first, then delete the account.',
+          'ERASURE_BLOCKED'
+        );
+      }
     }
 
     const id = customer._id;
@@ -142,6 +168,58 @@ class CustomerErasureService {
       AdminActionLog.updateMany({ target_type: 'customer', target_id: String(id) }, { $set: { target_label: ERASED_NAME } }),
     ]);
 
+    if (host) {
+      // Earnings not yet earned end; codes, partnerships and open events stop.
+      await HostEarning.updateMany(
+        { host_id: host._id, status: 'pending' },
+        { $set: { status: 'reversed', 'reversal.reversed_at': now, 'reversal.reason': 'Host account deleted', 'reversal.reversed_by': 'system' } }
+      );
+      await HostReferralCode.updateMany({ host_id: host._id, status: 'active' }, { $set: { status: 'revoked' } });
+      await HostPartnership.updateMany(
+        { host_id: host._id, status: { $in: ['pending_host', 'pending_vendor', 'active'] } },
+        { $set: { status: 'cancelled', end_at: now } }
+      );
+      await HostEvent.updateMany(
+        { host_id: host._id, status: { $in: ['proposed', 'pending_restaurant_approval', 'approved', 'scheduled'] } },
+        { $set: { status: 'cancelled' } }
+      );
+      await Host.updateOne(
+        { _id: host._id },
+        {
+          $set: {
+            name: ERASED_NAME,
+            phone: `erased-${host._id}`,
+            status: 'suspended',
+            customer_id: null,
+            payout_details: {},
+            // Lets go of the identity (unique, required), so the number can become a host again.
+            identity_id: new mongoose.Types.ObjectId(),
+          },
+        }
+      );
+      summary.host_closed = true;
+    }
+
+    // The one-number identity lets go of the personal account (and host), so the
+    // same phone can sign up again as a new customer. Businesses and delivery
+    // accounts on that number keep working.
+    const identity = await AccountIdentity.findOne({ customer_id: id }).lean();
+    if (identity) {
+      await AccountIdentity.updateOne(
+        { _id: identity._id },
+        { $set: { customer_id: null, ...(host && String(identity.host_id) === String(host._id) ? { host_id: null } : {}) } }
+      );
+      await WorkspaceMembership.deleteMany({
+        identity_id: identity._id,
+        $or: [{ workspace_type: 'customer', workspace_id: id }, ...(host ? [{ workspace_type: 'host', workspace_id: host._id }] : [])],
+      });
+      const left = await AccountIdentity.findById(identity._id).lean();
+      if (left && !left.driver_id && !left.host_id && !(left.vendor_ids || []).length
+        && !(await WorkspaceMembership.exists({ identity_id: identity._id }))) {
+        await AccountIdentity.deleteOne({ _id: identity._id });
+      }
+    }
+
     // Last: the account itself (marks the erase as complete).
     if (customer.profile_image_url) deleteLocalUpload(customer.profile_image_url);
     await Customer.updateOne(
@@ -176,6 +254,15 @@ class CustomerErasureService {
     );
 
     return { erased: true, erased_at: now, summary };
+  }
+
+  /** "Delete my account": the signed-in customer erases their own account. */
+  async deleteOwn(customer, body = {}, req) {
+    if (String(body.confirm || '').trim().toUpperCase() !== 'DELETE') {
+      throw ApiError.badRequest('Type DELETE to confirm. This cannot be undone.', { confirm: 'expected "DELETE"' });
+    }
+    const result = await this.erase(customer._id, null, req);
+    return { deleted: true, deleted_at: result.erased_at };
   }
 }
 

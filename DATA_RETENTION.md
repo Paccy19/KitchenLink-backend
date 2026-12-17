@@ -38,7 +38,12 @@ data to be kept no longer than needed for its purpose.
    without personal data. It is refused while an order is in progress or a
    refund is still owed, and cannot be undone. The PostgreSQL mirror is only
    refreshed by `npm run migrate:pg`: run it after erasures so the mirror
-   doesn't keep a copy. A self-service "Delete my account" could come later.
+   doesn't keep a copy. Customers can also do it themselves: My account →
+   **Delete my account** (typing DELETE; `POST /auth/me/delete`), with the same
+   rules. Their host profile closes with it (refused while host earnings are
+   waiting or being paid out), the one-number identity lets go of the account,
+   and the same number can sign up again as a new customer. Restaurants, shops
+   and delivery accounts on that number are not deleted.
 2. **Periods.** Confirm the "Proposed" column, especially the 10 years for
    financial records.
 3. **Backups.** Deleted data stays in backups until they rotate. Decide how
