@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const timestamps = require('./timestamps');
 
 // Vendor type codes (home_cook, restaurant, …) — see config/vendorTypes.js.
-const { VENDOR_TYPE_CODES } = require('../config/vendorTypes');
+const { VENDOR_TYPE_CODES, NATIONWIDE_CONSENT_STATUSES } = require('../config/vendorTypes');
 
 const VENDOR_TYPES = VENDOR_TYPE_CODES;
 // Old labels were converted to codes (scripts/migrateVendorTypes.js).
@@ -30,11 +30,25 @@ const vendorSchema = new mongoose.Schema(
       min_order_rwf: { type: Number, min: 0, default: null },
     },
     // Taking orders anywhere in Rwanda (see nationwideFor in
-    // config/vendorTypes.js). admin_setting: null = the type's default
-    // (Caterers on), true/false = set by an admin. Beyond the platform delivery
-    // range the kitchen brings the food and charges this travel fee.
+    // config/vendorTypes.js). Only the kitchen's consent switches it on
+    // (services/vendorConsentService.js). admin_setting: the switch admins
+    // used before consent existed (null = the type's default), kept for the
+    // kitchens whose consent is not confirmed yet; never written any more.
+    // Beyond the platform delivery range the kitchen brings the food and
+    // charges this travel fee.
     nationwide: {
       admin_setting: { type: Boolean, default: null },
+      consent: {
+        status: { type: String, enum: [...NATIONWIDE_CONSENT_STATUSES, null], default: null },
+        at: { type: Date, default: null },
+        by: {
+          type: { type: String, default: null },
+          id: { type: String, default: null },
+          name: { type: String, default: null },
+        },
+        // The consent record (VendorConsentRequest) behind the current status.
+        request_id: { type: mongoose.Schema.Types.ObjectId, default: null },
+      },
       travel_base_fee_rwf: { type: Number, min: 0, default: null },
       travel_per_km_rwf: { type: Number, min: 0, default: null },
     },

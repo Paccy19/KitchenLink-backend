@@ -9,6 +9,7 @@ const requirePasswordChanged = require('../middleware/requirePasswordChanged');
 
 const adminUserController = require('../controllers/adminUserController');
 const adminVendorController = require('../controllers/adminVendorController');
+const vendorConsentController = require('../controllers/vendorConsentController');
 const adminDriverController = require('../controllers/adminDriverController');
 const adminOrderController = require('../controllers/adminOrderController');
 const adminPaymentController = require('../controllers/adminPaymentController');
@@ -94,6 +95,12 @@ router.patch(
   requirePermission('vendors:write'),
   adminVendorController.setNationwide
 );
+// Vendor type and nationwide events change only with the kitchen's consent:
+// administrators propose / invite, the kitchen answers (vendorConsentService).
+router.get('/consent-requests', requirePermission('vendors:read'), vendorConsentController.listForAdmin);
+router.post('/consent-requests/:requestId/withdraw', requirePermission('vendors:write'), vendorConsentController.withdraw);
+router.get('/vendors/:vendorId/consent-requests', requirePermission('vendors:read'), vendorConsentController.listForVendorAdmin);
+router.post('/vendors/:vendorId/consent-requests', requirePermission('vendors:write'), vendorConsentController.propose);
 router.patch(
   '/vendors/:vendorId/status',
   requirePermission('vendors:write'),

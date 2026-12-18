@@ -141,6 +141,15 @@ const start = async () => {
       console.error('Converting outdated vendor types failed:', error.message);
     }
 
+    // Nationwide events need the kitchen's consent: record each kitchen's
+    // current state once (on without consent stays on, flagged for review).
+    try {
+      const recorded = await require('./scripts/recordNationwideConsent')(mongoose.connection.db);
+      if (recorded.legacy_unconfirmed) console.log(`Nationwide events: ${recorded.legacy_unconfirmed} kitchen(s) on without recorded consent, flagged for review`);
+    } catch (error) {
+      console.error('Recording nationwide consent failed:', error.message);
+    }
+
     // Categories meant for a vendor type (Breads, Pastries, Cakes, Cookies for
     // Bakery): created when missing, never deleted or changed once there.
     try {

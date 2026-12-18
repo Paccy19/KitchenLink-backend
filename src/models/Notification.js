@@ -52,6 +52,8 @@ const notificationSchema = new mongoose.Schema(
         'vendor_offer',
         // A kitchen asked to change its vendor type (admin feed).
         'vendor_type_request',
+        // A kitchen answered (or let expire) a change that needs its consent (admin feed).
+        'vendor_consent',
         // A kitchen created a new food category (admin feed).
         'category_added',
         // A new message in a customer–kitchen chat.

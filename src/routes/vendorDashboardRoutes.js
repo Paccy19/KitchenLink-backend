@@ -11,6 +11,7 @@ const vendorDashboardController = require('../controllers/vendorDashboardControl
 const vendorProfileController = require('../controllers/vendorProfileController');
 const vendorSpecialController = require('../controllers/vendorSpecialController');
 const vendorOfferController = require('../controllers/vendorOfferController');
+const vendorConsentController = require('../controllers/vendorConsentController');
 
 const router = Router();
 
@@ -52,6 +53,12 @@ router.put('/nationwide', requireVendorAuth, can('delivery.fees'), requireApprov
 router.get('/event-package', requireVendorAuth, can('settings.kitchen_settings', 'settings.view_profile', 'events.packages', 'events.view'), vendorProfileController.getEventPackage);
 router.put('/event-package', requireVendorAuth, can('settings.kitchen_settings', 'events.packages'), requireApprovedVendor, requireKitchenModule('big_events'), vendorProfileController.updateEventPackage);
 router.post('/profile/type-request', requireVendorAuth, can('settings.kitchen_settings'), vendorProfileController.requestTypeChange);
+// Changes KitchenLink proposes (vendor type, nationwide events): nothing changes until the kitchen accepts.
+router.get('/consent-requests', requireVendorAuth, can('settings.kitchen_settings', 'settings.view_profile'), vendorConsentController.listMine);
+router.post('/consent-requests/:requestId/accept', requireVendorAuth, can('settings.kitchen_settings'), vendorConsentController.accept);
+router.post('/consent-requests/:requestId/reject', requireVendorAuth, can('settings.kitchen_settings'), vendorConsentController.reject);
+// The kitchen stops taking nationwide orders (orders already placed are kept).
+router.post('/nationwide/withdraw', requireVendorAuth, can('settings.kitchen_settings'), vendorConsentController.withdrawNationwide);
 router.delete('/profile/type-request', requireVendorAuth, can('settings.kitchen_settings'), vendorProfileController.cancelTypeChange);
 
 module.exports = router;

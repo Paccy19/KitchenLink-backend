@@ -82,6 +82,7 @@ const ParticipantAttendance = require('./ParticipantAttendance');
 const ProductCategory = require('./ProductCategory');
 const Product = require('./Product');
 const SavedReport = require('./SavedReport');
+const VendorConsentRequest = require('./VendorConsentRequest');
 const AccountIdentity = require('./AccountIdentity');
 const WorkspaceMembership = require('./WorkspaceMembership');
 const Host = require('./Host');
@@ -102,6 +103,7 @@ module.exports = {
   ProductCategory,
   Product,
   SavedReport,
+  VendorConsentRequest,
   AccountIdentity,
   WorkspaceMembership,
   Host,

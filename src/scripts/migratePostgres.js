@@ -405,6 +405,7 @@ const SPECS = [
   { table: 'productcategories', collection: 'productcategories', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'products', collection: 'products', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
   { table: 'savedreports', collection: 'savedreports', fields: { vendor_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'vendorconsentrequests', collection: 'vendorconsentrequests', fields: { vendor_id: 'oid', kind: 'text', status: 'text', doc: ['json', '$root'] } },
 ];
 
 /**

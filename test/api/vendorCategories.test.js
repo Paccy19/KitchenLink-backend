@@ -8,7 +8,7 @@ const h = require('../helpers/testServer');
 let models;
 let ensureTypeCategories;
 let vendorCategoryService;
-let adminVendorService;
+let vendorConsentService;
 let DEFAULT_FOOD_CATEGORIES;
 
 // The categories KitchenLink databases already have (npm run seed:categories).
@@ -22,7 +22,7 @@ before(async () => {
   models = require('../../src/models');
   ensureTypeCategories = require('../../src/scripts/ensureTypeCategories');
   vendorCategoryService = require('../../src/services/vendorCategoryService');
-  adminVendorService = require('../../src/services/adminVendorService');
+  vendorConsentService = require('../../src/services/vendorConsentService');
   ({ DEFAULT_FOOD_CATEGORIES } = require('../../src/config/vendorTypes'));
   // As in a real database: seeded categories, Bakery ones tagged, the rest saved before tags existed.
   await models.Category.collection.insertMany(
@@ -129,7 +129,9 @@ test('the vendor types list shows each type’s automatic categories (registrati
 
 test('changing a kitchen’s type gives it the new type’s categories', async () => {
   const { vendor } = await h.createKitchen({ name: 'Type change kitchen', verification_status: 'pending', ...(await vendorCategoryService.fieldsFor('restaurant')) });
-  await adminVendorService.setType(String(vendor._id), { vendor_type: 'caterer' }, null);
+  // Proposed by an admin, accepted by the kitchen.
+  const { request } = await vendorConsentService.propose(null, String(vendor._id), { kind: 'vendor_type', proposed_value: 'caterer' });
+  await vendorConsentService.respond(await models.Vendor.findById(vendor._id).lean(), null, request.id, 'accept');
   const after = await models.Vendor.findById(vendor._id).lean();
   assert.deepEqual(after.food_categories, ['Catering', 'Prepared Meals']);
 });

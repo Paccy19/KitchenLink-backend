@@ -506,6 +506,13 @@
       "enabled": true,
       "source": "admin",
       "by_type": false,
+      "consent": {
+        "status": "legacy_unconfirmed",
+        "needs_review": true,
+        "at": null,
+        "by": null,
+        "request_id": null
+      },
       "travel_base_fee_rwf": 4000,
       "travel_per_km_rwf": 300
     },
@@ -617,8 +624,15 @@
     },
     "nationwide": {
       "enabled": false,
-      "source": "type",
+      "source": "none",
       "by_type": false,
+      "consent": {
+        "status": "not_given",
+        "needs_review": false,
+        "at": null,
+        "by": null,
+        "request_id": null
+      },
       "travel_base_fee_rwf": 5000,
       "travel_per_km_rwf": 300
     },
@@ -680,6 +694,13 @@
       "enabled": true,
       "source": "type",
       "by_type": true,
+      "consent": {
+        "status": "legacy_unconfirmed",
+        "needs_review": true,
+        "at": null,
+        "by": null,
+        "request_id": null
+      },
       "travel_base_fee_rwf": 5000,
       "travel_per_km_rwf": 300
     },
@@ -2014,6 +2035,13 @@
       "enabled": true,
       "source": "admin",
       "by_type": false,
+      "consent": {
+        "status": "legacy_unconfirmed",
+        "needs_review": true,
+        "at": null,
+        "by": null,
+        "request_id": null
+      },
       "travel_base_fee_rwf": 4000,
       "travel_per_km_rwf": 300
     },
@@ -2093,8 +2121,15 @@
     },
     "nationwide": {
       "enabled": false,
-      "source": "type",
+      "source": "none",
       "by_type": false,
+      "consent": {
+        "status": "not_given",
+        "needs_review": false,
+        "at": null,
+        "by": null,
+        "request_id": null
+      },
       "travel_base_fee_rwf": 5000,
       "travel_per_km_rwf": 300
     },
@@ -2151,6 +2186,13 @@
       "enabled": true,
       "source": "type",
       "by_type": true,
+      "consent": {
+        "status": "legacy_unconfirmed",
+        "needs_review": true,
+        "at": null,
+        "by": null,
+        "request_id": null
+      },
       "travel_base_fee_rwf": 5000,
       "travel_per_km_rwf": 300
     },

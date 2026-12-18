@@ -1,5 +1,6 @@
-// An approved kitchen's type only changes when the vendor asks for it: the
-// admin can approve or decline that request, but not change the type directly.
+// A kitchen's type only changes with the kitchen's agreement: the admin can
+// approve or decline the vendor's own request, or propose a type the vendor
+// accepts (vendorConsent.test.js), but never change the type directly.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { start, stop, createKitchen } = require('../helpers/testServer');
@@ -17,8 +18,8 @@ const request = async (vendor, vendorType) =>
 test('an approved kitchen without a request cannot have its type changed', async () => {
   const { vendor } = await createKitchen({ name: 'Approved Kitchen', verification_status: 'approved' });
   await assert.rejects(adminVendorService.setType(String(vendor._id), { vendor_type: 'caterer' }, null), (error) => {
-    assert.equal(error.statusCode, 409);
-    assert.equal(error.code, 'VENDOR_TYPE_LOCKED');
+    assert.equal(error.statusCode, 403);
+    assert.equal(error.code, 'CONSENT_REQUIRED');
     return true;
   });
   assert.equal(await typeOf(vendor), 'restaurant');
@@ -29,7 +30,7 @@ test('the admin approves the vendor\'s request, but cannot pick another type', a
   await request(vendor, 'caterer');
 
   // A direct change is still refused while the request waits.
-  await assert.rejects(adminVendorService.setType(String(vendor._id), { vendor_type: 'bakery' }, null), { code: 'VENDOR_TYPE_LOCKED' });
+  await assert.rejects(adminVendorService.setType(String(vendor._id), { vendor_type: 'bakery' }, null), { code: 'CONSENT_REQUIRED' });
   assert.equal(await typeOf(vendor), 'restaurant');
 
   const { vendor: shown } = await adminVendorService.setType(String(vendor._id), { decision: 'approve' }, null);
@@ -52,16 +53,11 @@ test('a decision needs a pending request', async () => {
   await assert.rejects(adminVendorService.setType(String(vendor._id), { decision: 'approve' }, null), { code: 'NO_TYPE_REQUEST' });
 });
 
-test('a suspended kitchen was approved, so its type stays locked too', async () => {
-  const { vendor } = await createKitchen({ name: 'Suspended Kitchen', verification_status: 'suspended' });
-  await assert.rejects(adminVendorService.setType(String(vendor._id), { vendor_type: 'caterer' }, null), { code: 'VENDOR_TYPE_LOCKED' });
-});
-
-test('while the application is still under review the admin can set the type', async () => {
-  for (const status of ['pending', 'rejected']) {
-    const { vendor } = await createKitchen({ name: `Applicant ${status}`, verification_status: status });
-    const { vendor: shown } = await adminVendorService.setType(String(vendor._id), { vendor_type: 'home_cook' }, null);
-    assert.equal(shown.vendor_type, 'home_cook', status);
-    assert.equal(shown.vendor_type_locked, false, status);
+test('whatever the kitchen\'s status, the admin cannot set its type directly', async () => {
+  // Under review, rejected and suspended kitchens too: the vendor chose its type.
+  for (const status of ['pending', 'rejected', 'suspended']) {
+    const { vendor } = await createKitchen({ name: `Kitchen ${status}`, verification_status: status });
+    await assert.rejects(adminVendorService.setType(String(vendor._id), { vendor_type: 'home_cook' }, null), { statusCode: 403, code: 'CONSENT_REQUIRED' }, status);
+    assert.equal(await typeOf(vendor), 'restaurant', status);
   }
 });
