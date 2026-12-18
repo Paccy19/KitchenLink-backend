@@ -126,10 +126,11 @@ async function ensureProfile(identity) {
 let lastBackfill = 0;
 /**
  * Everyone can be found, also people who never opened My Neighbour: gives a
- * profile to identities without one (a few at a time, at most once a minute).
+ * profile to identities without one (a few at a time, at most every 5 seconds,
+ * so someone who just signed up is found almost at once).
  */
 async function backfillProfiles({ limit = 200, force = false } = {}) {
-  if (!force && Date.now() - lastBackfill < 60 * 1000) return 0;
+  if (!force && Date.now() - lastBackfill < 5 * 1000) return 0;
   lastBackfill = Date.now();
   const missing = await AccountIdentity.find({ status: 'active', 'neighbour.handle': { $exists: false } }).limit(limit).lean();
   for (const identity of missing) {

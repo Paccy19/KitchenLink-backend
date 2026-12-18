@@ -14,7 +14,7 @@ All changes are additive: new optional fields, two new collections, and one inde
 | `last_seen_at` | For "online" (updated at most every 30 s). |
 | `restricted_until` | Set by an admin after a report: no new messages until then. |
 
-Index: `neighbour.name_search`. Profiles are created lazily: on first use, at start-up (up to 5000), and during search (up to 200 a minute).
+Index: `neighbour.name_search`. Profiles are created lazily: on first use, at start-up (up to 5000), and during search (up to 200 at a time, at most every 5 s).
 
 ## `chatconversations`: direct chats
 

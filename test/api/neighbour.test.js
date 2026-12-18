@@ -99,6 +99,17 @@ test('people find each other by name or username, never by phone, and see no pri
   await models.Customer.updateOne({ _id: amina.customer.id }, { $set: { is_active: true } });
 });
 
+test('someone who never opened My Neighbour is found by search', async () => {
+  const seeker = await person('Sam Seeker');
+  ok(await h.api('GET', '/neighbour/people?q=zz', { token: seeker.token }));
+  await new Promise((resolve) => setTimeout(resolve, 5100));
+  const fresh = await h.createCustomer('Zawadi Newcomer');
+  ok(await h.api('GET', '/identity/me', { token: fresh.token })); // as signing in does
+  const found = ok(await h.api('GET', '/neighbour/people?q=zawadi', { token: seeker.token }));
+  assert.equal(found.people[0]?.display_name, 'Zawadi Newcomer');
+  assert.ok(fresh.token);
+});
+
 test('a direct chat across roles: one per pair, receipts, unread, typing, archive', async () => {
   const claire = await person('Claire Chat');
   const rider = await driverPerson('Didier Rider');
