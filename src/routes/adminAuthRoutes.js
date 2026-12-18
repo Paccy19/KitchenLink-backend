@@ -1,6 +1,8 @@
 const { Router } = require('express');
 const rateLimit = require('../middleware/rateLimit');
 const { sessionHandlers } = require('../utils/sessions');
+const { mountSessionRoutes } = require('./sessionRoutes');
+const sessionService = require('../services/sessionService');
 const { Admin } = require('../models');
 const requireAdminAuth = require('../middleware/requireAdminAuth');
 const adminAuthController = require('../controllers/adminAuthController');
@@ -44,9 +46,15 @@ router.post(
 router.post('/verify-2fa', authLimit, adminAuthController.verifyTwoFactor);
 router.get('/me', requireAdminAuth, adminAuthController.me);
 // Sign out: this device, or every device (the token stops working at once).
-const adminSessions = sessionHandlers(Admin, 'admin');
+const adminSessions = sessionHandlers(Admin, 'admin', { onSignedOut: (req, options) => sessionService.clearCookieAfterSignOut('admin', req, options) });
 router.post('/logout', requireAdminAuth, adminSessions.logout);
 router.post('/logout-all', requireAdminAuth, adminSessions.logoutAll);
+// Admin devices keep the 12 h limit and the idle timeout when renewed.
+mountSessionRoutes(router, {
+  family: 'admin',
+  requireAuth: requireAdminAuth,
+  accountOf: (req) => ({ accountType: 'admin', accountId: req.admin._id }),
+});
 router.post('/change-password', requireAdminAuth, adminAuthController.changePassword);
 
 // SMS codes: set up / turn off, and codes that confirm money actions.

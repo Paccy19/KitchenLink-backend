@@ -1,6 +1,5 @@
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
-const { signToken } = require('../utils/jwt');
 const { normalizePhone, parseName } = require('../utils/validators');
 const { parseEmail } = require('../utils/vendorValidators');
 const { parseCoords } = require('../utils/deliveryValidators');
@@ -13,6 +12,7 @@ const driverRepository = require('../repositories/driverRepository');
 const adminRepository = require('../repositories/adminRepository');
 const loginOtpService = require('./loginOtpService');
 const identityService = require('./identityService');
+const sessionService = require('./sessionService');
 
 const serializeCustomer = (customer) => ({
   id: String(customer._id),
@@ -282,13 +282,14 @@ class AuthService {
       if (error?.code !== 'IDENTITY_CONFLICT') throw error;
       console.warn('Customer sign-in succeeded; workspace linking was skipped because identity records conflict.');
     }
-    const token = signToken({ sub: String(customer._id), ...(customer.phone_number ? { phone: customer.phone_number } : {}) });
-    return {
-      token,
-      token_type: 'Bearer',
-      expires_in: config.auth.jwtExpiresIn,
-      customer: serializeCustomer(customer),
-    };
+    // Trusts this device (sessionService): { token, token_type, expires_in[, session] }.
+    const session = await sessionService.issue({
+      accountType: 'customer',
+      accountId: customer._id,
+      claims: { sub: String(customer._id), ...(customer.phone_number ? { phone: customer.phone_number } : {}) },
+      verifiedWith: 'otp',
+    });
+    return { ...session, customer: serializeCustomer(customer) };
   }
 
   async me(customer) {

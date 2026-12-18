@@ -1,7 +1,7 @@
 const ApiError = require('../utils/ApiError');
 const { verifyToken } = require('../utils/jwt');
 const { assertSessionActive } = require('../utils/sessions');
-const customerRepository = require('../repositories/customerRepository');
+const { loadCustomer } = require('../services/sessionAccounts');
 
 const requireAuth = async (req, res, next) => {
   try {
@@ -22,14 +22,8 @@ const requireAuth = async (req, res, next) => {
       throw ApiError.unauthorized('Invalid or malformed token.', 'INVALID_TOKEN');
     }
 
-    const customer = await customerRepository.findById(payload.sub);
-    // A deleted (erased) account signs out everywhere, like one that no longer exists.
-    if (!customer || customer.erased_at) {
-      throw ApiError.unauthorized('Account no longer exists.', 'INVALID_TOKEN');
-    }
-    if (customer.is_active === false) {
-      throw ApiError.forbidden('This account has been deactivated. Contact support.', 'ACCOUNT_DISABLED');
-    }
+    // Deleted, erased or deactivated accounts are refused (sessionAccounts).
+    const { customer } = await loadCustomer(payload);
 
     // Signed out (this device, or everywhere) or password changed since.
     await assertSessionActive(payload, customer);

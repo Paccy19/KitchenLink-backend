@@ -3,7 +3,6 @@ const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
 const { Driver } = require('../models');
-const { signToken } = require('../utils/jwt');
 const { NAME_MAX_LENGTH, capitalizeName, normalizePhone } = require('../utils/validators');
 const { parseEmail, parsePassword, parseRequiredText } = require('../utils/vendorValidators');
 const { parseVehicleType } = require('../utils/deliveryValidators');
@@ -14,6 +13,7 @@ const loginOtpService = require('./loginOtpService');
 const { identifierFrom } = require('../utils/identifier');
 const notificationService = require('./notificationService');
 const identityService = require('./identityService');
+const sessionService = require('./sessionService');
 
 class DriverAuthService {
   /**
@@ -163,17 +163,15 @@ class DriverAuthService {
     }
   }
 
-  #issueSession(driver) {
-    const token = signToken({
-      sub: String(driver._id),
-      role: config.delivery.jwtRole,
+  async #issueSession(driver) {
+    // Trusts this device (sessionService): { token, token_type, expires_in[, session] }.
+    const session = await sessionService.issue({
+      accountType: 'driver',
+      accountId: driver._id,
+      claims: { sub: String(driver._id), role: config.delivery.jwtRole },
+      verifiedWith: 'otp',
     });
-    return {
-      token,
-      token_type: 'Bearer',
-      expires_in: config.auth.jwtExpiresIn,
-      driver: serializeDriverAccount({ ...driver, last_login_at: new Date() }),
-    };
+    return { ...session, driver: serializeDriverAccount({ ...driver, last_login_at: new Date() }) };
   }
 }
 

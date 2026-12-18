@@ -182,6 +182,24 @@ const config = {
     jwtSecretProblem: jwtSecretProblem(process.env.JWT_SECRET),
     jwtSecretMinLength: JWT_SECRET_MIN_LENGTH,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
+    // Trusted devices (services/sessionService.js). A device that verified a
+    // sign-in code stays signed in this many days, then needs a new code.
+    // Admin sessions keep their own, shorter life (admin.jwtExpiresIn).
+    trustedSessionDays: numberFromEnv(process.env.TRUSTED_SESSION_DAYS, 30),
+    // The website's access tokens (renewed from the HttpOnly cookie).
+    accessTokenTtl: process.env.ACCESS_TOKEN_TTL || '15m',
+    // Two tabs renewing at the same moment both send the old cookie: the one
+    // that arrives second within this many seconds is not treated as a replay.
+    refreshReuseGraceSeconds: numberFromEnvOrZero(process.env.REFRESH_REUSE_GRACE_SECONDS, 20),
+    cookie: {
+      // 'strict' when the website and the API share a site (kitchenlink.rw
+      // and api.kitchenlink.rw); 'none' only if they are on unrelated domains.
+      sameSite: String(process.env.AUTH_COOKIE_SAMESITE || 'strict').toLowerCase(),
+      // Only a local development server (plain http) sends it without Secure.
+      secure: process.env.AUTH_COOKIE_SECURE
+        ? process.env.AUTH_COOKIE_SECURE === 'true'
+        : !['development', 'test'].includes(process.env.NODE_ENV),
+    },
     otpTtlMinutes: numberFromEnv(process.env.OTP_TTL_MINUTES, 5),
     otpMaxAttempts: 5,
     otpResendCooldownSeconds: 60,
