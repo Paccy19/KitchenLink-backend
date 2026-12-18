@@ -5,6 +5,7 @@ const { wordsForOrderId } = require('../utils/orderContents');
 const { serializeNotification } = require('../utils/serializers');
 const { visibleNotificationTypes } = require('../config/adminAccess');
 const notificationRepository = require('../repositories/notificationRepository');
+const liveEvents = require('./liveEvents');
 const customerRepository = require('../repositories/customerRepository');
 const driverRepository = require('../repositories/driverRepository');
 
@@ -181,6 +182,8 @@ class NotificationService {
       order_id: orderId || null,
       data: { ...data, link },
     });
+    // Open dashboards re-read their bell and Inbox now instead of at the next poll.
+    liveEvents.publish(vendorId, 'notification');
     return serializeNotification(notification);
   }
 
@@ -201,11 +204,14 @@ class NotificationService {
   async markVendorRead(vendorId, notificationId) {
     const updated = await notificationRepository.markReadByVendor(vendorId, notificationId);
     if (!updated) throw ApiError.notFound('Notification not found.', 'NOTIFICATION_NOT_FOUND');
+    // Account notifications are read for the whole kitchen: every open dashboard updates.
+    liveEvents.publish(vendorId, 'notification');
     return { notification: serializeNotification(updated) };
   }
 
   async markAllVendorRead(vendorId) {
     const updated = await notificationRepository.markAllReadByVendor(vendorId);
+    if (updated) liveEvents.publish(vendorId, 'notification');
     return { updated, unread_count: 0 };
   }
 
