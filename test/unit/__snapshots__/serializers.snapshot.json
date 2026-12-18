@@ -1909,6 +1909,8 @@
       "complaints:read",
       "complaints:write",
       "chats:read",
+      "neighbour:read",
+      "neighbour:write",
       "payments:read",
       "commissions:read",
       "payouts:read",
@@ -1947,6 +1949,8 @@
       "complaints:read",
       "complaints:write",
       "chats:read",
+      "neighbour:read",
+      "neighbour:write",
       "hosts:read"
     ],
     "is_active": false,

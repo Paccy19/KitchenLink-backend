@@ -181,6 +181,11 @@ router.get(
   adminOperationsController.deliveryFeeRecords
 );
 
+// Admin approval of new businesses, hosts, taxi drivers, type changes and host
+// events: any admin sees it, only a super admin switches it.
+router.get('/settings/approvals', adminSettingsController.getApprovals);
+router.put('/settings/approvals', requireSuperAdmin, adminSettingsController.updateApprovals);
+
 // Banks people can withdraw to, with each bank's account-number length.
 router.get(
   '/settings/banks',
@@ -350,6 +355,18 @@ router.get(
   requirePermission('chats:read'),
   adminSupportController.getChat
 );
+
+/* --------------------------- My Neighbour reports -------------------------- */
+// Only what someone reported (a copy of one message), never the whole chat.
+{
+  const neighbourService = require('../services/neighbourService');
+  const wrap = require('../utils/asyncHandler');
+  router.get('/neighbour/reports', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await neighbourService.adminListReports(req.query))));
+  router.post('/neighbour/reports/:id/resolve', requirePermission('neighbour:write'), wrap(async (req, res) =>
+    res.json(await neighbourService.adminResolveReport(req.admin, req.params.id, req.body || {}, req))));
+  router.post('/neighbour/reports/:id/lift-restriction', requirePermission('neighbour:write'), wrap(async (req, res) =>
+    res.json(await neighbourService.adminLiftRestriction(req.admin, req.params.id, req))));
+}
 
 /* ------------------------------ complaints ------------------------------- */
 router.get('/complaints', requirePermission('complaints:read'), adminComplaintController.list);

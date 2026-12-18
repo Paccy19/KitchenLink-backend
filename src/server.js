@@ -197,9 +197,29 @@ const start = async () => {
     // Admin-set delivery timing rules (warning, late charge, reassign).
     await deliverySettingsService.load();
     await bankSettingsService.load();
+    // Admin approval on or off; while off, nothing is left waiting for an admin.
+    {
+      const approvalSettingsService = require('./services/approvalSettingsService');
+      await approvalSettingsService.load();
+      if (!approvalSettingsService.required()) {
+        try {
+          const released = await approvalSettingsService.releaseWaiting(null);
+          if (Object.values(released).some(Boolean)) console.log('Admin approval is off: let through', released);
+        } catch (error) {
+          console.warn('Admin approval is off, but letting waiting items through failed:', error.message);
+        }
+      }
+    }
     await deliveryFeeSettingsService.load();
     // Big-event delivery pricing (separate from the standard fee).
     await bigEventDeliverySettingsService.load();
+    try {
+      // My Neighbour: direct chats share the chat collection (index only).
+      const { replacedChatIndex } = await require('./scripts/migrateNeighbour')();
+      if (replacedChatIndex) console.log('Chats: the one-chat-per-pair index now covers customer–kitchen chats only (My Neighbour)');
+    } catch (error) {
+      console.error('My Neighbour chat index update failed:', error.message);
+    }
     try {
       const { droppedChatIndex, droppedRefundIndex, coverageMigrated } = await migrateSpecialDelivery();
       if (droppedChatIndex) console.log('Chats: replaced the one-chat-per-pair index (negotiation chats per request)');

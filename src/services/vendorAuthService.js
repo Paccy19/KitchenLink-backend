@@ -30,6 +30,7 @@ const otpGuardService = require('./otpGuardService');
 const { identifierFrom } = require('../utils/identifier');
 const notificationService = require('./notificationService');
 const { assertVendorNotBlocked } = require('../utils/vendorAccess');
+const approvalSettingsService = require('./approvalSettingsService');
 
 const serializeStaffSelf = (staff) => ({
   id: String(staff._id),
@@ -136,8 +137,9 @@ class VendorAuthService {
       operating_hours: operatingHours,
       payment_information: paymentInformation,
       verification_documents: documents,
-      verification_status: 'pending',
-      is_active: false,
+      // Waits for an admin only while admin approval is switched on (Settings → Approvals).
+      verification_status: approvalSettingsService.required() ? 'pending' : 'approved',
+      is_active: !approvalSettingsService.required(),
       // Closed (hidden from the map) until the vendor opens the store.
       is_open: false,
       delivery_available: true,
@@ -158,8 +160,10 @@ class VendorAuthService {
     runInBackground('vendorAuthService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'vendor_application',
-        title: 'New vendor application',
-        body: `${name} (${vendorType}) applied to join the marketplace and needs verification.`,
+        title: vendor.verification_status === 'pending' ? 'New vendor application' : 'New vendor joined',
+        body: vendor.verification_status === 'pending'
+          ? `${name} (${vendorType}) applied to join the marketplace and needs verification.`
+          : `${name} (${vendorType}) joined the marketplace (admin approval is switched off).`,
         link: `/admin-dashboard/vendors?vendor=${vendor._id}`,
         data: { vendor_id: String(vendor._id), vendor_name: name },
       }));

@@ -562,7 +562,9 @@ class TaxiService {
     const update = {
       ...fields,
       verification_documents: docs,
-      status: 'pending',
+      // Waits for an admin only while admin approval is switched on (Settings → Approvals).
+      status: require('../approvalSettingsService').required() ? 'pending' : 'approved',
+      ...(require('../approvalSettingsService').required() ? {} : { reviewed_at: new Date(), reviewed_by: null }),
       rejection_reason: '',
       ...(photo ? { profile_photo_url: buildPublicUrl(photo.filename) } : {}),
     };

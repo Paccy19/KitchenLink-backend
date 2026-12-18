@@ -134,7 +134,8 @@ class ChatRepository {
 
   /** Every chat with messages, newest first; `search` matches the customer or kitchen name. */
   async adminList({ customerIds = null, vendorIds = null, limit, offset }) {
-    const filter = { messages_count: { $gt: 0 } };
+    // Direct chats (My Neighbour) are private: admins never list or read them.
+    const filter = { messages_count: { $gt: 0 }, category: { $ne: 'direct' } };
     if (customerIds || vendorIds) {
       filter.$or = [];
       if (customerIds) filter.$or.push({ customer_id: { $in: customerIds } });
@@ -154,7 +155,7 @@ class ChatRepository {
   }
 
   async adminFind(conversationId) {
-    return ChatConversation.findById(conversationId)
+    return ChatConversation.findOne({ _id: conversationId, category: { $ne: 'direct' } })
       .populate('customer_id', 'name phone_number')
       .populate('vendor_id', 'name vendor_type phone')
       .lean();

@@ -83,6 +83,13 @@ const config = {
   services: {
     taxiEnabled: process.env.TAXI_ENABLED === 'true',
   },
+  // Admin approval of new businesses, hosts, taxi drivers, type changes and
+  // host events. Only the starting value: once an admin saves Settings →
+  // Approvals, the saved value wins (approvalSettingsService). Off unless
+  // APPROVALS_REQUIRED=true, so people can try the system.
+  approvals: {
+    requiredByDefault: process.env.APPROVALS_REQUIRED === 'true',
+  },
   // TAXI (route-based ride sharing): limits and the route-matching thresholds.
   taxi: {
     seatsMax: numberFromEnv(process.env.TAXI_SEATS_MAX, 8),

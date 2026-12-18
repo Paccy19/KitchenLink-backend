@@ -56,6 +56,8 @@ class HostService {
           rejection_reason: '',
         },
       });
+      // Admin approval switched off: approved straight away (Settings → Approvals).
+      if (!require('./approvalSettingsService').required()) await this.approve(null, String(existing._id), 'approved');
       return this.serializeExisting(await Host.findById(existing._id));
     }
 
@@ -80,6 +82,11 @@ class HostService {
       status: 'pending',
     });
     await AccountIdentity.updateOne({ _id: identity._id, host_id: null }, { $set: { host_id: host._id } });
+    // Admin approval switched off: approved straight away (Settings → Approvals).
+    if (!require('./approvalSettingsService').required()) {
+      await this.approve(null, String(host._id), 'approved');
+      return this.serializeExisting(await Host.findById(host._id));
+    }
     return this.serializeExisting(host);
   }
 
@@ -114,7 +121,7 @@ class HostService {
     const update = { status };
     if (status === 'approved') {
       update.approved_at = new Date();
-      update.approved_by = admin._id;
+      update.approved_by = admin?._id || null;
       update.rejection_reason = '';
     }
     if (status === 'rejected') {
@@ -437,6 +444,11 @@ class HostService {
       throw new ApiError(400, 'INVALID_EVENT_ACTION', 'Unknown event action.');
     }
     await event.save();
+    // Admin approval switched off: KitchenLink's check is skipped and the host earns now.
+    if (action === 'complete' && !require('./approvalSettingsService').required()) {
+      await this.verifyEvent(null, String(event._id));
+      return { event: this.serializeEvent(await HostEvent.findById(event._id)) };
+    }
     return { event: this.serializeEvent(event) };
   }
 
@@ -447,7 +459,7 @@ class HostService {
     if (event.status !== 'completed_pending_verification') throw ApiError.conflict('Event is not waiting for verification.', 'EVENT_STATUS');
     event.status = 'verified';
     event.verified_at = new Date();
-    event.verified_by = admin._id;
+    event.verified_by = admin?._id || null;
     if (body.actual_attendance != null) event.actual_attendance = Number(body.actual_attendance);
     await event.save();
 

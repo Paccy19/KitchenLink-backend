@@ -10,6 +10,7 @@ const adminOperationsService = require('../services/adminOperationsService');
 const deliveryFeeSettingsService = require('../services/deliveryFeeSettingsService');
 const bigEventDeliverySettingsService = require('../services/bigEventDeliverySettingsService');
 const bankSettingsService = require('../services/bankSettingsService');
+const approvalSettingsService = require('../services/approvalSettingsService');
 const deliverySettingsService = require('../services/deliverySettingsService');
 const dispatchSettingsService = require('../services/dispatchSettingsService');
 const deliveryService = require('../services/deliveryService');
@@ -82,6 +83,10 @@ const updateBigEventDelivery = asyncHandler(async (req, res) => {
 const describeBanks = (settings) => settings.banks.map((bank) => `${bank.name}: ${bank.digits_min ?? '?'}-${bank.digits_max ?? '?'}`);
 
 /** GET /admin/settings/banks */
+// Admin approval on or off (Settings → Approvals). Switching off lets through what is waiting.
+const getApprovals = asyncHandler(async (req, res) => res.json(approvalSettingsService.get()));
+const updateApprovals = asyncHandler(async (req, res) => res.json(await approvalSettingsService.update(req.admin, req.body || {}, req)));
+
 const getBanks = asyncHandler(async (req, res) => res.json(bankSettingsService.list()));
 
 /** PUT /admin/settings/banks */
@@ -147,6 +152,8 @@ module.exports = {
   updateDeliveryFees,
   getBigEventDelivery,
   updateBigEventDelivery,
+  getApprovals,
+  updateApprovals,
   getBanks,
   updateBanks,
   getDeliveryTiming,

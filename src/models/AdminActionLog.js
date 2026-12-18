@@ -38,6 +38,8 @@ const adminActionLogSchema = new mongoose.Schema(
         'reconciliation',
         'refund',
         'admin_member',
+        // My Neighbour reports.
+        'neighbour_report',
       ],
       default: 'system',
     },
