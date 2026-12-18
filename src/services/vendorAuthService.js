@@ -6,7 +6,6 @@ const { Vendor, KitchenStaff, KitchenModuleState } = require('../models');
 const { parseSellerService, serviceOf, typeCodesFor, vendorTypeLabel } = require('../config/vendorTypes');
 const kitchenAccess = require('./kitchen/accessService');
 const kitchenActivity = require('./kitchen/activityService');
-const { signToken } = require('../utils/jwt');
 const { NAME_MAX_LENGTH, capitalizeName, normalizePhone, parseDeliveryLocation } = require('../utils/validators');
 const {
   parseEmail,
@@ -26,6 +25,7 @@ const vendorRepository = require('../repositories/vendorRepository');
 const vendorCategoryService = require('./vendorCategoryService');
 const loginOtpService = require('./loginOtpService');
 const identityService = require('./identityService');
+const sessionService = require('./sessionService');
 const otpGuardService = require('./otpGuardService');
 const { identifierFrom } = require('../utils/identifier');
 const notificationService = require('./notificationService');
@@ -373,17 +373,15 @@ class VendorAuthService {
     assertVendorNotBlocked(vendor);
   }
 
-  #issueSession(vendor) {
-    const token = signToken({
-      sub: String(vendor._id),
-      role: config.vendor.jwtRole,
+  async #issueSession(vendor) {
+    // Trusts this device (sessionService): { token, token_type, expires_in[, session] }.
+    const session = await sessionService.issue({
+      accountType: 'vendor',
+      accountId: vendor._id,
+      claims: { sub: String(vendor._id), role: config.vendor.jwtRole },
+      verifiedWith: 'otp',
     });
-    return {
-      token,
-      token_type: 'Bearer',
-      expires_in: config.auth.jwtExpiresIn,
-      vendor: serializeVendorAccount({ ...vendor, last_login_at: new Date() }),
-    };
+    return { ...session, vendor: serializeVendorAccount({ ...vendor, last_login_at: new Date() }) };
   }
 
   async #issueStaffSession(vendor, staff, method = 'password') {
@@ -392,18 +390,15 @@ class VendorAuthService {
       { action: 'security.login', target_type: 'staff', target_id: staff._id, summary: `${staff.name} signed in (${method === 'code' ? 'sign-in code' : 'username and password'})` },
       { type: 'staff', id: String(staff._id), name: staff.name }
     ));
-    const token = signToken({
-      sub: String(vendor._id),
-      role: config.vendor.jwtRole,
-      staff_id: String(staff._id),
+    // The employee's own device session (account_type 'staff').
+    const session = await sessionService.issue({
+      accountType: 'staff',
+      accountId: staff._id,
+      claims: { sub: String(vendor._id), role: config.vendor.jwtRole, staff_id: String(staff._id) },
+      verifiedWith: method === 'code' ? 'otp' : 'password',
     });
     const access = await kitchenAccess.forStaff(vendor, staff);
-    return {
-      token,
-      token_type: 'Bearer',
-      expires_in: config.auth.jwtExpiresIn,
-      ...this.me(vendor, access),
-    };
+    return { ...session, ...this.me(vendor, access) };
   }
 
   #buildDocuments(files = {}, body = {}) {

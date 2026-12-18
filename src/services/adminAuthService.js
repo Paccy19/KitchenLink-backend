@@ -3,7 +3,8 @@ const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
 const { Admin } = require('../models');
 const otpGuardService = require('./otpGuardService');
-const { signToken, verifyToken } = require('../utils/jwt');
+const { verifyToken } = require('../utils/jwt');
+const sessionService = require('./sessionService');
 const { normalizePhone } = require('../utils/validators');
 const adminOtpService = require('./adminOtpService');
 const { OWNER_ROLE } = require('../config/adminAccess');
@@ -72,7 +73,7 @@ class AdminAuthService {
     await this.#flagDefaultPassword(admin, usesDefaultPassword);
 
     await adminRepository.touchLogin(admin._id);
-    return this.#issueSession({ ...admin, last_login_at: new Date() }, { usesDefaultPassword });
+    return this.#issueSession({ ...admin, last_login_at: new Date() }, { usesDefaultPassword, verifiedWith: 'password' });
   }
 
   /** Completes a sign-in that required an SMS code. */
@@ -94,7 +95,7 @@ class AdminAuthService {
     const withPassword = await adminRepository.findByEmailWithPassword(admin.email);
     const usesDefaultPassword = await this.#isDefaultPassword(withPassword?.password_hash);
     await adminRepository.touchLogin(admin._id);
-    return this.#issueSession({ ...admin, last_login_at: new Date() }, { usesDefaultPassword });
+    return this.#issueSession({ ...admin, last_login_at: new Date() }, { usesDefaultPassword, verifiedWith: 'password_2fa' });
   }
 
   /**
@@ -107,7 +108,7 @@ class AdminAuthService {
     const usesDefaultPassword = await this.#isDefaultPassword(passwordHash);
     await this.#flagDefaultPassword(admin, usesDefaultPassword);
     await adminRepository.touchLogin(admin._id);
-    return this.#issueSession({ ...admin, last_login_at: new Date() }, { usesDefaultPassword });
+    return this.#issueSession({ ...admin, last_login_at: new Date() }, { usesDefaultPassword, verifiedWith: 'phone_otp_password' });
   }
 
   async me(admin) {
@@ -281,17 +282,18 @@ class AdminAuthService {
     return { created: true, admin };
   }
 
-  #issueSession(admin, { usesDefaultPassword = false } = {}) {
-    const token = signToken(
-      { sub: String(admin._id), role: config.admin.jwtRole },
-      { expiresIn: config.admin.jwtExpiresIn }
-    );
-    return {
-      token,
-      token_type: 'Bearer',
-      expires_in: config.admin.jwtExpiresIn,
-      admin: serializeAdmin(admin, { usesDefaultPassword }),
-    };
+  /**
+   * An admin device session: 12 h at most (ADMIN_JWT_EXPIRES_IN) and the idle
+   * timeout, whether or not the website renews it; never a 30-day device.
+   */
+  async #issueSession(admin, { usesDefaultPassword = false, verifiedWith } = {}) {
+    const session = await sessionService.issue({
+      accountType: 'admin',
+      accountId: admin._id,
+      claims: { sub: String(admin._id), role: config.admin.jwtRole },
+      verifiedWith,
+    });
+    return { ...session, admin: serializeAdmin(admin, { usesDefaultPassword }) };
   }
 }
 

@@ -2,7 +2,7 @@ const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { verifyToken } = require('../utils/jwt');
 const { assertSessionActive, assertNotIdle } = require('../utils/sessions');
-const adminRepository = require('../repositories/adminRepository');
+const { loadAdmin } = require('../services/sessionAccounts');
 
 const requireAdminAuth = async (req, res, next) => {
   try {
@@ -30,16 +30,8 @@ const requireAdminAuth = async (req, res, next) => {
       throw ApiError.forbidden('Admin credentials are required.', 'ADMIN_ONLY');
     }
 
-    const admin = await adminRepository.findById(payload.sub);
-    if (!admin) {
-      throw ApiError.unauthorized('Admin account no longer exists.', 'INVALID_TOKEN');
-    }
-    if (admin.is_active === false) {
-      throw ApiError.forbidden('This admin account has been deactivated.', 'ADMIN_DISABLED');
-    }
-    if (admin.status === 'invited') {
-      throw ApiError.forbidden('Accept your invitation first.', 'INVITATION_PENDING');
-    }
+    // Missing, deactivated or still-invited admins are refused (sessionAccounts).
+    const { admin } = await loadAdmin(payload);
 
     // Signed out (this device, or everywhere) or password changed since.
     await assertSessionActive(payload, admin);

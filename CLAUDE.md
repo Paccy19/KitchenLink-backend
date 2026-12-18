@@ -70,6 +70,7 @@ Throw `ApiError` (`src/utils/ApiError.js`). `middleware/errorHandler.js` turns i
 - Per-IP rate limits are kept in memory (one server only).
 - Auth middleware comes in per role: `requireAuth` (customer), `requireVendorAuth` + `requireApprovedVendor`, `requireDriverAuth`, and `requireAdminAuth` + `requirePermission` / `requireSuperAdmin`.
 - Sessions can be revoked (the `revokedtokens` collection), and admins time out after 30 idle minutes.
+- Trusted devices (`services/sessionService.js`, model `AuthSession`): every sign-in creates a device session named in its tokens (`sid`) and checked on each request. The website (`X-Auth-Mode: cookie`) renews short access tokens from an HttpOnly cookie for 30 days after the code; the apps keep one bearer token. Sign-in services call `sessionService.issue`, never `signToken` directly.
 - `/internal/*` endpoints need the `x-agent-key` header.
 
 **Uploads.**

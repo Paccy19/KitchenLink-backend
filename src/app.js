@@ -10,6 +10,7 @@ const rateLimit = require('./middleware/rateLimit');
 const rejectOperatorKeys = require('./middleware/rejectOperatorKeys');
 const redactUrl = require('./utils/redactUrl');
 const { uploadsDir, ensureUploadsDir } = require('./utils/uploads');
+const { requestContext } = require('./utils/requestContext');
 
 const app = express();
 
@@ -37,12 +38,20 @@ app.use(
     origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
     // Lets the website read the request id (shown with server errors).
     exposedHeaders: ['X-Request-Id'],
+    // The website's session cookie (HttpOnly, only on /…/auth paths) is sent
+    // and set only for the exact origins above.
+    credentials: true,
+    // Browsers may reuse a preflight answer for 10 minutes.
+    maxAge: 600,
   })
 );
 // The raw bytes are kept for webhook signatures (Paypack).
 app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 // Central safety net: no MongoDB operator keys in any body or query string.
 app.use(rejectOperatorKeys);
+// Lets sign-in services see the device and set the session cookie (after
+// the body is read, so the whole request keeps its context).
+app.use(requestContext);
 
 ensureUploadsDir();
 app.use(
