@@ -3,6 +3,8 @@ const requireAdminAuth = require('../middleware/requireAdminAuth');
 const adminRateLimit = require('../middleware/adminRateLimit');
 const requirePermission = require('../middleware/requirePermission');
 const requireSuperAdmin = require('../middleware/requireSuperAdmin');
+const sessionService = require('../services/sessionService');
+const asyncHandler = require('../utils/asyncHandler');
 const requirePasswordChanged = require('../middleware/requirePasswordChanged');
 
 const adminUserController = require('../controllers/adminUserController');
@@ -45,6 +47,12 @@ router.get('/dashboard/overview', requirePermission('dashboard:read'), adminDash
 router.get('/notifications', adminNotificationController.list);
 router.post('/notifications/read-all', adminNotificationController.markAllRead);
 router.post('/notifications/:notificationId/read', adminNotificationController.markRead);
+
+/* ------------------------------ sessions -------------------------------- */
+// Sign an account out of every device (it needs a new code to sign in again).
+router.post('/sessions/revoke', requireSuperAdmin, asyncHandler(async (req, res) => {
+  res.json(await sessionService.revokeAccountByAdmin(req.admin, req.body || {}, req));
+}));
 
 /* --------------------------------- users --------------------------------- */
 router.get('/users', requirePermission('users:read'), adminUserController.list);

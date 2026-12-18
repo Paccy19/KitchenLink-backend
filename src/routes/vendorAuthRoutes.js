@@ -1,6 +1,8 @@
 const { Router } = require('express');
 const rateLimit = require('../middleware/rateLimit');
 const { sessionHandlers } = require('../utils/sessions');
+const { mountSessionRoutes } = require('./sessionRoutes');
+const sessionService = require('../services/sessionService');
 const { Vendor, KitchenStaff } = require('../models');
 const config = require('../config');
 const requireVendorAuth = require('../middleware/requireVendorAuth');
@@ -29,11 +31,20 @@ router.post('/staff-login', authLimit, vendorAuthController.staffLogin);
 router.get('/me', requireVendorAuth, vendorAuthController.me);
 // Sign out: this device, or every device (the token stops working at once).
 // An employee signs out their own sessions, never the kitchen owner's.
-const vendorSessions = sessionHandlers(Vendor, 'vendor');
-const staffSessions = sessionHandlers(KitchenStaff, 'staff');
+const clearCookie = (req, options) => sessionService.clearCookieAfterSignOut('vendor', req, options);
+const vendorSessions = sessionHandlers(Vendor, 'vendor', { onSignedOut: clearCookie });
+const staffSessions = sessionHandlers(KitchenStaff, 'staff', { onSignedOut: clearCookie });
 const bySession = (name) => (req, res, next) => (req.staff ? staffSessions : vendorSessions)[name](req, res, next);
 router.post('/logout', requireVendorAuth, bySession('logout'));
 router.post('/logout-all', requireVendorAuth, bySession('logoutAll'));
+// Trusted devices: an employee sees and ends only their own devices.
+mountSessionRoutes(router, {
+  family: 'vendor',
+  requireAuth: requireVendorAuth,
+  accountOf: (req) => (req.staff
+    ? { accountType: 'staff', accountId: req.staff._id }
+    : { accountType: 'vendor', accountId: req.vendor._id }),
+});
 router.post('/change-password', requireVendorAuth, vendorAuthController.changePassword);
 
 module.exports = router;

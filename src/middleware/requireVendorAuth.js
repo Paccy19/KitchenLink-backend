@@ -2,8 +2,7 @@ const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { verifyToken } = require('../utils/jwt');
 const { assertSessionActive } = require('../utils/sessions');
-const vendorRepository = require('../repositories/vendorRepository');
-const { assertVendorNotBlocked } = require('../utils/vendorAccess');
+const { loadVendor } = require('../services/sessionAccounts');
 const kitchenAccess = require('../services/kitchen/accessService');
 
 const requireVendorAuth = async (req, res, next) => {
@@ -34,17 +33,13 @@ const requireVendorAuth = async (req, res, next) => {
       throw ApiError.forbidden('Vendor credentials are required.', 'VENDOR_ONLY');
     }
 
-    const vendor = await vendorRepository.findById(payload.sub);
-    if (!vendor) {
-      throw ApiError.unauthorized('Vendor account no longer exists.', 'INVALID_TOKEN');
-    }
-    // Vendors suspended or rejected while signed in lose access immediately.
-    assertVendorNotBlocked(vendor);
+    // Missing, suspended or rejected kitchens, and removed employees, are
+    // refused (sessionAccounts).
+    const { vendor, staff } = await loadVendor(payload);
 
     // A kitchen employee's session carries their staff id: their own account
     // decides whether the session still works and what they may do.
-    if (payload.staff_id) {
-      const staff = await kitchenAccess.loadStaffForSession(vendor, payload.staff_id);
+    if (staff) {
       await assertSessionActive(payload, staff);
       req.staff = staff;
       req.kitchenAccess = await kitchenAccess.forStaff(vendor, staff);

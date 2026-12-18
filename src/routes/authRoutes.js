@@ -1,6 +1,8 @@
 const { Router } = require('express');
 const rateLimit = require('../middleware/rateLimit');
-const { sessionHandlers } = require('../utils/sessions');
+const { sessionHandlers, revokeAllSessions } = require('../utils/sessions');
+const { mountSessionRoutes } = require('./sessionRoutes');
+const sessionService = require('../services/sessionService');
 const { Customer } = require('../models');
 const authController = require('../controllers/authController');
 const requireAuth = require('../middleware/requireAuth');
@@ -22,9 +24,16 @@ router.post('/auth/login/send-otp', authLimit, authController.sendUnifiedLoginOt
 router.post('/auth/login/verify-otp', authLimit, authController.verifyUnifiedLoginOtp);
 router.get('/auth/me', requireAuth, authController.me);
 // Sign out: this device, or every device (the token stops working at once).
-const customerSessions = sessionHandlers(Customer, 'customer');
+const customerSessions = sessionHandlers(Customer, 'customer', { onSignedOut: (req, options) => sessionService.clearCookieAfterSignOut('customer', req, options) });
 router.post('/auth/logout', requireAuth, customerSessions.logout);
 router.post('/auth/logout-all', requireAuth, customerSessions.logoutAll);
+// Trusted devices: renew, sign out with the cookie, and "my devices".
+mountSessionRoutes(router, {
+  prefix: '/auth',
+  family: 'customer',
+  requireAuth,
+  accountOf: (req) => ({ accountType: 'customer', accountId: req.customer._id }),
+});
 router.patch(
   '/auth/me/profile',
   requireAuth,
@@ -38,9 +47,21 @@ router.put('/auth/me/location', requireAuth, authController.updateLocation);
 const authService = require('../services/authService');
 const customerErasureService = require('../services/customerErasureService');
 router.post('/auth/me/phone/send-code', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.startPhoneChange(req.customer, req.body || {}))));
-router.post('/auth/me/phone/verify', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.confirmPhoneChange(req.customer, req.body || {}))));
+// A new verified phone or email signs out the customer's other devices
+// (they sign in again with a code); this device stays signed in.
+const signOutOtherDevices = (req) =>
+  revokeAllSessions(Customer, req.customer._id, { keepPayload: req.tokenPayload, reason: 'account_details_changed' });
+router.post('/auth/me/phone/verify', authLimit, requireAuth, asyncHandler(async (req, res) => {
+  const result = await authService.confirmPhoneChange(req.customer, req.body || {});
+  await signOutOtherDevices(req);
+  res.json(result);
+}));
 router.post('/auth/me/email/send-code', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.startEmailVerification(req.customer, req.body || {}))));
-router.post('/auth/me/email/verify', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await authService.confirmEmailVerification(req.customer, req.body || {}))));
+router.post('/auth/me/email/verify', authLimit, requireAuth, asyncHandler(async (req, res) => {
+  const result = await authService.confirmEmailVerification(req.customer, req.body || {});
+  await signOutOtherDevices(req);
+  res.json(result);
+}));
 // "Delete my account": the signed-in customer erases their own account (body.confirm = "DELETE").
 router.post('/auth/me/delete', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await customerErasureService.deleteOwn(req.customer, req.body || {}, req))));
 

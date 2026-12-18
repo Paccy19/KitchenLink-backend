@@ -56,7 +56,7 @@ development server allows.
 - SMS codes: 5 tries per code, counted atomically; 10 wrong codes in a day lock the phone (30 min → 2 h → 24 h); 20 codes a day per phone (60 for admins). If the SMS gateway fails, the code is cancelled and the user is asked to retry.
 - Delivery confirmation codes: 5 wrong codes lock that delivery; support completes it from the admin panel. See "Delivery confirmation codes" below.
 - Every public sign-in endpoint: 20 requests a minute per IP.
-- Sessions are revocable: sign-out ends that token on the server; "sign out everywhere" (`POST …/logout-all`) and password changes end all others. Admin sessions last 12 h (`ADMIN_JWT_EXPIRES_IN`), others 30 days.
+- Sessions are revocable (see "Trusted devices" below): sign-out ends that token and its device session on the server; "sign out everywhere" (`POST …/logout-all`) and password changes end all others. Admin sessions last 12 h (`ADMIN_JWT_EXPIRES_IN`), others 30 days.
 - Admin idle timeout: 30 minutes without use signs an admin session out (`ADMIN_IDLE_TIMEOUT_MINUTES`, 0 = off). The server enforces it (also for closed tabs and copied tokens), and the panel signs itself out and clears the screen after 30 minutes without mouse, keyboard or touch activity.
 - An admin still on the seeded password can do nothing but change it.
 - Suspended or rejected kitchens and drivers, and deactivated customers and admins, lose access on their next request.
@@ -75,6 +75,49 @@ development server allows.
 **Website** (`frontend/`)
 - Production builds include a Content Security Policy (`vite.config.js`): only the site's own scripts run, and connections only go to the API and the map tiles. A new outside service has to be added there, or the browser blocks it.
 - The host should also send `Content-Security-Policy: frame-ancestors 'self'` (a `<meta>` tag can't set it).
+
+## Trusted devices (a code once per device)
+
+A sign-in code (or an admin's password and SMS step) makes that browser or
+phone a **trusted device**: an `AuthSession` record with its own id, the
+account, how it was verified, the device (label from the User-Agent, e.g.
+"Chrome on Windows"), creation, last use, expiry and revocation. Every token
+carries the session id (`sid`) and every request checks the session (not
+revoked, not expired, same account), so ending a device stops its tokens at
+once. `services/sessionService.js`, `utils/sessions.js`.
+
+- **Website.** Sends `X-Auth-Mode: cookie`. It gets a short access token
+  (`ACCESS_TOKEN_TTL`, 15 min, kept in memory only, never in localStorage) and a
+  refresh token in an **HttpOnly, Secure, SameSite=Strict** cookie scoped to the
+  role's auth path. On each page load, and when the access token expires, it
+  renews from the cookie without a code. Only a keyed hash (HMAC-SHA256) of the
+  refresh secret is stored. Each renewal replaces it (**rotation**). An old one
+  shown again ends the session at once (**replay**), except for a 20 s grace
+  window for two tabs renewing together. A cookie shown from another kind of
+  device (browser family or system) also ends it. Renewal requires the custom
+  header, so a cross-site page can't use the cookie (CSRF).
+- **Mobile apps.** Unchanged: one bearer token per session (`JWT_EXPIRES_IN`),
+  now bound to a device session, so it is listed and can be revoked.
+- **When a code is needed again.** On a new device or browser; after
+  `TRUSTED_SESSION_DAYS` (30; renewals never extend it); after signing out,
+  revoking the device, "sign out everywhere", a password change, a verified new
+  phone or email (other devices only), an admin revoking the account's sessions,
+  a replayed refresh token, or a device change. Suspended, rejected, erased or
+  deactivated accounts can't renew.
+- **Admins** keep their protections: a password (and SMS step when on) at
+  every sign-in, devices trusted 12 h at most (`ADMIN_JWT_EXPIRES_IN`), and the
+  30-minute idle timeout, which renewal also enforces.
+- **My devices.** `GET …/auth/sessions`, `DELETE …/auth/sessions/:id`,
+  `POST …/auth/sessions/revoke-others` per role (an account only ever sees its
+  own; a kitchen employee only theirs). Super admins: `POST /admin/sessions/revoke`.
+- **Existing sessions.** Tokens issued before this change have no `sid` and keep
+  working until they expire or are signed out. The website moves its stored
+  token to the cookie once (`…/session/upgrade`, same expiry, no code) and
+  deletes it from localStorage.
+- **Deployment.** The website and API must share a site for SameSite=Strict
+  (`kitchenlink.rw` + `api.kitchenlink.rw`), served over HTTPS. CORS now
+  allows credentials, for the exact origins in `FRONTEND_URL` /
+  `ALLOWED_ORIGINS` only. Unrelated domains need `AUTH_COOKIE_SAMESITE=none`.
 
 ## Sign-in with a phone number or an email
 

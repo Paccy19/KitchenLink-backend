@@ -35,6 +35,7 @@ const DispatchSettings = require('./DispatchSettings');
 const OtpGuard = require('./OtpGuard');
 const RevokedToken = require('./RevokedToken');
 const SessionActivity = require('./SessionActivity');
+const AuthSession = require('./AuthSession');
 const BigEventDeliverySettings = require('./BigEventDeliverySettings');
 const SpecialDeliveryRequest = require('./SpecialDeliveryRequest');
 const TaxiDriver = require('./TaxiDriver');
@@ -160,6 +161,7 @@ module.exports = {
   OtpGuard,
   RevokedToken,
   SessionActivity,
+  AuthSession,
   Vendor,
   Category,
   MenuItem,
