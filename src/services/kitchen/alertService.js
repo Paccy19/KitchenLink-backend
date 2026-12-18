@@ -5,6 +5,7 @@ const parsePagination = require('../../utils/pagination');
 const { parseObjectId, parseOptionalText, parseRequiredText } = require('../../utils/vendorValidators');
 const { StaffNotification, Vendor, KitchenStaff } = require('../../models');
 const access = require('../../config/kitchenAccess');
+const liveEvents = require('../liveEvents');
 
 /**
  * Kitchen alerts and the team inbox. `emit` never throws into the request
@@ -112,13 +113,6 @@ class InboxService {
     return { items: rows.map((n) => serialize(n, me)), unread_count: unread, meta: { page, limit, total } };
   }
 
-  async unreadCount(kitchen) {
-    const filter = audienceFilter(kitchen);
-    const muted = await this.muted(kitchen);
-    if (muted.length) filter.alert_type = { $nin: muted };
-    return StaffNotification.countDocuments({ ...filter, read_by: { $ne: meKey(kitchen) } });
-  }
-
   /**
    * The notification bell: { filter: all | messages | alerts, page, limit }.
    * Informational only — order tickets are the team queue's, not alerts.
@@ -138,12 +132,15 @@ class InboxService {
 
   async markRead(kitchen, id) {
     const nid = parseObjectId(id, 'notification_id');
-    await StaffNotification.updateOne({ _id: nid, ...audienceFilter(kitchen) }, { $addToSet: { read_by: meKey(kitchen) } });
+    const { modifiedCount } = await StaffNotification.updateOne({ _id: nid, ...audienceFilter(kitchen) }, { $addToSet: { read_by: meKey(kitchen) } });
+    // The same person's other open dashboards (another tab, the phone) update their bell and Inbox at once.
+    if (modifiedCount) liveEvents.publish(kitchen.vendorId, 'notification');
     return { read: true };
   }
 
   async markAllRead(kitchen) {
-    await StaffNotification.updateMany({ ...audienceFilter(kitchen), read_by: { $ne: meKey(kitchen) } }, { $addToSet: { read_by: meKey(kitchen) } });
+    const { modifiedCount } = await StaffNotification.updateMany({ ...audienceFilter(kitchen), read_by: { $ne: meKey(kitchen) } }, { $addToSet: { read_by: meKey(kitchen) } });
+    if (modifiedCount) liveEvents.publish(kitchen.vendorId, 'notification');
     return { read: true };
   }
 
