@@ -14,7 +14,7 @@ const { isKitchenReady } = require('./deliveryReady');
 const deliverySettings = require('../services/deliverySettingsService');
 const dispatchSettingsService = require('../services/dispatchSettingsService');
 const access = require('../config/adminAccess');
-const { vendorTypeLabel, orderingRulesFor, nationwideFor, isTypeLocked, serviceOf } = require('../config/vendorTypes');
+const { vendorTypeLabel, orderingRulesFor, nationwideFor, isTypeLocked, serviceOf, listingOf } = require('../config/vendorTypes');
 const { groceryItemFields } = require('./productUnits');
 const { usesHandoverCode, isKitchenDelivered, balanceUnpaid } = require('./fulfillment');
 const { isPrivateRef } = require('./uploads');
@@ -124,6 +124,8 @@ function serializeVendorCard(vendor, { distanceKm } = {}) {
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
     service: serviceOf(vendor.vendor_type),
+    // Where customers find it: food, groceries or marketplace (a shop).
+    listing: listingOf(vendor.vendor_type),
     // Caterers, chefs and meal-prep kitchens take advance orders only.
     advance_only: !orderingRulesFor(vendor).order_now,
     // Takes orders anywhere in Rwanda (events), bringing far orders itself.
@@ -281,6 +283,8 @@ function serializeVendorStorefront(vendor, { menu, distanceKm } = {}) {
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
     service: serviceOf(vendor.vendor_type),
+    // Where customers find it: food, groceries or marketplace (a shop).
+    listing: listingOf(vendor.vendor_type),
     rating: vendor.rating,
     estimated_prep_time: vendor.estimated_prep_time,
     delivery_available: Boolean(vendor.delivery_available),
@@ -308,6 +312,8 @@ function serializeVendorAccount(vendor) {
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
     service: serviceOf(vendor.vendor_type),
+    // Where customers find it: food, groceries or marketplace (a shop).
+    listing: listingOf(vendor.vendor_type),
     vendor_type_request: serializeVendorTypeRequest(vendor),
     ordering: orderingRulesFor(vendor),
     nationwide: nationwideFor(vendor),
@@ -885,6 +891,8 @@ function serializeAdminVendor(vendor) {
     vendor_type: vendor.vendor_type,
     vendor_type_label: vendorTypeLabel(vendor.vendor_type),
     service: serviceOf(vendor.vendor_type),
+    // Where customers find it: food, groceries or marketplace (a shop).
+    listing: listingOf(vendor.vendor_type),
     vendor_type_request: serializeVendorTypeRequest(vendor),
     // Approved kitchens: the type only changes through the vendor's request.
     vendor_type_locked: isTypeLocked(vendor),

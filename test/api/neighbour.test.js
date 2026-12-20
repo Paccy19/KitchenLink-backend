@@ -268,3 +268,35 @@ test('existing customer–kitchen chats keep working and show in the inbox as li
   // A direct-chat id can't be used on the kitchen chat endpoints, and the reverse.
   assert.equal((await h.api('GET', `/neighbour/conversations/${kitchenChat._id}`, { token: kim.token })).status, 404);
 });
+
+test('with no name typed, My Neighbour lists everyone who can be found, so anyone can pick someone to talk to', async () => {
+  const viewer = await person('Olive Browser');
+  const kitchenOwner = await person('Pacifique Everyone');
+  const hidden = await person('Quiet Everyone');
+  const blocker = await person('Rose Everyone');
+  const rider = await driverPerson('Samuel Everyone');
+  ok(await h.api('PUT', '/neighbour/me', { token: hidden.token, body: { discoverable: false } }));
+  ok(await h.api('POST', '/neighbour/blocks', { token: blocker.token, body: { handle: viewer.handle } }));
+
+  const names = new Set();
+  let page = 1;
+  let more = true;
+  while (more && page <= 10) {
+    const result = ok(await h.api('GET', `/neighbour/people?page=${page}`, { token: viewer.token }));
+    assert.equal(result.meta.everyone, true);
+    result.people.forEach((p) => names.add(p.display_name));
+    for (const p of result.people) assert.deepEqual(Object.keys(p).sort(), ['available', 'display_name', 'handle', 'online', 'username'], 'no private details');
+    more = result.meta.has_more;
+    page += 1;
+  }
+  assert.ok(names.has('Pacifique Everyone'), 'customers are listed');
+  assert.ok(names.has('Samuel Everyone'), 'other roles too (a delivery worker)');
+  assert.equal(names.has('Quiet Everyone'), false, 'people who hid themselves are not');
+  assert.equal(names.has('Rose Everyone'), false, 'nor someone who blocked me');
+  assert.equal(names.has('Olive Browser'), false, 'nor me');
+
+  // Picked from the list: the chat opens at once, no request or approval.
+  const opened = ok(await h.api('POST', '/neighbour/conversations', { token: viewer.token, body: { handle: kitchenOwner.handle } }));
+  ok(await h.api('POST', `/neighbour/conversations/${opened.conversation.id}/messages`, { token: viewer.token, body: { body: 'Hello from the list!' } }), 201);
+  assert.ok(rider.handle);
+});

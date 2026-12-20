@@ -92,8 +92,15 @@ test('every vendor type gets its mapped categories, as real category ids', async
     butchery: ['Meat & Poultry', 'Fish & Seafood'],
     dairy_shop: ['Dairy & Eggs'],
     other_grocery: ['Other Groceries'],
+    // Marketplace shops get product categories.
+    general_shop: ['General Goods', 'Household Essentials'],
+    electronics: ['Phones & Accessories', 'Electronics'],
+    fashion: ['Clothes', 'Shoes & Bags'],
+    beauty: ['Beauty & Personal Care'],
+    home_living: ['Home & Kitchen', 'Decoration'],
+    other_shop: ['Other Products'],
   };
-  assert.deepEqual(Object.keys(DEFAULT_FOOD_CATEGORIES).sort(), Object.keys(expected).sort(), 'all 16 seller types (10 food, 6 grocery) are mapped');
+  assert.deepEqual(Object.keys(DEFAULT_FOOD_CATEGORIES).sort(), Object.keys(expected).sort(), 'all 22 seller types (10 food, 6 grocery, 6 shop) are mapped');
   for (const [type, names] of Object.entries(expected)) {
     const { food_categories: got, food_category_ids: ids } = await vendorCategoryService.fieldsFor(type);
     assert.deepEqual(got, names, type);

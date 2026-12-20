@@ -3,7 +3,7 @@ const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
 const { Vendor, KitchenStaff, KitchenModuleState } = require('../models');
-const { parseSellerService, serviceOf, typeCodesFor, vendorTypeLabel } = require('../config/vendorTypes');
+const { parseSellerService, serviceOf, typeCodesFor, vendorTypeLabel, listingOf, listedTypeCodes } = require('../config/vendorTypes');
 const kitchenAccess = require('./kitchen/accessService');
 const kitchenActivity = require('./kitchen/activityService');
 const { NAME_MAX_LENGTH, capitalizeName, normalizePhone, parseDeliveryLocation } = require('../utils/validators');
@@ -63,7 +63,14 @@ class VendorAuthService {
     );
     const vendorType = parseVendorType(body.vendor_type);
     // The service the seller chose first (Food or Groceries) must match the type.
-    if (body.service !== undefined && body.service !== null && body.service !== '') {
+    // 'shop' is a Marketplace shop: the kitchen store on its own, no kitchen needed.
+    if (String(body.service || '').trim().toLowerCase() === 'shop') {
+      if (listingOf(vendorType) !== 'marketplace') {
+        throw ApiError.badRequest(`${vendorTypeLabel(vendorType)} is not a shop.`, {
+          vendor_type: `expected one of: ${listedTypeCodes('marketplace').join(', ')}`,
+        });
+      }
+    } else if (body.service !== undefined && body.service !== null && body.service !== '') {
       const service = parseSellerService(body.service);
       if (serviceOf(vendorType) !== service) {
         throw ApiError.badRequest(`${vendorTypeLabel(vendorType)} is not a ${service === 'grocery' ? 'grocery' : 'food'} business.`, {
@@ -148,7 +155,7 @@ class VendorAuthService {
       ...(bannerImageUrl ? { banner_image_url: bannerImageUrl } : {}),
     });
 
-    // A grocery shop sells through its store: switched on from the start.
+    // A grocery shop or a Marketplace shop sells through its store: switched on from the start.
     if (serviceOf(vendorType) === 'grocery') {
       await KitchenModuleState.updateOne(
         { vendor_id: vendor._id },

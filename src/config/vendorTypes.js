@@ -55,9 +55,30 @@ const VENDOR_TYPES = [
     title: 'Other grocery business',
     description: 'Any grocery business that does not fit the types above.',
   },
+  // ---- Shops (listed in the Marketplace) ----
+  // A shop runs exactly like a grocery shop (products, stock, picking, its own
+  // basket and staff roles: service 'grocery'), with no kitchen needed. Only
+  // where customers find it differs: its products are in the Marketplace, not
+  // in Groceries (`listing` below).
+  { code: 'general_shop', service: 'grocery', listing: 'marketplace', label: 'General Shop', description: 'A shop with all kinds of everyday products.' },
+  { code: 'electronics', service: 'grocery', listing: 'marketplace', label: 'Phones & Electronics', description: 'Phones, accessories, computers and electronics.' },
+  { code: 'fashion', service: 'grocery', listing: 'marketplace', label: 'Clothes & Shoes', description: 'Clothes, shoes, bags and accessories.' },
+  { code: 'beauty', service: 'grocery', listing: 'marketplace', label: 'Beauty & Care', description: 'Cosmetics, hair and personal care products.' },
+  { code: 'home_living', service: 'grocery', listing: 'marketplace', label: 'Home & Living', description: 'Furniture, decoration, kitchenware and home products.' },
+  {
+    code: 'other_shop',
+    service: 'grocery',
+    listing: 'marketplace',
+    label: 'Other',
+    title: 'Other shop',
+    description: 'Any shop that does not fit the types above.',
+  },
 ];
 // Every type above without a service is a FOOD kitchen.
 VENDOR_TYPES.forEach((type) => { type.service = type.service || 'food'; });
+// Where customers find a seller: food kitchens in Food, grocery shops in
+// Groceries, shops in the Marketplace.
+VENDOR_TYPES.forEach((type) => { type.listing = type.listing || (type.service === 'grocery' ? 'groceries' : 'food'); });
 
 /**
  * What each type does well, what it is less suited for, and a short note.
@@ -163,6 +184,42 @@ const PROFILES = {
     note: 'Catch-all for grocery businesses — fully open.',
     features: ['immediate', 'scheduled', 'pickup'],
   },
+  general_shop: {
+    strengths: ['Many kinds of products', 'Delivery & pick-up'],
+    less_suited: [],
+    note: 'Your shop, online in the Marketplace.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
+  electronics: {
+    strengths: ['Phones', 'Accessories', 'Computers', 'Electronics'],
+    less_suited: [],
+    note: 'Sell devices and accessories in the Marketplace.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
+  fashion: {
+    strengths: ['Clothes', 'Shoes', 'Bags', 'Sizes and colours as options'],
+    less_suited: [],
+    note: 'Sell clothes and shoes in the Marketplace.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
+  beauty: {
+    strengths: ['Cosmetics', 'Hair care', 'Personal care'],
+    less_suited: [],
+    note: 'Sell beauty products in the Marketplace.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
+  home_living: {
+    strengths: ['Furniture', 'Decoration', 'Kitchenware'],
+    less_suited: [],
+    note: 'Sell home products in the Marketplace.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
+  other_shop: {
+    strengths: ['Any products'],
+    less_suited: [],
+    note: 'Catch-all for shops — fully open.',
+    features: ['immediate', 'scheduled', 'delivery', 'pickup'],
+  },
 };
 /**
  * How each type takes orders (ENFORCED at checkout), from the type profiles:
@@ -246,7 +303,7 @@ const GROCERY_RULES = {
   min_order_rwf: 0, min_order_range: [0, 50000],
   max_items_per_order: null,
 };
-['supermarket', 'grocery_shop', 'fresh_produce', 'butchery', 'dairy_shop', 'other_grocery'].forEach((code) => { RULES[code] = { ...GROCERY_RULES }; });
+['supermarket', 'grocery_shop', 'fresh_produce', 'butchery', 'dairy_shop', 'other_grocery', 'general_shop', 'electronics', 'fashion', 'beauty', 'home_living', 'other_shop'].forEach((code) => { RULES[code] = { ...GROCERY_RULES }; });
 
 VENDOR_TYPES.forEach((type) => Object.assign(type, PROFILES[type.code], { rules: RULES[type.code] }));
 
@@ -285,6 +342,17 @@ function toVendorTypeCode(value) {
 function vendorTypeLabel(code) {
   return BY_CODE.get(toVendorTypeCode(code))?.label || 'Other';
 }
+
+/** Where customers find a type: 'food', 'groceries' or 'marketplace'. */
+function listingOf(code) {
+  return BY_CODE.get(toVendorTypeCode(code))?.listing || 'food';
+}
+
+/** The type codes customers find in one listing ('food', 'groceries', 'marketplace'). */
+const listedTypeCodes = (listing) => VENDOR_TYPES.filter((type) => type.listing === listing).map((type) => type.code);
+
+/** What to call a seller of this type: Kitchen, Grocery shop or Shop. */
+const sellerKindOf = (code) => ({ food: 'Kitchen', groceries: 'Grocery shop', marketplace: 'Shop' }[listingOf(code)]);
 
 /** The service ('food' | 'grocery') a vendor type belongs to; food when unknown. */
 function serviceOf(code) {
@@ -407,9 +475,15 @@ function parseVendorTypeFilter(query = {}) {
       .filter(Boolean);
   // Without ?service, the types asked for decide it (an old client asking for a type).
   const explicit = query.service !== undefined && query.service !== null && query.service !== '';
+  // ?service=shop: the Marketplace shops (they run as grocery shops).
+  const shopsOnly = explicit && String(query.service).trim().toLowerCase() === 'shop';
   const firstCode = values.length ? toVendorTypeCode(values[0]) : null;
-  const service = parseSellerService(query.service, { fallback: !explicit && firstCode ? serviceOf(firstCode) : 'food' });
-  if (values.length === 0) return typeCodesFor(service);
+  const service = shopsOnly ? 'grocery' : parseSellerService(query.service, { fallback: !explicit && firstCode ? serviceOf(firstCode) : 'food' });
+  if (values.length === 0) {
+    if (shopsOnly) return listedTypeCodes('marketplace');
+    // Groceries lists grocery shops; a type asked for by name still works below.
+    return service === 'grocery' ? listedTypeCodes('groceries') : typeCodesFor(service);
+  }
   const codes = values.map((value) => {
     const code = toVendorTypeCode(value);
     if (!code) {
@@ -462,6 +536,12 @@ const DEFAULT_FOOD_CATEGORIES = {
   butchery: ['Meat & Poultry', 'Fish & Seafood'],
   dairy_shop: ['Dairy & Eggs'],
   other_grocery: ['Other Groceries'],
+  general_shop: ['General Goods', 'Household Essentials'],
+  electronics: ['Phones & Accessories', 'Electronics'],
+  fashion: ['Clothes', 'Shoes & Bags'],
+  beauty: ['Beauty & Personal Care'],
+  home_living: ['Home & Kitchen', 'Decoration'],
+  other_shop: ['Other Products'],
 };
 
 // An existing category that already means the same thing is reused instead
@@ -498,6 +578,15 @@ const DEFAULT_CATEGORY_DESCRIPTIONS = {
   'Cooking Ingredients': 'Oil, sugar, salt, spices and sauces.',
   'Household Essentials': 'Cleaning products, soap and paper.',
   'Other Groceries': 'Groceries that fit no other category.',
+  'General Goods': 'Everyday products of all kinds.',
+  'Phones & Accessories': 'Phones, chargers, cases and accessories.',
+  Electronics: 'Computers, TVs, speakers and other electronics.',
+  Clothes: 'Clothes for women, men and children.',
+  'Shoes & Bags': 'Shoes, bags and accessories.',
+  'Beauty & Personal Care': 'Cosmetics, hair and body care.',
+  'Home & Kitchen': 'Kitchenware, furniture and home products.',
+  Decoration: 'Home decoration and gifts.',
+  'Other Products': 'Products that fit no other category.',
 };
 
 /** The default category names for a vendor type (empty for an unknown type). */
@@ -509,6 +598,9 @@ module.exports = {
   SELLER_SERVICES,
   serviceOf,
   serviceLabel,
+  listingOf,
+  listedTypeCodes,
+  sellerKindOf,
   typeCodesFor,
   parseSellerService,
   assertSameService,

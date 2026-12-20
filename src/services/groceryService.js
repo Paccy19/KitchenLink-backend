@@ -6,7 +6,7 @@ const notificationService = require('./notificationService');
 const { quantityLabel, WEIGHT_OR_VOLUME } = require('../utils/productUnits');
 
 const round = (n) => Math.round(n * 1000) / 1000;
-const { serviceOf, typeCodesFor } = require('../config/vendorTypes');
+const { serviceOf, listedTypeCodes } = require('../config/vendorTypes');
 
 const isObjectId = (id) => /^[a-f0-9]{24}$/i.test(String(id || ''));
 const escapeRe = (s) => escapeRegex(s).slice(0, 60);
@@ -259,7 +259,8 @@ class GroceryService {
     const q = String(query.q || '').trim();
     const category = String(query.category || '').trim();
     if (q.length < 2 && !category) return { products: [] };
-    const shops = await Vendor.find({ vendor_type: { $in: typeCodesFor('grocery') }, is_active: true, deleted_at: null }).select('name vendor_type is_open').lean();
+    // Grocery shops only: Marketplace shops are found in the Marketplace.
+    const shops = await Vendor.find({ vendor_type: { $in: listedTypeCodes('groceries') }, is_active: true, deleted_at: null }).select('name vendor_type is_open').lean();
     const shopIds = shops.map((s) => s._id);
     const filter = { vendor_id: { $in: shopIds }, deleted_at: null, status: 'published' };
     if (q.length >= 2) {

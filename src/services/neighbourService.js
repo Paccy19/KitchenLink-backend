@@ -45,7 +45,11 @@ const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 const TYPING_MS = 6 * 1000;
 const SEEN_TOUCH_MS = 30 * 1000;
 const SEARCH_LIMIT = 20;
-const SEARCH_MAX_PAGES = 5; // No walking through everyone (anti-enumeration).
+const SEARCH_MAX_PAGES = 5; // Name searches stop after 5 pages.
+// With no name typed, My Neighbour lists everyone who can be found (people
+// who switched "Others can find me" off never show), most recently active
+// first, so anyone can pick someone to talk to.
+const DIRECTORY_MAX_PAGES = 50;
 const FIRST_CONTACT_MAX = 5; // Messages before the other person replies.
 const SEND_PER_MINUTE = 20;
 const RESERVED_USERNAMES = new Set(['admin', 'administrator', 'support', 'kitchenlink', 'igikoni', 'system', 'help', 'moderator', 'staff', 'official']);
@@ -311,8 +315,10 @@ class NeighbourService {
   async searchPeople(actor, query = {}) {
     const me = await this.context(actor);
     const q = searchName(cleanText(query.q)).replace(/^@/, '').slice(0, 40);
-    if (q.length < 2) throw ApiError.badRequest('Type at least 2 letters of a name.', { q: 'expected at least 2 characters' });
-    const page = Math.min(Math.max(Number.parseInt(query.page, 10) || 1, 1), SEARCH_MAX_PAGES);
+    const everyone = q.length === 0;
+    if (!everyone && q.length < 2) throw ApiError.badRequest('Type at least 2 letters of a name.', { q: 'expected at least 2 characters' });
+    const maxPages = everyone ? DIRECTORY_MAX_PAGES : SEARCH_MAX_PAGES;
+    const page = Math.min(Math.max(Number.parseInt(query.page, 10) || 1, 1), maxPages);
     await backfillProfiles();
 
     const blocks = await NeighbourBlock.find({ $or: [{ blocker_identity_id: me._id }, { blocked_identity_id: me._id }] }).lean();
@@ -326,13 +332,15 @@ class NeighbourService {
       status: 'active',
       'neighbour.handle': { $type: 'string' },
       'neighbour.discoverable': { $ne: false },
-      $or: [
-        { 'neighbour.name_search': { $regex: `(^| )${escaped}` } },
-        { 'neighbour.username': { $regex: `^${escaped}` } },
-      ],
+      ...(everyone ? {} : {
+        $or: [
+          { 'neighbour.name_search': { $regex: `(^| )${escaped}` } },
+          { 'neighbour.username': { $regex: `^${escaped}` } },
+        ],
+      }),
     })
       .select('neighbour status customer_id')
-      .sort({ 'neighbour.name_search': 1, _id: 1 })
+      .sort(everyone ? { 'neighbour.last_seen_at': -1, 'neighbour.name_search': 1, _id: 1 } : { 'neighbour.name_search': 1, _id: 1 })
       .skip((page - 1) * SEARCH_LIMIT)
       .limit(SEARCH_LIMIT + 1)
       .lean();
@@ -347,7 +355,7 @@ class NeighbourService {
       .map((row) => publicPerson(row));
     return {
       people,
-      meta: { page, limit: SEARCH_LIMIT, has_more: rows.length > SEARCH_LIMIT && page < SEARCH_MAX_PAGES },
+      meta: { page, limit: SEARCH_LIMIT, has_more: rows.length > SEARCH_LIMIT && page < maxPages, everyone },
     };
   }
 

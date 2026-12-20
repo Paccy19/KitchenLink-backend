@@ -676,8 +676,9 @@ class StoreService {
    * so it goes in the same cart and order as that kitchen's store.
    */
   async marketplaceProducts(query = {}) {
-    const { typeCodesFor, serviceOf } = require('../../config/vendorTypes');
-    const vendorFilter = { vendor_type: { $nin: typeCodesFor('grocery') }, is_active: true, deleted_at: null };
+    const { listedTypeCodes, serviceOf, listingOf } = require('../../config/vendorTypes');
+    // Kitchens' stores and Marketplace shops (grocery shops are in Groceries).
+    const vendorFilter = { vendor_type: { $nin: listedTypeCodes('groceries') }, is_active: true, deleted_at: null };
     const ids = await moduleService.vendorIdFilter('store');
     if (ids) vendorFilter._id = ids;
     const kitchens = await Vendor.find(vendorFilter).select('name vendor_type is_open logo_url').lean();
@@ -698,7 +699,7 @@ class StoreService {
         const k = byKitchen.get(String(p.vendor_id));
         return {
           ...serializeProduct(p),
-          kitchen: { id: String(k._id), name: k.name, is_open: k.is_open !== false, service: serviceOf(k.vendor_type) },
+          kitchen: { id: String(k._id), name: k.name, is_open: k.is_open !== false, service: serviceOf(k.vendor_type), is_shop: listingOf(k.vendor_type) === 'marketplace' },
         };
       }),
       meta: { page, limit, total },

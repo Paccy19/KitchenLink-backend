@@ -49,6 +49,8 @@ accountIdentitySchema.index(
   { unique: true, partialFilterExpression: { 'neighbour.handle': { $type: 'string' } }, name: 'neighbour_handle_unique' }
 );
 accountIdentitySchema.index({ 'neighbour.name_search': 1 }, { sparse: true });
+// My Neighbour's list of everyone, most recently active first.
+accountIdentitySchema.index({ 'neighbour.last_seen_at': -1 }, { sparse: true });
 accountIdentitySchema.index({ host_id: 1 }, { sparse: true });
 
 module.exports = mongoose.model('AccountIdentity', accountIdentitySchema);

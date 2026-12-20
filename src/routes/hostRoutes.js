@@ -22,6 +22,11 @@ router.post('/host/apply', requireAuth, asyncHandler(async (req, res) => {
 router.get('/host/me', requireAuth, asyncHandler(async (req, res) => {
   res.json(await hostService.me(req.customer));
 }));
+// Kitchens, grocery shops and Marketplace shops to partner with (by name).
+const businessSearchLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'HOST_SEARCH_LIMITED', message: 'Too many searches. Wait a minute and try again.' });
+router.get('/host/businesses', requireAuth, businessSearchLimit, asyncHandler(async (req, res) => {
+  res.json(await hostService.searchBusinesses(req.customer, req.query));
+}));
 router.get('/host/partners', requireAuth, asyncHandler(async (req, res) => {
   res.json(await hostService.listPartnerships({ customer: req.customer }));
 }));
