@@ -17,6 +17,9 @@ const EXT_BY_MIME = {
   'image/webp': '.webp',
   'image/gif': '.gif',
   'application/pdf': '.pdf',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
 };
 
 // Verification documents ("documents" field: IDs, licences) go to the private
@@ -132,10 +135,12 @@ const taxiDriverUpload = multer({
 });
 
 /**
- * My Neighbour message attachment: one photo or PDF, always private (served
- * only to the chat's two people).
+ * My Neighbour message attachment: one photo, PDF or short video, always
+ * private (served only to the chat's people). Photos and PDFs keep the
+ * document size limit; videos may be larger (UPLOAD_VIDEO_MAX_MB).
  */
-const chatAttachmentUpload = multer({
+const chatAttachmentTypes = () => [...config.vendor.uploads.documentMimeTypes, ...config.vendor.uploads.videoMimeTypes];
+const privateMediaUpload = (fieldname, allowed, prefix) => multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
       try {
@@ -146,16 +151,29 @@ const chatAttachmentUpload = multer({
     },
     filename: (req, file, cb) => {
       const ext = EXT_BY_MIME[file.mimetype] || '';
-      cb(null, `chat-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);
+      cb(null, `${prefix}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);
     },
   }),
-  limits: { fileSize: config.vendor.uploads.maxDocumentSizeBytes, files: 1, ...TEXT_LIMITS },
+  limits: { fileSize: Math.max(config.vendor.uploads.maxDocumentSizeBytes, config.vendor.uploads.maxVideoSizeBytes), files: 1, ...TEXT_LIMITS },
   fileFilter: (req, file, cb) => {
-    if (file.fieldname !== 'file') return cb(ApiError.badRequest(`Unexpected file "${file.fieldname}".`, { [file.fieldname]: 'not accepted' }));
-    if (!config.vendor.uploads.documentMimeTypes.includes(file.mimetype)) return reject(cb, config.vendor.uploads.documentMimeTypes);
+    if (file.fieldname !== fieldname) return cb(ApiError.badRequest(`Unexpected file "${file.fieldname}".`, { [file.fieldname]: 'not accepted' }));
+    if (!allowed().includes(file.mimetype)) return reject(cb, allowed());
     return cb(null, true);
   },
 });
+const chatAttachmentUpload = privateMediaUpload('file', chatAttachmentTypes, 'chat');
+// My Neighbour post: one photo or short video.
+const postMediaUpload = privateMediaUpload('media', () => [...config.vendor.uploads.allowedMimeTypes, ...config.vendor.uploads.videoMimeTypes], 'post');
+
+/** Photos and PDFs above the document limit are refused (only videos may be bigger). */
+const enforceMediaSize = (req, res, next) => {
+  const file = req.file;
+  if (file && !String(file.mimetype).startsWith('video/') && file.size > config.vendor.uploads.maxDocumentSizeBytes) {
+    fs.unlink(file.path, () => {});
+    return next(ApiError.badRequest(`Photos and files can be at most ${Math.round(config.vendor.uploads.maxDocumentSizeBytes / 1024 / 1024)} MB.`, { [file.fieldname]: 'file too large' }));
+  }
+  return next();
+};
 
 /**
  * After multer saved the files: each file's real content (its first bytes)
@@ -204,5 +222,7 @@ module.exports.uploadsDir = uploadsDir;
 module.exports.documents = withContentCheck(documentUpload);
 module.exports.registration = withContentCheck(registrationUpload);
 module.exports.taxiDriver = withContentCheck(taxiDriverUpload);
-module.exports.chatAttachment = withContentCheck(chatAttachmentUpload);
+const withSizeCheck = (instance) => ({ single: (...args) => [...withContentCheck(instance).single(...args), enforceMediaSize] });
+module.exports.chatAttachment = withSizeCheck(chatAttachmentUpload);
+module.exports.postMedia = withSizeCheck(postMediaUpload);
 module.exports.TAXI_PRIVATE_FIELDS = TAXI_PRIVATE_FIELDS;

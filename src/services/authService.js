@@ -25,6 +25,11 @@ const serializeCustomer = (customer) => ({
   email_verified: Boolean(customer.email && customer.email_verified_at),
   pending_email: customer.pending_email || null,
   profile_image_url: customer.profile_image_url || null,
+  // Username + password sign-in (never the password or recovery code).
+  username: customer.username || null,
+  has_password: Boolean(customer.password_set_at),
+  has_recovery_code: Boolean(customer.recovery_code_created_at),
+  home_app: customer.home_app || null,
 });
 
 const PHONE_TAKEN_MESSAGE =
@@ -275,7 +280,13 @@ class AuthService {
     return this.#session(customer);
   }
 
-  async #session(customer) {
+  /** A session after another proof than a code (password, recovery code). */
+  async signedInWith(customer, verifiedWith) {
+    if (!customer || customer.is_active === false) throw ApiError.forbidden('This account is switched off. Contact support.', 'ACCOUNT_INACTIVE');
+    return this.#session(customer, { verifiedWith });
+  }
+
+  async #session(customer, { verifiedWith = 'otp' } = {}) {
     try {
       await identityService.ensureCustomer(customer);
     } catch (error) {
@@ -287,7 +298,7 @@ class AuthService {
       accountType: 'customer',
       accountId: customer._id,
       claims: { sub: String(customer._id), ...(customer.phone_number ? { phone: customer.phone_number } : {}) },
-      verifiedWith: 'otp',
+      verifiedWith,
     });
     return { ...session, customer: serializeCustomer(customer) };
   }

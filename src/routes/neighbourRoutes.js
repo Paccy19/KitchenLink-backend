@@ -19,6 +19,8 @@ const byPerson = (req) => {
 const searchLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'NEIGHBOUR_SEARCH_LIMITED', message: 'Too many searches. Wait a minute and try again.', keyBy: byPerson });
 const openLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 30, code: 'NEIGHBOUR_OPEN_LIMITED', message: 'You started too many new chats. Try again later.', keyBy: byPerson });
 const sendLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'CHAT_RATE_LIMITED', message: 'You are sending messages too fast. Wait a moment and try again.', keyBy: byPerson });
+const groupLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, code: 'NEIGHBOUR_GROUP_LIMITED', message: 'Too many group changes. Try again later.', keyBy: byPerson });
+const postLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, code: 'NEIGHBOUR_POST_LIMITED', message: 'Too many posts. Try again later.', keyBy: byPerson });
 const reportLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, code: 'NEIGHBOUR_REPORT_LIMITED', message: 'Too many reports. Try again later.', keyBy: byPerson });
 
 router.use(requireIdentityAuth);
@@ -45,7 +47,31 @@ router.get('/conversations/:id/messages/:messageId/attachment', asyncHandler(asy
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
   const safeName = String(file.name).replace(/[^\w.\- ]/g, '_');
-  res.setHeader('Content-Disposition', `${file.kind === 'image' ? 'inline' : 'attachment'}; filename="${safeName}"`);
+  res.setHeader('Content-Disposition', `${file.kind === 'image' || file.kind === 'video' ? 'inline' : 'attachment'}; filename="${safeName}"`);
+  res.sendFile(file.filePath);
+}));
+// Groups: the chat itself uses the conversation routes above.
+router.post('/groups', groupLimit, asyncHandler(async (req, res) => res.status(201).json(await neighbourService.createGroup(req.identityActor, req.body || {}))));
+router.put('/groups/:id', groupLimit, asyncHandler(async (req, res) => res.json(await neighbourService.updateGroup(req.identityActor, req.params.id, req.body || {}))));
+router.post('/groups/:id/members', groupLimit, asyncHandler(async (req, res) => res.json(await neighbourService.addGroupMembers(req.identityActor, req.params.id, req.body || {}))));
+router.delete('/groups/:id/members/:handle', groupLimit, asyncHandler(async (req, res) => res.json(await neighbourService.removeGroupMember(req.identityActor, req.params.id, req.params.handle))));
+router.put('/groups/:id/admins/:handle', groupLimit, asyncHandler(async (req, res) => res.json(await neighbourService.setGroupAdmin(req.identityActor, req.params.id, req.params.handle, req.body || {}))));
+router.post('/groups/:id/leave', asyncHandler(async (req, res) => res.json(await neighbourService.leaveGroup(req.identityActor, req.params.id))));
+// Posts: "I need ..." with an optional photo or short video.
+router.get('/posts', searchLimit, asyncHandler(async (req, res) => res.json(await neighbourService.listPosts(req.identityActor, req.query))));
+router.post(
+  '/posts',
+  postLimit,
+  ...upload.postMedia.single('media'),
+  asyncHandler(async (req, res) => res.status(201).json(await neighbourService.createPost(req.identityActor, req.body || {}, req.file || null)))
+);
+router.delete('/posts/:id', asyncHandler(async (req, res) => res.json(await neighbourService.deletePost(req.identityActor, req.params.id))));
+router.get('/posts/:id/media', asyncHandler(async (req, res) => {
+  const file = await neighbourService.postMedia(req.identityActor, req.params.id);
+  res.setHeader('Content-Type', file.type);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', 'inline');
   res.sendFile(file.filePath);
 }));
 router.get('/blocks', asyncHandler(async (req, res) => res.json(await neighbourService.listBlocked(req.identityActor))));

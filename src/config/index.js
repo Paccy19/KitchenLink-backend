@@ -457,6 +457,9 @@ const config = {
         'application/pdf',
       ],
       maxDocuments: 10,
+      // My Neighbour: short videos in chats and posts.
+      videoMimeTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
+      maxVideoSizeBytes: numberFromEnv(process.env.UPLOAD_VIDEO_MAX_MB, 25) * 1024 * 1024,
     },
     limits: {
       menuDefault: 20,

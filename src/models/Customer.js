@@ -23,6 +23,20 @@ const customerSchema = new mongoose.Schema(
     // A new email waiting for its code (the current one stays until then).
     pending_email: { type: String, trim: true, lowercase: true, default: undefined },
     profile_image_url: { type: String, default: '' },
+    // Optional username + password sign-in (next to the phone/email code).
+    // Lower-case, unique when set. Secrets are never sent to clients.
+    username: { type: String, trim: true, lowercase: true, default: undefined },
+    password_hash: { type: String, select: false, default: undefined },
+    password_set_at: { type: Date, default: undefined },
+    // A one-time recovery code (shown once): restores the account when the
+    // phone and the password are both lost. Only its hash is kept.
+    recovery_code_hash: { type: String, select: false, default: undefined },
+    recovery_code_created_at: { type: Date, default: undefined },
+    // Wrong passwords in a row, and a short lock after too many.
+    password_failed_count: { type: Number, default: 0, select: false },
+    password_locked_until: { type: Date, default: null, select: false },
+    // 'neighbour': signed up for My Neighbour; the website opens it first.
+    home_app: { type: String, enum: ['neighbour', null], default: undefined },
     is_verified: { type: Boolean, default: true },
     is_active: { type: Boolean, default: true },
     last_login_at: { type: Date },
@@ -55,6 +69,10 @@ customerSchema.index(
 customerSchema.index(
   { email: 1 },
   { unique: true, partialFilterExpression: { email: { $type: 'string' } } }
+);
+customerSchema.index(
+  { username: 1 },
+  { name: 'customer_username_unique', unique: true, partialFilterExpression: { username: { $type: 'string' } } }
 );
 customerSchema.index({ last_location: '2dsphere' }, { sparse: true });
 

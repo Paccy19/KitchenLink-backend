@@ -179,7 +179,16 @@ class IdentityService {
   async ensureCustomer(customer) {
     const phone = customer.phone_number ? normalizePhone(customer.phone_number) : null;
     const email = customer.email_verified_at ? cleanEmail(customer.email) : null;
-    if (!phone && !email) throw new ApiError(400, 'IDENTITY_VERIFICATION_REQUIRED', 'A verified phone or email is required for this identity.');
+    if (!phone && !email) {
+      // A username + password account (My Neighbour) without a phone yet:
+      // its own identity, joined to the others once a phone is verified.
+      if (customer.username) {
+        const identity = await identityForVerifiedAccount({ customerId: customer._id });
+        await addMembership(identity._id, 'customer', customer._id);
+        return identity;
+      }
+      throw new ApiError(400, 'IDENTITY_VERIFICATION_REQUIRED', 'A verified phone or email is required for this identity.');
+    }
     const identity = await identityForVerifiedAccount({
       phone,
       email,

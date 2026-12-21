@@ -87,6 +87,7 @@ const VendorConsentRequest = require('./VendorConsentRequest');
 const AccountIdentity = require('./AccountIdentity');
 const NeighbourBlock = require('./NeighbourBlock');
 const NeighbourReport = require('./NeighbourReport');
+const NeighbourPost = require('./NeighbourPost');
 const WorkspaceMembership = require('./WorkspaceMembership');
 const Host = require('./Host');
 const HostPartnership = require('./HostPartnership');
@@ -110,6 +111,7 @@ module.exports = {
   AccountIdentity,
   NeighbourBlock,
   NeighbourReport,
+  NeighbourPost,
   WorkspaceMembership,
   Host,
   HostPartnership,

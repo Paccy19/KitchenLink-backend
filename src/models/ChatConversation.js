@@ -19,9 +19,13 @@ const { ObjectId } = mongoose.Schema.Types;
  * identity ids, sorted) makes sure there is only one chat per pair. Admins
  * never read direct chats; they only see messages someone reported.
  * Chats without a category are customer–kitchen chats, as before.
+ *
+ * `category: 'group'` is a My Neighbour group: a name, its people in
+ * `members` (no participant_key), and admins who may rename it and add or
+ * remove people. Like direct chats, admins never read groups.
  */
 const isDirect = function isDirect() {
-  return this.category === 'direct';
+  return this.category === 'direct' || this.category === 'group';
 };
 const memberSchema = new mongoose.Schema(
   {
@@ -37,7 +41,20 @@ const memberSchema = new mongoose.Schema(
 );
 const chatConversationSchema = new mongoose.Schema(
   {
-    category: { type: String, enum: ['direct'], default: undefined },
+    category: { type: String, enum: ['direct', 'group'], default: undefined },
+    // Groups only.
+    group: {
+      type: new mongoose.Schema(
+        {
+          name: { type: String, trim: true, maxlength: 60, required: true },
+          description: { type: String, trim: true, maxlength: 300, default: '' },
+          created_by: { type: ObjectId, ref: 'AccountIdentity', required: true },
+          admins: { type: [ObjectId], default: [] },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     customer_id: { type: ObjectId, ref: 'Customer', required() { return !isDirect.call(this); }, default: undefined },
     vendor_id: { type: ObjectId, ref: 'Vendor', required() { return !isDirect.call(this); }, default: undefined },
     special_delivery_request_id: { type: ObjectId, ref: 'SpecialDeliveryRequest', default: null },

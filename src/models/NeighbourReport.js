@@ -16,6 +16,8 @@ const neighbourReportSchema = new mongoose.Schema(
     reported_identity_id: { type: ObjectId, ref: 'AccountIdentity', required: true },
     conversation_id: { type: ObjectId, ref: 'ChatConversation', default: null },
     message_id: { type: ObjectId, ref: 'ChatMessage', default: null },
+    // A reported My Neighbour post (its copy is in message_snapshot, kind 'post').
+    post_id: { type: ObjectId, ref: 'NeighbourPost', default: null },
     reason: { type: String, enum: REPORT_REASONS, required: true },
     details: { type: String, trim: true, maxlength: 500, default: '' },
     // Copies made when reporting, so the admin sees what was reported.

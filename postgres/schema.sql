@@ -131,8 +131,10 @@ CREATE INDEX categories_search_idx    ON categories USING GIN (search_vector);
 CREATE TABLE customers (
   _id                CHAR(24) PRIMARY KEY,
   name               TEXT        NOT NULL,
-  phone_number       TEXT        NOT NULL UNIQUE,
+  phone_number       TEXT        UNIQUE,           -- absent for email or username sign-ups
   profile_image_url  TEXT        NOT NULL DEFAULT '',
+  username           TEXT        UNIQUE,           -- username + password sign-in (secrets are not mirrored)
+  home_app           TEXT,                         -- 'neighbour' for My Neighbour accounts
   is_verified        BOOLEAN     NOT NULL DEFAULT TRUE,
   is_active          BOOLEAN     NOT NULL DEFAULT TRUE,
   last_login_at      TIMESTAMPTZ,

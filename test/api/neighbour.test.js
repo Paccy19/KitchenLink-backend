@@ -73,7 +73,7 @@ test('people find each other by name or username, never by phone, and see no pri
 
   const byName = ok(await h.api('GET', '/neighbour/people?q=amina', { token: bosco.token }));
   assert.equal(byName.people.length, 1);
-  assert.deepEqual(Object.keys(byName.people[0]).sort(), ['available', 'display_name', 'handle', 'online', 'username']);
+  assert.deepEqual(Object.keys(byName.people[0]).sort(), ['available', 'display_name', 'handle', 'online', 'services', 'username']);
   assert.equal(byName.people[0].display_name, 'Amina Neighbour');
   const text = JSON.stringify(byName);
   assert.ok(!text.includes(amina.phone) && !text.includes(amina.customer.id), 'no phone or id');
@@ -285,7 +285,7 @@ test('with no name typed, My Neighbour lists everyone who can be found, so anyon
     const result = ok(await h.api('GET', `/neighbour/people?page=${page}`, { token: viewer.token }));
     assert.equal(result.meta.everyone, true);
     result.people.forEach((p) => names.add(p.display_name));
-    for (const p of result.people) assert.deepEqual(Object.keys(p).sort(), ['available', 'display_name', 'handle', 'online', 'username'], 'no private details');
+    for (const p of result.people) assert.deepEqual(Object.keys(p).sort(), ['available', 'display_name', 'handle', 'online', 'services', 'username'], 'no private details');
     more = result.meta.has_more;
     page += 1;
   }

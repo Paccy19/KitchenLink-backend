@@ -14,6 +14,7 @@ const {
   Driver,
   Host,
   NeighbourBlock,
+  NeighbourPost,
   NeighbourReport,
   TaxiBooking,
   Vendor,
@@ -54,12 +55,44 @@ const FIRST_CONTACT_MAX = 5; // Messages before the other person replies.
 const SEND_PER_MINUTE = 20;
 const RESERVED_USERNAMES = new Set(['admin', 'administrator', 'support', 'kitchenlink', 'igikoni', 'system', 'help', 'moderator', 'staff', 'official']);
 const USERNAME_RE = /^[a-z0-9_][a-z0-9_.]{2,19}$/;
+const SERVICES_MAX = 5;
+const GROUP_MAX_MEMBERS = 256;
+const GROUP_NOTIFY_MAX = 100;
+const POST_MAX_LENGTH = 1000;
+const POSTS_PER_HOUR = 10;
+const CHAT_CATEGORIES = ['direct', 'group'];
 
 const str = (value) => (value == null ? '' : String(value));
 const now = () => new Date();
 const newHandle = () => `n${crypto.randomBytes(8).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 10).toLowerCase()}`;
 const searchName = (name) => str(name).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 const cleanText = (value) => str(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+const kindOfFile = (mime) => {
+  const type = String(mime || '');
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('video/')) return 'video';
+  return 'file';
+};
+const FILE_LABEL = { image: 'Photo', video: 'Video', file: 'File' };
+
+/** "Plumbing, Electrician" or a list: up to 5 services, 2-40 characters each. */
+function parseServices(raw) {
+  if (raw === undefined || raw === null || raw === '') return [];
+  const list = Array.isArray(raw) ? raw : String(raw).split(/[,\n]/);
+  const out = [];
+  for (const item of list) {
+    const name = cleanText(item).replace(/\s+/g, ' ').trim();
+    if (!name) continue;
+    if (name.length < 2 || name.length > 40) {
+      throw ApiError.badRequest('Each service must be 2 to 40 characters.', { services: 'expected 2-40 characters each' });
+    }
+    if (!out.some((s) => s.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  if (out.length > SERVICES_MAX) throw ApiError.badRequest(`Add at most ${SERVICES_MAX} services.`, { services: `expected at most ${SERVICES_MAX}` });
+  return out;
+}
+const servicesSearch = (list) => (list.length ? searchName(list.join(' | ')) : undefined);
+
 const isOnline = (identity) =>
   identity?.neighbour?.show_online !== false
   && identity?.neighbour?.last_seen_at
@@ -152,6 +185,7 @@ const publicPerson = (identity, { online = true } = {}) => {
     username: n.username || null,
     online: online ? Boolean(isOnline(identity)) : false,
     available: identity.status === 'active',
+    services: n.services || [],
   };
 };
 
@@ -182,16 +216,23 @@ const parseDate = (raw, field) => {
 
 const attachmentPath = (conversationId, messageId) => `/neighbour/conversations/${conversationId}/messages/${messageId}/attachment`;
 
-function serializeMessage(message, meId, other) {
+/**
+ * `others`: the chat's other members (their read and delivered times give the
+ * ticks of my messages). `authors`: in groups, who wrote each message.
+ */
+function serializeMessage(message, meId, others, authors = null) {
   const mine = String(message.author_identity_id || '') === String(meId);
+  const list = (Array.isArray(others) ? others : [others]).filter(Boolean);
   let status = null;
   if (mine) {
     const created = new Date(message.created_at).getTime();
-    if (other?.read_at && new Date(other.read_at).getTime() >= created) status = 'read';
-    else if (other?.delivered_at && new Date(other.delivered_at).getTime() >= created) status = 'delivered';
+    const all = (field) => list.length > 0 && list.every((m) => m[field] && new Date(m[field]).getTime() >= created);
+    if (all('read_at')) status = 'read';
+    else if (all('delivered_at')) status = 'delivered';
     else status = 'sent';
   }
-  const hasFile = message.kind === 'image' || message.kind === 'file';
+  const hasFile = message.kind === 'image' || message.kind === 'file' || message.kind === 'video';
+  const author = authors && !mine && message.author_role !== 'system' ? authors.get(String(message.author_identity_id)) : null;
   return {
     id: String(message._id),
     kind: message.kind || 'text',
@@ -200,12 +241,13 @@ function serializeMessage(message, meId, other) {
     body: message.body || '',
     attachment: hasFile
       ? {
-          name: message.attachment_name || (message.kind === 'image' ? 'Photo' : 'File'),
+          name: message.attachment_name || FILE_LABEL[message.kind] || 'File',
           type: message.attachment_type || null,
           size: message.attachment_size || null,
           url: attachmentPath(message.conversation_id, message._id),
         }
       : null,
+    ...(authors ? { author: mine || message.author_role === 'system' ? null : { handle: author?.neighbour?.handle || null, display_name: author?.neighbour?.display_name || 'Former member' } } : {}),
     created_at: message.created_at,
     status,
   };
@@ -228,6 +270,52 @@ function serializeDirect(conversation, meId, otherIdentity, blocks = {}) {
     read_only: false,
   };
 }
+
+function serializeGroup(conversation, meId) {
+  const me = memberOf(conversation, meId) || {};
+  const g = conversation.group || {};
+  return {
+    id: String(conversation._id),
+    category: 'group',
+    title: g.name || 'Group',
+    with: null,
+    group: {
+      name: g.name || 'Group',
+      description: g.description || '',
+      member_count: (conversation.members || []).length,
+      i_am_admin: (g.admins || []).some((id) => String(id) === String(meId)),
+    },
+    last_message_at: conversation.last_message_at || conversation.created_at,
+    last_message_preview: conversation.last_message_preview || '',
+    last_message_mine: String(conversation.last_message_identity_id || '') === String(meId),
+    unread_count: me.unread_count || 0,
+    archived: Boolean(me.archived_at),
+    open_url: `/neighbour?c=${conversation._id}`,
+    workspace: null,
+    read_only: false,
+  };
+}
+
+const serializeChat = (conversation, meId, other, blocks) =>
+  (conversation.category === 'group' ? serializeGroup(conversation, meId) : serializeDirect(conversation, meId, other, blocks));
+
+const fileAttachment = (file) => {
+  const kind = kindOfFile(file.mimetype);
+  const originalName = cleanText(file.originalname).replace(/[/\\]/g, '_').trim().slice(0, 100);
+  return {
+    kind,
+    attachment: {
+      attachment_url: privateRef(file.filename),
+      attachment_name: originalName || FILE_LABEL[kind],
+      attachment_type: file.mimetype,
+      attachment_size: file.size,
+    },
+  };
+};
+const previewOf = (text, kind, attachment) =>
+  (text || (kind === 'file' ? `File: ${attachment.attachment_name}` : FILE_LABEL[kind] || 'Message')).slice(0, 120);
+
+const postMediaPath = (postId) => `/neighbour/posts/${postId}/media`;
 
 class NeighbourService {
   /* ------------------------------ who am I ------------------------------ */
@@ -254,6 +342,7 @@ class NeighbourService {
       username: n.username || null,
       discoverable: n.discoverable !== false,
       show_online: n.show_online !== false,
+      services: n.services || [],
       restricted_until: n.restricted_until && new Date(n.restricted_until) > now() ? n.restricted_until : null,
     };
   }
@@ -291,6 +380,16 @@ class NeighbourService {
         $set['neighbour.username'] = raw;
       }
     }
+    if (body.services !== undefined) {
+      const services = parseServices(body.services);
+      if (services.length) {
+        $set['neighbour.services'] = services;
+        $set['neighbour.services_search'] = servicesSearch(services);
+      } else {
+        $unset['neighbour.services'] = 1;
+        $unset['neighbour.services_search'] = 1;
+      }
+    }
     for (const key of ['discoverable', 'show_online']) {
       if (body[key] === undefined) continue;
       if (typeof body[key] !== 'boolean') throw ApiError.badRequest('Choose yes or no.', { [key]: 'expected true or false' });
@@ -310,11 +409,39 @@ class NeighbourService {
     }
   }
 
+  /**
+   * A new My Neighbour account (customerLoginService.registerNeighbour): its
+   * profile gets the name, the same username when nobody has it, and the
+   * services offered.
+   */
+  async setupNeighbourAccount(identity, { name, username, services = [] }) {
+    const fresh = await ensureProfile(await AccountIdentity.findById(identity._id).lean());
+    const displayName = cleanText(name).replace(/\s+/g, ' ').trim().slice(0, 40) || fresh.neighbour?.display_name;
+    const $set = {
+      'neighbour.display_name': displayName,
+      'neighbour.name_search': searchName(displayName),
+      'neighbour.joined_via_neighbour': true,
+      'neighbour.last_seen_at': now(),
+    };
+    if (services.length) {
+      $set['neighbour.services'] = services;
+      $set['neighbour.services_search'] = servicesSearch(services);
+    }
+    await AccountIdentity.updateOne({ _id: fresh._id }, { $set });
+    if (username && !fresh.neighbour?.username) {
+      await AccountIdentity.updateOne({ _id: fresh._id }, { $set: { 'neighbour.username': username } }).catch((error) => {
+        if (error?.code !== 11000) throw error;
+      });
+    }
+  }
+
   /* -------------------------------- search -------------------------------- */
 
   async searchPeople(actor, query = {}) {
     const me = await this.context(actor);
     const q = searchName(cleanText(query.q)).replace(/^@/, '').slice(0, 40);
+    // "Other services": people offering a service (or who joined through My Neighbour).
+    const providers = query.provides === '1' || query.provides === 'true' || query.provides === true;
     const everyone = q.length === 0;
     if (!everyone && q.length < 2) throw ApiError.badRequest('Type at least 2 letters of a name.', { q: 'expected at least 2 characters' });
     const maxPages = everyone ? DIRECTORY_MAX_PAGES : SEARCH_MAX_PAGES;
@@ -332,10 +459,12 @@ class NeighbourService {
       status: 'active',
       'neighbour.handle': { $type: 'string' },
       'neighbour.discoverable': { $ne: false },
+      ...(providers ? { $and: [{ $or: [{ 'neighbour.services_search': { $type: 'string' } }, { 'neighbour.joined_via_neighbour': true }] }] } : {}),
       ...(everyone ? {} : {
         $or: [
           { 'neighbour.name_search': { $regex: `(^| )${escaped}` } },
           { 'neighbour.username': { $regex: `^${escaped}` } },
+          ...(providers ? [{ 'neighbour.services_search': { $regex: escaped } }] : []),
         ],
       }),
     })
@@ -355,7 +484,7 @@ class NeighbourService {
       .map((row) => publicPerson(row));
     return {
       people,
-      meta: { page, limit: SEARCH_LIMIT, has_more: rows.length > SEARCH_LIMIT && page < maxPages, everyone },
+      meta: { page, limit: SEARCH_LIMIT, has_more: rows.length > SEARCH_LIMIT && page < maxPages, everyone, providers },
     };
   }
 
@@ -407,7 +536,7 @@ class NeighbourService {
     parseObjectId(conversationId, 'conversation_id');
     const conversation = await ChatConversation.findOne({
       _id: conversationId,
-      category: 'direct',
+      category: { $in: CHAT_CATEGORIES },
       'members.identity_id': me._id,
     }).lean();
     if (!conversation) throw ApiError.notFound('Conversation not found.', 'CONVERSATION_NOT_FOUND');
@@ -438,10 +567,12 @@ class NeighbourService {
       { arrayFilters: [{ 'me.identity_id': me._id }], returnDocument: 'after' }
     ).lean();
 
+    const restricted = me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > t;
+    if (updated.category === 'group') return this.#groupView(updated, me, rows, { after, limit, restricted, t });
+
     const otherMember = otherMemberOf(updated, me._id);
     const otherIdentity = otherMember ? await AccountIdentity.findById(otherMember.identity_id).lean() : null;
     const blocks = otherIdentity ? await blockState(me._id, otherIdentity._id) : { blockedByMe: false, blockedMe: false };
-    const restricted = me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > t;
     let cannotSendReason = null;
     if (!otherIdentity || otherIdentity.status !== 'active') cannotSendReason = 'This person can no longer receive messages.';
     else if (blocks.blockedByMe) cannotSendReason = 'You blocked this person.';
@@ -461,6 +592,33 @@ class NeighbourService {
     };
   }
 
+  async #groupView(conversation, me, rows, { after, limit, restricted, t }) {
+    const ids = (conversation.members || []).map((m) => m.identity_id);
+    const people = new Map((await AccountIdentity.find({ _id: { $in: [...ids, ...rows.map((r) => r.author_identity_id).filter(Boolean)] } }).lean()).map((p) => [String(p._id), p]));
+    const admins = new Set((conversation.group?.admins || []).map(String));
+    const others = (conversation.members || []).filter((m) => String(m.identity_id) !== String(me._id));
+    const typingNames = others
+      .filter((m) => m.typing_until && new Date(m.typing_until) > t)
+      .map((m) => people.get(String(m.identity_id))?.neighbour?.display_name)
+      .filter(Boolean);
+    return {
+      conversation: {
+        ...serializeGroup(conversation, me._id),
+        typing: typingNames.length > 0,
+        typing_names: typingNames.slice(0, 3),
+        members: (conversation.members || []).map((m) => {
+          const person = people.get(String(m.identity_id));
+          return { ...publicPerson(person), admin: admins.has(String(m.identity_id)), me: String(m.identity_id) === String(me._id) };
+        }),
+        blocked_by_me: false,
+        can_send: !restricted,
+        cannot_send_reason: restricted ? 'You can\'t send messages for now because of a report.' : null,
+      },
+      messages: rows.map((message) => serializeMessage(message, me._id, others, people)),
+      has_more_before: !after && rows.length === limit,
+    };
+  }
+
   async send(actor, conversationId, body = {}, file = null) {
     const me = await this.context(actor);
     const conversation = await this.#findDirect(me, conversationId);
@@ -468,6 +626,7 @@ class NeighbourService {
     if (me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > t) {
       throw ApiError.forbidden('You can\'t send messages for now because of a report.', 'NEIGHBOUR_RESTRICTED');
     }
+    if (conversation.category === 'group') return this.#sendToGroup(me, conversation, body, file, t);
     const otherMember = otherMemberOf(conversation, me._id);
     const other = otherMember ? await AccountIdentity.findById(otherMember.identity_id).lean() : null;
     if (!other || other.status !== 'active') throw ApiError.forbidden('This person can no longer receive messages.', 'PERSON_UNAVAILABLE');
@@ -501,14 +660,7 @@ class NeighbourService {
     let kind = 'text';
     let attachment = {};
     if (file) {
-      kind = String(file.mimetype).startsWith('image/') ? 'image' : 'file';
-      const originalName = cleanText(file.originalname).replace(/[/\\]/g, '_').trim().slice(0, 100);
-      attachment = {
-        attachment_url: privateRef(file.filename),
-        attachment_name: originalName || (kind === 'image' ? 'Photo' : 'File'),
-        attachment_type: file.mimetype,
-        attachment_size: file.size,
-      };
+      ({ kind, attachment } = fileAttachment(file));
     }
     const message = await ChatMessage.create({
       conversation_id: conversation._id,
@@ -518,7 +670,7 @@ class NeighbourService {
       body: text,
       ...attachment,
     });
-    const preview = (text || (kind === 'image' ? 'Photo' : `File: ${attachment.attachment_name}`)).slice(0, 120);
+    const preview = previewOf(text, kind, attachment);
     const before = await ChatConversation.findOneAndUpdate(
       { _id: conversation._id },
       {
@@ -549,6 +701,65 @@ class NeighbourService {
       });
     }
     return { message: serializeMessage(message.toObject(), me._id, otherMember) };
+  }
+
+  async #sendToGroup(me, conversation, body, file, t) {
+    const text = cleanText(body.body ?? body.message).trim().replace(/\n{3,}/g, '\n\n');
+    if (!file && !text) throw ApiError.badRequest('Write a message first.', { body: 'expected a non-empty message' });
+    if (text.length > MESSAGE_MAX_LENGTH) {
+      throw ApiError.badRequest(`Messages can be at most ${MESSAGE_MAX_LENGTH} characters.`, { body: `expected at most ${MESSAGE_MAX_LENGTH} characters` });
+    }
+    if (!takeSendSlot(me._id)) {
+      throw ApiError.tooMany('You are sending messages too fast. Wait a moment and try again.', 'NEIGHBOUR_RATE_LIMITED');
+    }
+    const lastMine = await ChatMessage.find({ conversation_id: conversation._id, author_identity_id: me._id }).sort({ created_at: -1 }).limit(2).lean();
+    if (text && !file && lastMine.length === 2 && lastMine.every((m) => m.body === text && t - new Date(m.created_at) < 60000)) {
+      throw ApiError.tooMany('You already sent this message.', 'NEIGHBOUR_DUPLICATE');
+    }
+    let kind = 'text';
+    let attachment = {};
+    if (file) ({ kind, attachment } = fileAttachment(file));
+    const message = await ChatMessage.create({
+      conversation_id: conversation._id,
+      kind,
+      author_role: 'member',
+      author_identity_id: me._id,
+      body: text,
+      ...attachment,
+    });
+    const name = me.neighbour?.display_name || 'Someone';
+    const preview = `${name}: ${previewOf(text, kind, attachment)}`.slice(0, 120);
+    const before = await ChatConversation.findOneAndUpdate(
+      { _id: conversation._id },
+      {
+        $set: {
+          last_message_at: message.created_at,
+          last_message_preview: preview,
+          last_message_role: 'member',
+          last_message_identity_id: me._id,
+          'members.$[me].unread_count': 0,
+          'members.$[me].read_at': message.created_at,
+          'members.$[me].typing_until': null,
+          'members.$[me].archived_at': null,
+        },
+        $inc: { 'members.$[other].unread_count': 1, messages_count: 1 },
+      },
+      { arrayFilters: [{ 'me.identity_id': me._id }, { 'other.identity_id': { $ne: me._id } }], returnDocument: 'before' }
+    ).lean();
+    const others = (before.members || []).filter((m) => String(m.identity_id) !== String(me._id));
+    const quiet = others.filter((m) => (m.unread_count || 0) === 0 && !m.archived_at).slice(0, GROUP_NOTIFY_MAX);
+    if (quiet.length) {
+      const people = await AccountIdentity.find({ _id: { $in: quiet.map((m) => m.identity_id) }, status: 'active' }).lean();
+      for (const person of people) {
+        this.#notify(person, {
+          title: `New message in ${conversation.group?.name || 'a group'}`,
+          body: 'Open My Neighbour to read it.',
+          link: `/neighbour?c=${conversation._id}`,
+          data: { conversation_id: String(conversation._id) },
+        });
+      }
+    }
+    return { message: serializeMessage(message.toObject(), me._id, others, new Map([[String(me._id), me]])) };
   }
 
   #notify(identity, payload) {
@@ -613,7 +824,7 @@ class NeighbourService {
   /** Marks every direct message sent to me as delivered (the "delivered" tick). */
   async #markDelivered(me) {
     await ChatConversation.updateMany(
-      { category: 'direct', 'members.identity_id': me._id },
+      { category: { $in: CHAT_CATEGORIES }, 'members.identity_id': me._id },
       { $set: { 'members.$[me].delivered_at': now() } },
       { arrayFilters: [{ 'me.identity_id': me._id }] }
     );
@@ -623,7 +834,7 @@ class NeighbourService {
     const me = await this.context(actor);
     await this.#markDelivered(me);
     const [row] = await ChatConversation.aggregate([
-      { $match: { category: 'direct', 'members.identity_id': me._id } },
+      { $match: { category: { $in: CHAT_CATEGORIES }, 'members.identity_id': me._id } },
       { $unwind: '$members' },
       { $match: { 'members.identity_id': me._id, 'members.archived_at': null } },
       { $group: { _id: null, total: { $sum: '$members.unread_count' } } },
@@ -640,7 +851,7 @@ class NeighbourService {
     const me = await this.context(actor);
     await this.#markDelivered(me);
     const filter = ['all', 'unread', 'archived'].includes(query.filter) ? query.filter : 'all';
-    const category = ['direct', 'order', 'event', 'taxi', 'support'].includes(query.category) ? query.category : null;
+    const category = ['direct', 'group', 'order', 'event', 'taxi', 'support'].includes(query.category) ? query.category : null;
     const q = searchName(cleanText(query.q)).slice(0, 60);
     const page = Math.max(Number.parseInt(query.page, 10) || 1, 1);
     const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 30, 1), 50);
@@ -648,21 +859,27 @@ class NeighbourService {
     const want = (name) => !category || category === name;
 
     const items = [];
-    if (want('direct')) {
+    if (want('direct') || want('group')) {
       const memberMatch = filter === 'archived'
         ? { identity_id: me._id, archived_at: { $ne: null } }
         : { identity_id: me._id, archived_at: null };
-      const rows = await ChatConversation.find({ category: 'direct', messages_count: { $gt: 0 }, members: { $elemMatch: memberMatch } })
+      const categories = category ? [category] : CHAT_CATEGORIES;
+      // Groups show from the start (even before the first message).
+      const rows = await ChatConversation.find({
+        category: { $in: categories },
+        $or: [{ messages_count: { $gt: 0 } }, { category: 'group' }],
+        members: { $elemMatch: memberMatch },
+      })
         .sort({ last_message_at: -1 })
         .limit(q ? 200 : take)
         .lean();
-      const otherIds = rows.map((row) => otherMemberOf(row, me._id)?.identity_id).filter(Boolean);
+      const otherIds = rows.filter((row) => row.category === 'direct').map((row) => otherMemberOf(row, me._id)?.identity_id).filter(Boolean);
       const others = new Map((await AccountIdentity.find({ _id: { $in: otherIds } }).lean()).map((row) => [String(row._id), row]));
       const myBlocks = new Set((await NeighbourBlock.find({ blocker_identity_id: me._id }).lean()).map((b) => String(b.blocked_identity_id)));
       const blockedMe = new Set((await NeighbourBlock.find({ blocked_identity_id: me._id }).lean()).map((b) => String(b.blocker_identity_id)));
       for (const row of rows) {
         const otherId = String(otherMemberOf(row, me._id)?.identity_id || '');
-        items.push(serializeDirect(row, me._id, others.get(otherId) || null, { blockedByMe: myBlocks.has(otherId), blockedMe: blockedMe.has(otherId) }));
+        items.push(serializeChat(row, me._id, others.get(otherId) || null, { blockedByMe: myBlocks.has(otherId), blockedMe: blockedMe.has(otherId) }));
       }
     }
     if (filter !== 'archived') items.push(...(await this.#linkedConversations(me, { want, take })));
@@ -674,7 +891,7 @@ class NeighbourService {
     const start = (page - 1) * limit;
     return {
       conversations: list.slice(start, start + limit),
-      unread_count: items.filter((item) => item.category === 'direct' && !item.archived).reduce((sum, item) => sum + item.unread_count, 0),
+      unread_count: items.filter((item) => (item.category === 'direct' || item.category === 'group') && !item.archived).reduce((sum, item) => sum + item.unread_count, 0),
       meta: { page, limit, total: list.length, has_more: start + limit < list.length },
     };
   }
@@ -693,7 +910,7 @@ class NeighbourService {
       const kinds = [];
       if (want('order')) kinds.push({ special_delivery_request_id: null });
       if (want('event')) kinds.push({ special_delivery_request_id: { $ne: null } });
-      const rows = await ChatConversation.find({ category: { $ne: 'direct' }, messages_count: { $gt: 0 }, $and: [{ $or: or }, { $or: kinds }] })
+      const rows = await ChatConversation.find({ category: { $nin: CHAT_CATEGORIES }, messages_count: { $gt: 0 }, $and: [{ $or: or }, { $or: kinds }] })
         .sort({ last_message_at: -1 })
         .limit(take)
         .populate('customer_id', 'name')
@@ -768,6 +985,238 @@ class NeighbourService {
     return out;
   }
 
+  /* --------------------------------- groups --------------------------------- */
+
+  /** People I may add to a group: found by handle/username, active, no block either way. */
+  async #addablePeople(me, handles) {
+    const list = [...new Set((Array.isArray(handles) ? handles : []).map((h) => str(h).trim().toLowerCase().replace(/^@/, '')).filter(Boolean))];
+    if (list.length > GROUP_MAX_MEMBERS) throw ApiError.badRequest(`A group can have at most ${GROUP_MAX_MEMBERS} people.`, { handles: 'too many' });
+    const people = [];
+    for (const handle of list) {
+      const person = await this.#personByHandle(handle);
+      const notFound = () => ApiError.notFound(`We couldn't find "${handle}".`, 'PERSON_NOT_FOUND');
+      if (!person || person.status !== 'active') throw notFound();
+      if (String(person._id) === String(me._id)) continue;
+      const blocks = await blockState(me._id, person._id);
+      if (blocks.blockedMe) throw notFound();
+      if (blocks.blockedByMe) throw ApiError.forbidden(`You blocked ${person.neighbour?.display_name || 'this person'}. Unblock them first.`, 'NEIGHBOUR_BLOCKED');
+      if (person.neighbour?.discoverable === false) {
+        const key = [String(me._id), String(person._id)].sort().join(':');
+        if (!(await ChatConversation.exists({ participant_key: key }))) throw notFound();
+      }
+      people.push(person);
+    }
+    return people;
+  }
+
+  #groupName(raw, field = 'name') {
+    const name = cleanText(raw).replace(/\s+/g, ' ').trim();
+    if (name.length < 2 || name.length > 60) throw ApiError.badRequest('A group name is 2 to 60 characters.', { [field]: 'expected 2-60 characters' });
+    return name;
+  }
+
+  async #findGroup(me, groupId, { admin = false } = {}) {
+    parseObjectId(groupId, 'group_id');
+    const group = await ChatConversation.findOne({ _id: groupId, category: 'group', 'members.identity_id': me._id }).lean();
+    if (!group) throw ApiError.notFound('Group not found.', 'GROUP_NOT_FOUND');
+    if (admin && !(group.group?.admins || []).some((id) => String(id) === String(me._id))) {
+      throw ApiError.forbidden('Only the group\'s admins can do this.', 'GROUP_ADMIN_ONLY');
+    }
+    return group;
+  }
+
+  async #systemMessage(conversationId, body) {
+    const message = await ChatMessage.create({ conversation_id: conversationId, kind: 'system', author_role: 'system', body: body.slice(0, 1000) });
+    await ChatConversation.updateOne(
+      { _id: conversationId },
+      { $set: { last_message_at: message.created_at, last_message_preview: body.slice(0, 120), last_message_role: 'system', last_message_identity_id: null }, $inc: { messages_count: 1 } }
+    );
+  }
+
+  /** POST /neighbour/groups { name, description?, handles[] }: I am its first admin. */
+  async createGroup(actor, body = {}) {
+    const me = await this.context(actor);
+    if (me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > now()) {
+      throw ApiError.forbidden('You can\'t send messages for now because of a report.', 'NEIGHBOUR_RESTRICTED');
+    }
+    const name = this.#groupName(body.name);
+    const description = cleanText(body.description).trim().slice(0, 300);
+    const people = await this.#addablePeople(me, body.handles);
+    if (people.length + 1 > GROUP_MAX_MEMBERS) throw ApiError.badRequest(`A group can have at most ${GROUP_MAX_MEMBERS} people.`, { handles: 'too many' });
+    const group = await ChatConversation.create({
+      category: 'group',
+      group: { name, description, created_by: me._id, admins: [me._id] },
+      members: [{ identity_id: me._id }, ...people.map((p) => ({ identity_id: p._id }))],
+      last_message_at: now(),
+    });
+    await this.#systemMessage(group._id, `${me.neighbour?.display_name || 'Someone'} created the group "${name}".`);
+    for (const person of people) {
+      this.#notify(person, { title: `You were added to ${name}`, body: `${me.neighbour?.display_name || 'Someone'} added you to a group.`, link: `/neighbour?c=${group._id}` });
+    }
+    return this.#conversationFor(me, String(group._id), {});
+  }
+
+  /** PUT /neighbour/groups/:id { name?, description? } (admins). */
+  async updateGroup(actor, groupId, body = {}) {
+    const me = await this.context(actor);
+    const group = await this.#findGroup(me, groupId, { admin: true });
+    const $set = {};
+    if (body.name !== undefined) $set['group.name'] = this.#groupName(body.name);
+    if (body.description !== undefined) $set['group.description'] = cleanText(body.description).trim().slice(0, 300);
+    if (!Object.keys($set).length) throw ApiError.badRequest('Nothing to change.', { name: 'expected a name or a description' });
+    await ChatConversation.updateOne({ _id: group._id }, { $set });
+    if ($set['group.name'] && $set['group.name'] !== group.group?.name) {
+      await this.#systemMessage(group._id, `${me.neighbour?.display_name || 'Someone'} renamed the group to "${$set['group.name']}".`);
+    }
+    return this.#conversationFor(me, String(group._id), {});
+  }
+
+  /** POST /neighbour/groups/:id/members { handles[] } (admins). */
+  async addGroupMembers(actor, groupId, body = {}) {
+    const me = await this.context(actor);
+    const group = await this.#findGroup(me, groupId, { admin: true });
+    const existing = new Set((group.members || []).map((m) => String(m.identity_id)));
+    const people = (await this.#addablePeople(me, body.handles)).filter((p) => !existing.has(String(p._id)));
+    if (!people.length) throw ApiError.badRequest('Choose someone who is not in the group yet.', { handles: 'nobody new' });
+    if (existing.size + people.length > GROUP_MAX_MEMBERS) throw ApiError.badRequest(`A group can have at most ${GROUP_MAX_MEMBERS} people.`, { handles: 'too many' });
+    await ChatConversation.updateOne(
+      { _id: group._id },
+      { $push: { members: { $each: people.map((p) => ({ identity_id: p._id, delivered_at: now(), read_at: now() })) } } }
+    );
+    const names = people.map((p) => p.neighbour?.display_name || 'someone').join(', ');
+    await this.#systemMessage(group._id, `${me.neighbour?.display_name || 'Someone'} added ${names}.`.slice(0, 1000));
+    for (const person of people) {
+      this.#notify(person, { title: `You were added to ${group.group?.name || 'a group'}`, body: `${me.neighbour?.display_name || 'Someone'} added you to a group.`, link: `/neighbour?c=${group._id}` });
+    }
+    return this.#conversationFor(me, String(group._id), {});
+  }
+
+  /** DELETE /neighbour/groups/:id/members/:handle (admins; anyone for themselves = leave). */
+  async removeGroupMember(actor, groupId, handle) {
+    const me = await this.context(actor);
+    const person = await this.#personByHandle(handle);
+    if (person && String(person._id) === String(me._id)) return this.leaveGroup(actor, groupId);
+    const group = await this.#findGroup(me, groupId, { admin: true });
+    if (!person || !memberOf(group, person._id)) throw ApiError.notFound('This person is not in the group.', 'PERSON_NOT_FOUND');
+    await ChatConversation.updateOne({ _id: group._id }, { $pull: { members: { identity_id: person._id }, 'group.admins': person._id } });
+    await this.#systemMessage(group._id, `${me.neighbour?.display_name || 'Someone'} removed ${person.neighbour?.display_name || 'someone'}.`);
+    return this.#conversationFor(me, String(group._id), {});
+  }
+
+  /** POST /neighbour/groups/:id/leave. The last admin leaving makes the oldest member an admin. */
+  async leaveGroup(actor, groupId) {
+    const me = await this.context(actor);
+    const group = await this.#findGroup(me, groupId);
+    const updated = await ChatConversation.findOneAndUpdate(
+      { _id: group._id },
+      { $pull: { members: { identity_id: me._id }, 'group.admins': me._id } },
+      { returnDocument: 'after' }
+    ).lean();
+    if ((updated.members || []).length && !(updated.group?.admins || []).length) {
+      await ChatConversation.updateOne({ _id: group._id }, { $set: { 'group.admins': [updated.members[0].identity_id] } });
+    }
+    if ((updated.members || []).length) await this.#systemMessage(group._id, `${me.neighbour?.display_name || 'Someone'} left.`);
+    return { left: true };
+  }
+
+  /** PUT /neighbour/groups/:id/admins/:handle { admin: true|false } (admins). */
+  async setGroupAdmin(actor, groupId, handle, body = {}) {
+    const me = await this.context(actor);
+    if (typeof body.admin !== 'boolean') throw ApiError.badRequest('Choose yes or no.', { admin: 'expected true or false' });
+    const group = await this.#findGroup(me, groupId, { admin: true });
+    const person = await this.#personByHandle(handle);
+    if (!person || !memberOf(group, person._id)) throw ApiError.notFound('This person is not in the group.', 'PERSON_NOT_FOUND');
+    if (!body.admin && (group.group?.admins || []).length <= 1 && String(person._id) === String(me._id)) {
+      throw ApiError.badRequest('Make someone else an admin first.', { admin: 'the group needs an admin' });
+    }
+    await ChatConversation.updateOne({ _id: group._id }, body.admin ? { $addToSet: { 'group.admins': person._id } } : { $pull: { 'group.admins': person._id } });
+    return this.#conversationFor(me, String(group._id), {});
+  }
+
+  /* --------------------------------- posts --------------------------------- */
+
+  #serializePost(post, meId, author) {
+    return {
+      id: String(post._id),
+      body: post.body,
+      service: post.service || '',
+      media: post.media_url ? { kind: post.media_kind, type: post.media_type, size: post.media_size, url: postMediaPath(post._id) } : null,
+      author: publicPerson(author),
+      mine: String(post.author_identity_id) === String(meId),
+      created_at: post.created_at,
+    };
+  }
+
+  /** GET /neighbour/posts?q=&mine=1&page=: newest first, without blocked people. */
+  async listPosts(actor, query = {}) {
+    const me = await this.context(actor);
+    const page = Math.min(Math.max(Number.parseInt(query.page, 10) || 1, 1), 50);
+    const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 20, 1), 50);
+    const filter = { status: 'active', deleted_at: null };
+    if (query.mine === '1' || query.mine === 'true') {
+      filter.author_identity_id = me._id;
+    } else {
+      const blocks = await NeighbourBlock.find({ $or: [{ blocker_identity_id: me._id }, { blocked_identity_id: me._id }] }).lean();
+      const hidden = blocks.map((b) => (String(b.blocker_identity_id) === String(me._id) ? b.blocked_identity_id : b.blocker_identity_id));
+      if (hidden.length) filter.author_identity_id = { $nin: hidden };
+    }
+    const q = searchName(cleanText(query.q)).slice(0, 60);
+    if (q) filter.search = { $regex: escapeRegex(q) };
+    const [rows, total] = await Promise.all([
+      NeighbourPost.find(filter).sort({ created_at: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      NeighbourPost.countDocuments(filter),
+    ]);
+    const authors = new Map((await AccountIdentity.find({ _id: { $in: rows.map((r) => r.author_identity_id) } }).lean()).map((p) => [String(p._id), p]));
+    return {
+      posts: rows.map((row) => this.#serializePost(row, me._id, authors.get(String(row.author_identity_id)) || null)),
+      meta: { page, limit, total },
+    };
+  }
+
+  /** POST /neighbour/posts { body, service? } + optional `media` (photo or short video). */
+  async createPost(actor, body = {}, file = null) {
+    const me = await this.context(actor);
+    if (me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > now()) {
+      throw ApiError.forbidden('You can\'t post for now because of a report.', 'NEIGHBOUR_RESTRICTED');
+    }
+    const text = cleanText(body.body).trim().replace(/\n{3,}/g, '\n\n');
+    if (text.length < 3) throw ApiError.badRequest('Say what you need (at least 3 characters).', { body: 'expected at least 3 characters' });
+    if (text.length > POST_MAX_LENGTH) throw ApiError.badRequest(`Posts can be at most ${POST_MAX_LENGTH} characters.`, { body: `expected at most ${POST_MAX_LENGTH} characters` });
+    const service = cleanText(body.service).replace(/\s+/g, ' ').trim();
+    if (service.length > 40) throw ApiError.badRequest('The service can be at most 40 characters.', { service: 'expected at most 40 characters' });
+    const recent = await NeighbourPost.countDocuments({ author_identity_id: me._id, created_at: { $gt: new Date(Date.now() - 60 * 60 * 1000) } });
+    if (recent >= POSTS_PER_HOUR) throw ApiError.tooMany('You posted a lot this hour. Try again later.', 'NEIGHBOUR_POST_LIMITED');
+    const post = await NeighbourPost.create({
+      author_identity_id: me._id,
+      body: text,
+      service,
+      search: searchName(`${service} ${text}`),
+      ...(file ? { media_url: privateRef(file.filename), media_kind: kindOfFile(file.mimetype), media_type: file.mimetype, media_size: file.size } : {}),
+    });
+    return { post: this.#serializePost(post.toObject(), me._id, me) };
+  }
+
+  /** DELETE /neighbour/posts/:id: the author only. */
+  async deletePost(actor, postId) {
+    const me = await this.context(actor);
+    parseObjectId(postId, 'post_id');
+    const result = await NeighbourPost.updateOne({ _id: postId, author_identity_id: me._id, deleted_at: null }, { $set: { deleted_at: now() } });
+    if (!result.matchedCount) throw ApiError.notFound('Post not found.', 'POST_NOT_FOUND');
+    return { deleted: true };
+  }
+
+  /** The photo or video of a post, for signed-in people who can see the post. */
+  async postMedia(actor, postId) {
+    const me = await this.context(actor);
+    parseObjectId(postId, 'post_id');
+    const post = await NeighbourPost.findOne({ _id: postId, deleted_at: null, status: 'active' }).lean();
+    const filePath = post ? privateFilePath(post.media_url) : null;
+    if (!filePath) throw ApiError.notFound('File not found.', 'FILE_NOT_FOUND');
+    const blocks = await blockState(me._id, post.author_identity_id);
+    if (blocks.blockedMe || blocks.blockedByMe) throw ApiError.notFound('File not found.', 'FILE_NOT_FOUND');
+    return { filePath, type: post.media_type || 'application/octet-stream', kind: post.media_kind };
+  }
+
   /* ---------------------------- blocks and reports ---------------------------- */
 
   async listBlocked(actor) {
@@ -816,7 +1265,14 @@ class NeighbourService {
     let conversationId = null;
     let messageId = null;
     let snapshot = null;
-    if (body.conversation_id) {
+    let postId = null;
+    if (body.post_id) {
+      parseObjectId(body.post_id, 'post_id');
+      const post = await NeighbourPost.findOne({ _id: body.post_id, author_identity_id: other._id, deleted_at: null }).lean();
+      if (!post) throw ApiError.badRequest('Report one of their posts.', { post_id: 'not their post' });
+      postId = post._id;
+      snapshot = { kind: 'post', body: post.body || '', attachment_name: post.media_kind || '', created_at: post.created_at };
+    } else if (body.conversation_id) {
       const conversation = await this.#findDirect(me, body.conversation_id);
       if (!memberOf(conversation, other._id)) throw ApiError.badRequest('This person is not in that conversation.', { conversation_id: 'not theirs' });
       conversationId = conversation._id;
@@ -833,6 +1289,7 @@ class NeighbourService {
       reported_identity_id: other._id,
       conversation_id: conversationId,
       message_id: messageId,
+      post_id: postId,
       reason: body.reason,
       details,
       reporter_name: me.neighbour?.display_name || '',
@@ -878,6 +1335,7 @@ class NeighbourService {
           reported_restricted_until: person?.neighbour?.restricted_until && new Date(person.neighbour.restricted_until) > now() ? person.neighbour.restricted_until : null,
           reports_against_person: countBy.get(String(row.reported_identity_id)) || 1,
           message: row.message_snapshot,
+          post_id: row.post_id ? String(row.post_id) : null,
           status: row.status,
           action: row.action,
           restricted_until: row.restricted_until,
@@ -902,6 +1360,10 @@ class NeighbourService {
     if (!report) throw ApiError.notFound('Report not found.', 'REPORT_NOT_FOUND');
     if (report.status !== 'open') throw ApiError.conflict('This report was already handled.', 'REPORT_CLOSED');
     const person = await AccountIdentity.findById(report.reported_identity_id).lean();
+    // A reported post can be taken down with any action but dismiss.
+    if (action !== 'dismiss' && report.post_id && body.remove_post === true) {
+      await NeighbourPost.updateOne({ _id: report.post_id }, { $set: { status: 'removed' } });
+    }
 
     let restrictedUntil = null;
     if (action === 'restrict') {
@@ -960,3 +1422,4 @@ class NeighbourService {
 
 module.exports = new NeighbourService();
 module.exports.backfillProfiles = backfillProfiles;
+module.exports.parseServices = parseServices;

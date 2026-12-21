@@ -65,7 +65,7 @@ const SPECS = [
   {
     table: 'customers', collection: 'customers', sample: 'phone_number',
     fields: {
-      name: 'text', phone_number: 'text', profile_image_url: 'text',
+      name: 'text', phone_number: 'text', profile_image_url: 'text', username: 'text', home_app: 'text',
       is_verified: 'bool', is_active: 'bool', last_login_at: 'date',
       last_location: 'json', last_location_accuracy_m: 'num', last_location_at: 'date',
     },

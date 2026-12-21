@@ -26,6 +26,12 @@ const accountIdentitySchema = new mongoose.Schema(
       last_seen_at: { type: Date, default: undefined },
       // Set by an admin after a report: no new messages until then.
       restricted_until: { type: Date, default: undefined },
+      // Services this person offers (plumbing, electrician, ...): up to 5,
+      // and a lower-case copy for search. Shown under "Other services".
+      services: { type: [String], default: undefined },
+      services_search: { type: String, default: undefined },
+      // Signed up through My Neighbour (a My Neighbour account).
+      joined_via_neighbour: { type: Boolean, default: undefined },
     },
   },
   { timestamps }
@@ -51,6 +57,8 @@ accountIdentitySchema.index(
 accountIdentitySchema.index({ 'neighbour.name_search': 1 }, { sparse: true });
 // My Neighbour's list of everyone, most recently active first.
 accountIdentitySchema.index({ 'neighbour.last_seen_at': -1 }, { sparse: true });
+// "Other services": people offering a service.
+accountIdentitySchema.index({ 'neighbour.services_search': 1 }, { sparse: true });
 accountIdentitySchema.index({ host_id: 1 }, { sparse: true });
 
 module.exports = mongoose.model('AccountIdentity', accountIdentitySchema);

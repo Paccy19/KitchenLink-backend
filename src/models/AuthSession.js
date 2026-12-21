@@ -25,7 +25,7 @@ const authSessionSchema = new mongoose.Schema(
     // How the person proved who they were when this device was trusted.
     verified_with: {
       type: String,
-      enum: ['otp', 'password', 'password_2fa', 'phone_otp_password', 'workspace_switch', 'session_upgrade'],
+      enum: ['otp', 'password', 'password_2fa', 'phone_otp_password', 'recovery_code', 'workspace_switch', 'session_upgrade'],
       required: true,
     },
     // 'web': renewed through the HttpOnly cookie; 'app': one long bearer token (mobile apps).

@@ -210,9 +210,21 @@ class CustomerErasureService {
         {
           $set: { customer_id: null, ...(host && String(identity.host_id) === String(host._id) ? { host_id: null } : {}) },
           // My Neighbour: their name and username go too (a new profile is made from what is left).
-          $unset: { 'neighbour.display_name': 1, 'neighbour.name_search': 1, 'neighbour.username': 1 },
+          $unset: {
+            'neighbour.display_name': 1, 'neighbour.name_search': 1, 'neighbour.username': 1,
+            'neighbour.services': 1, 'neighbour.services_search': 1, 'neighbour.joined_via_neighbour': 1,
+          },
         }
       );
+      // Their My Neighbour posts are taken down (photos and videos with them).
+      const { NeighbourPost } = require('../models');
+      const { privateFilePath } = require('../utils/uploads');
+      for (const post of await NeighbourPost.find({ author_identity_id: identity._id, media_url: { $type: 'string' } }).select('media_url').lean()) {
+        const file = privateFilePath(post.media_url);
+        if (file) await require('fs').promises.unlink(file).catch(() => null);
+      }
+      await NeighbourPost.updateMany({ author_identity_id: identity._id, media_url: { $type: 'string' } }, { $set: { media_url: null, media_kind: null, media_type: null } });
+      await NeighbourPost.updateMany({ author_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), body: ERASED_TEXT, service: '', search: '' } });
       await WorkspaceMembership.deleteMany({
         identity_id: identity._id,
         $or: [{ workspace_type: 'customer', workspace_id: id }, ...(host ? [{ workspace_type: 'host', workspace_id: host._id }] : [])],
@@ -240,7 +252,11 @@ class CustomerErasureService {
           erased_at: now,
           erased_by: admin?._id || null,
         },
-        $unset: { email: '', email_verified_at: '', pending_email: '', pending_phone_number: '', last_location: '' },
+        $unset: {
+          email: '', email_verified_at: '', pending_email: '', pending_phone_number: '', last_location: '',
+          // Username + password sign-in and the recovery code.
+          username: '', password_hash: '', password_set_at: '', recovery_code_hash: '', recovery_code_created_at: '', home_app: '',
+        },
       }
     );
 

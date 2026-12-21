@@ -3,7 +3,7 @@ const timestamps = require('./timestamps');
 
 const { ObjectId } = mongoose.Schema.Types;
 
-const MESSAGE_KINDS = ['text', 'image', 'file', 'location', 'quotation', 'system'];
+const MESSAGE_KINDS = ['text', 'image', 'file', 'video', 'location', 'quotation', 'system'];
 
 /**
  * One message in a customer–kitchen chat (see ChatConversation).
@@ -13,6 +13,7 @@ const MESSAGE_KINDS = ['text', 'image', 'file', 'location', 'quotation', 'system
  *   quotation a kitchen's formal quotation was submitted (`quotation_id`)
  *   system    a status note written by the platform (author_role 'system')
  *   file      a document (PDF) in a direct chat (My Neighbour)
+ *   video     a short video in a direct or group chat (My Neighbour)
  * Direct chats (My Neighbour): author_role 'member', author_identity_id the
  * person; their photos and files are private (`private:<file>`), served only
  * to the chat's two people.

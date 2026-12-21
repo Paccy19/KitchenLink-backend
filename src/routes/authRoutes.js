@@ -23,6 +23,16 @@ router.post('/auth/verify-otp', authLimit, authController.verifyOtp);
 router.post('/auth/login/send-otp', authLimit, authController.sendUnifiedLoginOtp);
 router.post('/auth/login/verify-otp', authLimit, authController.verifyUnifiedLoginOtp);
 router.get('/auth/me', requireAuth, authController.me);
+// Username (or phone) + password, My Neighbour sign-up, and the ways back in.
+const customerLoginService = require('../services/customerLoginService');
+const signupLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, code: 'SIGNUP_RATE_LIMITED', message: 'Too many new accounts from this network. Try again later.' });
+router.post('/auth/neighbour/register', authLimit, signupLimit, asyncHandler(async (req, res) => res.status(201).json(await customerLoginService.registerNeighbour(req.body || {}))));
+router.post('/auth/password-login', authLimit, asyncHandler(async (req, res) => res.json(await customerLoginService.passwordLogin(req.body || {}))));
+router.post('/auth/password-reset/send-code', authLimit, asyncHandler(async (req, res) => res.json(await customerLoginService.sendResetCode(req.body || {}))));
+router.post('/auth/password-reset', authLimit, asyncHandler(async (req, res) => res.json(await customerLoginService.resetPassword(req.body || {}))));
+router.post('/auth/recover', authLimit, asyncHandler(async (req, res) => res.json(await customerLoginService.recover(req.body || {}))));
+router.put('/auth/me/login', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await customerLoginService.updateLogin(req.customer, req.body || {}, req.tokenPayload))));
+router.post('/auth/me/recovery-code', authLimit, requireAuth, asyncHandler(async (req, res) => res.json(await customerLoginService.regenerateRecovery(req.customer, req.body || {}))));
 // Sign out: this device, or every device (the token stops working at once).
 const customerSessions = sessionHandlers(Customer, 'customer', { onSignedOut: (req, options) => sessionService.clearCookieAfterSignOut('customer', req, options) });
 router.post('/auth/logout', requireAuth, customerSessions.logout);

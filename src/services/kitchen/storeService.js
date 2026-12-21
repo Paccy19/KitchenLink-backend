@@ -647,7 +647,7 @@ class StoreService {
 
   async storefront(vendorId, query = {}) {
     await moduleService.assertActive(vendorId, 'store', { audience: 'public' });
-    const vendor = await Vendor.findById(vendorId).select('name logo_url image_url vendor_type').lean();
+    const vendor = await Vendor.findById(vendorId).select('name vendor_type banner_image_url profile_image_url neighborhood rating is_open').lean();
     if (!vendor) throw ApiError.notFound('Kitchen not found.', 'VENDOR_NOT_FOUND');
     const filter = { vendor_id: vendorId, deleted_at: null, status: 'published' };
     if (query.category_id) filter.category_id = oid(query.category_id, 'category_id');
@@ -663,7 +663,18 @@ class StoreService {
     const catMap = new Map(categories.map((c) => [String(c._id), c]));
     const used = new Set((await Product.distinct('category_id', { vendor_id: vendorId, deleted_at: null, status: 'published' })).map(String));
     return {
-      vendor: { id: String(vendor._id), name: vendor.name, vendor_type: vendor.vendor_type, service: require('../../config/vendorTypes').serviceOf(vendor.vendor_type) },
+      vendor: {
+        id: String(vendor._id),
+        name: vendor.name,
+        vendor_type: vendor.vendor_type,
+        service: require('../../config/vendorTypes').serviceOf(vendor.vendor_type),
+        // The shop's pictures, for the page header (like a kitchen's page).
+        banner_image_url: vendor.banner_image_url || null,
+        avatar_url: vendor.profile_image_url || null,
+        neighborhood: vendor.neighborhood || null,
+        rating: vendor.rating || 0,
+        is_open: vendor.is_open !== false,
+      },
       categories: categories.filter((c) => used.has(String(c._id))).map((c) => ({ id: String(c._id), name: c.name })),
       products: products.map((p) => serializeProduct(p, { categories: catMap })),
     };
