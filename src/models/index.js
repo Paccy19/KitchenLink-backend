@@ -83,6 +83,7 @@ const ParticipantAttendance = require('./ParticipantAttendance');
 const ProductCategory = require('./ProductCategory');
 const Product = require('./Product');
 const SavedReport = require('./SavedReport');
+const VendorConsentRequest = require('./VendorConsentRequest');
 const AccountIdentity = require('./AccountIdentity');
 const NeighbourBlock = require('./NeighbourBlock');
 const NeighbourReport = require('./NeighbourReport');
@@ -105,6 +106,7 @@ module.exports = {
   ProductCategory,
   Product,
   SavedReport,
+  VendorConsentRequest,
   AccountIdentity,
   NeighbourBlock,
   NeighbourReport,

@@ -15,13 +15,12 @@ const settlementService = require('./settlementService');
 const orderNotifications = require('./orderNotifications');
 const notificationService = require('./notificationService');
 const vendorCategoryService = require('./vendorCategoryService');
+const vendorConsentService = require('./vendorConsentService');
 const {
   VENDOR_TYPES,
   parseVendorType,
   parseVendorTypeFilter,
   vendorTypeLabel,
-  isTypeLocked,
-  nationwideFor,
   assertSameService,
 } = require('../config/vendorTypes');
 
@@ -223,18 +222,24 @@ class AdminVendorService {
     if (decision && !requested) {
       throw ApiError.conflict('This vendor has no pending type change request.', 'NO_TYPE_REQUEST');
     }
-    if (!decision && isTypeLocked(vendor)) {
-      throw ApiError.conflict(
+    // An administrator never sets a kitchen's type: only the kitchen's own
+    // request (approved here) or its acceptance of a proposal
+    // (vendorConsentService) changes it.
+    if (!decision) {
+      throw ApiError.forbidden(
         requested
-          ? `This kitchen is approved, so its type only changes through its request. Approve or decline the request to become ${vendorTypeLabel(requested)}.`
-          : 'This kitchen is approved, so its type can only change when the vendor asks for it from their profile.',
-        'VENDOR_TYPE_LOCKED'
+          ? `A kitchen's type changes only with its agreement. This kitchen asked to become ${vendorTypeLabel(requested)}: approve or decline that request.`
+          : "A kitchen's type changes only with its agreement. Send the kitchen a proposal: it accepts or rejects it.",
+        'CONSENT_REQUIRED'
       );
     }
     const note = parseOptionalText(body.reason, { field: 'reason', max: 300 }) || '';
-    const nextType =
-      decision === 'reject' ? vendor.vendor_type : decision === 'approve' ? requested : parseVendorType(body.vendor_type);
+    const nextType = decision === 'approve' ? requested : vendor.vendor_type;
     assertSameService(vendor.vendor_type, nextType);
+    if (nextType !== vendor.vendor_type) {
+      // The type no longer decides nationwide events: keep its current state.
+      await vendorConsentService.recordConsentIfMissing(vendor);
+    }
 
     let updated = await vendorRepository.update(vendorId, {
       vendor_type: nextType,
@@ -242,6 +247,7 @@ class AdminVendorService {
     });
     // Food categories follow the type: the new type's defaults replace the old.
     if (nextType !== vendor.vendor_type) {
+      await vendorConsentService.closeOutdated(vendorId, 'vendor_type', 'The kitchen type changed through the kitchen’s own request.');
       await vendorCategoryService.reassign(vendorId, nextType);
       updated = await vendorRepository.findById(vendorId);
     }
@@ -277,49 +283,17 @@ class AdminVendorService {
   }
 
   /**
-   * Nationwide (orders anywhere in Rwanda, delivering far orders itself):
-   * `enabled` true/false sets it for this kitchen; null goes back to its type's
-   * default (Caterers on, others off).
+   * PATCH /admin/vendors/:vendorId/nationwide: refused. Taking part in
+   * nationwide events is the kitchen's choice: an administrator invites
+   * (POST /admin/vendors/:vendorId/consent-requests) and the kitchen accepts,
+   * declines, or later withdraws.
    */
-  async setNationwide(vendorId, body = {}, admin, req) {
+  async setNationwide(vendorId) {
     parseObjectId(vendorId, 'vendor_id');
-    const vendor = await vendorRepository.findById(vendorId);
-    if (!vendor) throw ApiError.notFound('Vendor not found.', 'VENDOR_NOT_FOUND');
-    const enabled = body.enabled;
-    if (enabled !== true && enabled !== false && enabled !== null) {
-      throw ApiError.badRequest('enabled must be true, false or null.', { enabled: 'expected true, false or null (type default)' });
-    }
-
-    const before = nationwideFor(vendor).enabled;
-    const updated = await vendorRepository.update(vendorId, { 'nationwide.admin_setting': enabled });
-    const after = nationwideFor(updated).enabled;
-
-    if (before !== after) {
-      runInBackground('adminVendorService: notifyVendor', notificationService
-        .notifyVendor(vendorId, {
-          type: 'account_update',
-          title: after ? 'You can now serve customers nationwide' : 'Nationwide orders switched off',
-          body: after
-            ? "Customers anywhere in Rwanda can now order from you. Orders beyond the delivery workers' range are yours to bring, for your own travel fee. Check it in Profile → Nationwide events."
-            : "Your kitchen now takes delivery orders only within the delivery workers' range.",
-          link: '/vendor-dashboard/profile',
-          data: { nationwide: after },
-        }));
-    }
-
-    await adminActionLogService.record(
-      admin,
-      {
-        action: 'vendor.nationwide_changed',
-        target_type: 'vendor',
-        target_id: vendorId,
-        target_label: vendor.name,
-        metadata: { from: before, to: after, setting: enabled === null ? 'type default' : enabled ? 'on' : 'off' },
-      },
-      req
+    throw ApiError.forbidden(
+      'Nationwide events are the kitchen’s choice. Invite the kitchen instead: it starts only if the kitchen accepts.',
+      'CONSENT_REQUIRED'
     );
-
-    return { vendor: serializeAdminVendor(updated) };
   }
 
   async counts() {

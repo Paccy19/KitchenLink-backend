@@ -422,21 +422,53 @@ function orderingRulesFor(vendor) {
 /**
  * Nationwide kitchens take orders anywhere in Rwanda. Beyond the platform
  * delivery range (admin rule) they bring the food themselves and charge their
- * own travel fee. Caterers are nationwide by type; an admin can switch it on
- * or off for any kitchen (`nationwide.admin_setting`, null = type default).
+ * own travel fee.
+ *
+ * Taking part is the kitchen's choice (services/vendorConsentService.js): an
+ * administrator invites, the kitchen accepts (`opted_in`) or declines, and can
+ * withdraw later (`opted_out`). `nationwide.consent.status`:
+ * - opted_in: on, the kitchen agreed;
+ * - opted_out / not_given: off;
+ * - legacy_unconfirmed: on since before consent was asked (an admin switch or
+ *   the Caterer type default); kept on, flagged for review until the kitchen
+ *   confirms or withdraws;
+ * - missing (not yet recorded, see scripts/recordNationwideConsent.js): the
+ *   old rule, flagged the same way.
+ * Caterers are suggested for it (`by_type`) but no longer switched on by type.
  */
 const NATIONWIDE_TYPES = ['caterer'];
+const NATIONWIDE_CONSENT_STATUSES = ['opted_in', 'opted_out', 'not_given', 'legacy_unconfirmed'];
 const TRAVEL_FEE_DEFAULTS = { base_fee_rwf: 5000, per_km_rwf: 300 };
 const TRAVEL_FEE_RANGES = { base_fee_rwf: [0, 500000], per_km_rwf: [0, 5000] };
+
+/** The rule before consent existed: an admin's switch, else on for Caterers. */
+function legacyNationwideEnabled(vendor) {
+  const own = vendor?.nationwide || {};
+  const byType = NATIONWIDE_TYPES.includes(toVendorTypeCode(vendor?.vendor_type));
+  return typeof own.admin_setting === 'boolean' ? own.admin_setting : byType;
+}
 
 function nationwideFor(vendor) {
   const own = vendor?.nationwide || {};
   const byType = NATIONWIDE_TYPES.includes(toVendorTypeCode(vendor?.vendor_type));
-  const adminSetting = typeof own.admin_setting === 'boolean' ? own.admin_setting : null;
+  const recorded = NATIONWIDE_CONSENT_STATUSES.includes(own.consent?.status) ? own.consent.status : null;
+  const legacy = legacyNationwideEnabled(vendor);
+  const status = recorded || (legacy ? 'legacy_unconfirmed' : 'not_given');
+  const enabled = status === 'opted_in' || status === 'legacy_unconfirmed';
+  // Where the current state comes from: the kitchen's own answer, or (from before consent) an admin or the type.
+  const source = status === 'opted_in' || status === 'opted_out' ? 'vendor' : status === 'legacy_unconfirmed' ? (typeof own.admin_setting === 'boolean' ? 'admin' : 'type') : 'none';
   return {
-    enabled: adminSetting ?? byType,
-    source: adminSetting === null ? 'type' : 'admin',
+    enabled,
+    source,
     by_type: byType,
+    consent: {
+      status,
+      // On without the kitchen having agreed: needs the kitchen's confirmation.
+      needs_review: status === 'legacy_unconfirmed',
+      at: own.consent?.at ?? null,
+      by: own.consent?.by?.name ? { type: own.consent.by.type, name: own.consent.by.name } : null,
+      request_id: own.consent?.request_id ? String(own.consent.request_id) : null,
+    },
     travel_base_fee_rwf: own.travel_base_fee_rwf ?? TRAVEL_FEE_DEFAULTS.base_fee_rwf,
     travel_per_km_rwf: own.travel_per_km_rwf ?? TRAVEL_FEE_DEFAULTS.per_km_rwf,
   };
@@ -615,6 +647,8 @@ module.exports = {
   vendorTypeLabel,
   orderingRulesFor,
   nationwideFor,
+  legacyNationwideEnabled,
+  NATIONWIDE_CONSENT_STATUSES,
   travelFeeFor,
   TRAVEL_FEE_RANGES,
   parseVendorType,

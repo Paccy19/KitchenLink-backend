@@ -130,6 +130,8 @@ class VendorAuthService {
       ...(email ? { email } : {}),
       name,
       vendor_type: vendorType,
+      // Nationwide events need the kitchen's own agreement later, whatever the type.
+      nationwide: { consent: { status: 'not_given' } },
       owner_name: ownerName,
       description,
       phone,

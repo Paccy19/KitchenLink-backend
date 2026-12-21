@@ -42,7 +42,8 @@ DROP TABLE IF EXISTS
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
   staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks,
   kitchenmodulestates, platformmodulesettings, programmes, cohorts, programmeapplications, participants,
-  participantattendances, productcategories, products, savedreports
+  participantattendances, productcategories, products, savedreports,
+  vendorconsentrequests
 CASCADE;
 
 -- ============================================================================
@@ -1288,6 +1289,19 @@ CREATE TABLE savedreports (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX savedreports_vendor_idx ON savedreports (vendor_id, created_at DESC);
+
+-- Changes that need a kitchen's consent (vendor type, nationwide events):
+-- the request, the answer and every step (doc.events). Never rewritten in Mongo.
+CREATE TABLE vendorconsentrequests (
+  _id         CHAR(24) PRIMARY KEY,
+  vendor_id   CHAR(24)    NOT NULL,
+  kind        TEXT        NOT NULL,
+  status      TEXT        NOT NULL,
+  doc         JSONB       NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX vendorconsentrequests_vendor_idx ON vendorconsentrequests (vendor_id, created_at DESC);
 
 -- ============================================================================
 -- FOREIGN KEYS (all deferred -> any insert order works)
