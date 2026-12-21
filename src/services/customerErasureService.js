@@ -207,7 +207,11 @@ class CustomerErasureService {
     if (identity) {
       await AccountIdentity.updateOne(
         { _id: identity._id },
-        { $set: { customer_id: null, ...(host && String(identity.host_id) === String(host._id) ? { host_id: null } : {}) } }
+        {
+          $set: { customer_id: null, ...(host && String(identity.host_id) === String(host._id) ? { host_id: null } : {}) },
+          // My Neighbour: their name and username go too (a new profile is made from what is left).
+          $unset: { 'neighbour.display_name': 1, 'neighbour.name_search': 1, 'neighbour.username': 1 },
+        }
       );
       await WorkspaceMembership.deleteMany({
         identity_id: identity._id,

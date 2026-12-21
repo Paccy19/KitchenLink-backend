@@ -132,6 +132,32 @@ const taxiDriverUpload = multer({
 });
 
 /**
+ * My Neighbour message attachment: one photo or PDF, always private (served
+ * only to the chat's two people).
+ */
+const chatAttachmentUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      try {
+        cb(null, ensurePrivateUploadsDir());
+      } catch (error) {
+        cb(error);
+      }
+    },
+    filename: (req, file, cb) => {
+      const ext = EXT_BY_MIME[file.mimetype] || '';
+      cb(null, `chat-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);
+    },
+  }),
+  limits: { fileSize: config.vendor.uploads.maxDocumentSizeBytes, files: 1, ...TEXT_LIMITS },
+  fileFilter: (req, file, cb) => {
+    if (file.fieldname !== 'file') return cb(ApiError.badRequest(`Unexpected file "${file.fieldname}".`, { [file.fieldname]: 'not accepted' }));
+    if (!config.vendor.uploads.documentMimeTypes.includes(file.mimetype)) return reject(cb, config.vendor.uploads.documentMimeTypes);
+    return cb(null, true);
+  },
+});
+
+/**
  * After multer saved the files: each file's real content (its first bytes)
  * must match the type the uploader claimed, so e.g. a script or web page
  * labelled "image/png" is refused. Every file of the request is deleted when
@@ -178,4 +204,5 @@ module.exports.uploadsDir = uploadsDir;
 module.exports.documents = withContentCheck(documentUpload);
 module.exports.registration = withContentCheck(registrationUpload);
 module.exports.taxiDriver = withContentCheck(taxiDriverUpload);
+module.exports.chatAttachment = withContentCheck(chatAttachmentUpload);
 module.exports.TAXI_PRIVATE_FIELDS = TAXI_PRIVATE_FIELDS;

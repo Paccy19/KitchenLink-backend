@@ -107,6 +107,7 @@ router.use('/payments', require('./paymentWebhookRoutes'));
 router.use('/notifications', notificationRoutes);
 router.use('/support', customerSupportRoutes);
 router.use('/chats', customerChatRoutes);
+router.use('/neighbour', require('./neighbourRoutes'));
 router.use('/special-deliveries', customerSpecialDeliveryRoutes);
 router.use('/taxi', require('./taxiRoutes'));
 router.use('/driver/auth', driverAuthRoutes);

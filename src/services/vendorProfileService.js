@@ -198,6 +198,11 @@ class VendorProfileService {
     const updated = await vendorRepository.update(vendor._id, {
       vendor_type_request: { vendor_type: requested, reason, requested_at: new Date() },
     });
+    // Admin approval switched off: the new type applies straight away.
+    if (!require('./approvalSettingsService').required()) {
+      await require('./adminVendorService').setType(String(vendor._id), { decision: 'approve' }, null);
+      return { vendor: serializeVendorAccount(await vendorRepository.findById(vendor._id)) };
+    }
     const because = reason ? `: "${reason}"` : '.';
     runInBackground('vendorProfileService: notifyAdmin', notificationService
       .notifyAdmin({

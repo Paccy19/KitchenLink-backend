@@ -3,7 +3,7 @@ const config = require('../config');
 const ApiError = require('../utils/ApiError');
 const { revokeAllSessions } = require('../utils/sessions');
 const { Vendor, KitchenStaff, KitchenModuleState } = require('../models');
-const { parseSellerService, serviceOf, typeCodesFor, vendorTypeLabel } = require('../config/vendorTypes');
+const { parseSellerService, serviceOf, typeCodesFor, vendorTypeLabel, listingOf, listedTypeCodes } = require('../config/vendorTypes');
 const kitchenAccess = require('./kitchen/accessService');
 const kitchenActivity = require('./kitchen/activityService');
 const { NAME_MAX_LENGTH, capitalizeName, normalizePhone, parseDeliveryLocation } = require('../utils/validators');
@@ -30,6 +30,7 @@ const otpGuardService = require('./otpGuardService');
 const { identifierFrom } = require('../utils/identifier');
 const notificationService = require('./notificationService');
 const { assertVendorNotBlocked } = require('../utils/vendorAccess');
+const approvalSettingsService = require('./approvalSettingsService');
 
 const serializeStaffSelf = (staff) => ({
   id: String(staff._id),
@@ -62,7 +63,14 @@ class VendorAuthService {
     );
     const vendorType = parseVendorType(body.vendor_type);
     // The service the seller chose first (Food or Groceries) must match the type.
-    if (body.service !== undefined && body.service !== null && body.service !== '') {
+    // 'shop' is a Marketplace shop: the kitchen store on its own, no kitchen needed.
+    if (String(body.service || '').trim().toLowerCase() === 'shop') {
+      if (listingOf(vendorType) !== 'marketplace') {
+        throw ApiError.badRequest(`${vendorTypeLabel(vendorType)} is not a shop.`, {
+          vendor_type: `expected one of: ${listedTypeCodes('marketplace').join(', ')}`,
+        });
+      }
+    } else if (body.service !== undefined && body.service !== null && body.service !== '') {
       const service = parseSellerService(body.service);
       if (serviceOf(vendorType) !== service) {
         throw ApiError.badRequest(`${vendorTypeLabel(vendorType)} is not a ${service === 'grocery' ? 'grocery' : 'food'} business.`, {
@@ -138,8 +146,9 @@ class VendorAuthService {
       operating_hours: operatingHours,
       payment_information: paymentInformation,
       verification_documents: documents,
-      verification_status: 'pending',
-      is_active: false,
+      // Waits for an admin only while admin approval is switched on (Settings → Approvals).
+      verification_status: approvalSettingsService.required() ? 'pending' : 'approved',
+      is_active: !approvalSettingsService.required(),
       // Closed (hidden from the map) until the vendor opens the store.
       is_open: false,
       delivery_available: true,
@@ -148,7 +157,7 @@ class VendorAuthService {
       ...(bannerImageUrl ? { banner_image_url: bannerImageUrl } : {}),
     });
 
-    // A grocery shop sells through its store: switched on from the start.
+    // A grocery shop or a Marketplace shop sells through its store: switched on from the start.
     if (serviceOf(vendorType) === 'grocery') {
       await KitchenModuleState.updateOne(
         { vendor_id: vendor._id },
@@ -160,8 +169,10 @@ class VendorAuthService {
     runInBackground('vendorAuthService: notifyAdmin', notificationService
       .notifyAdmin({
         type: 'vendor_application',
-        title: 'New vendor application',
-        body: `${name} (${vendorType}) applied to join the marketplace and needs verification.`,
+        title: vendor.verification_status === 'pending' ? 'New vendor application' : 'New vendor joined',
+        body: vendor.verification_status === 'pending'
+          ? `${name} (${vendorType}) applied to join the marketplace and needs verification.`
+          : `${name} (${vendorType}) joined the marketplace (admin approval is switched off).`,
         link: `/admin-dashboard/vendors?vendor=${vendor._id}`,
         data: { vendor_id: String(vendor._id), vendor_name: name },
       }));

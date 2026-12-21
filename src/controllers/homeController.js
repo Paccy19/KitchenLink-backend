@@ -79,9 +79,12 @@ const search = asyncHandler(async (req, res) => {
  */
 const services = asyncHandler(async (req, res) => {
   const config = require('../config');
-  const { SERVICES, typeCodesFor } = require('../config/vendorTypes');
+  const { SERVICES, listedTypeCodes } = require('../config/vendorTypes');
   const { Vendor } = require('../models');
-  const groceryShops = await Vendor.countDocuments({ vendor_type: { $in: typeCodesFor('grocery') }, is_active: true, deleted_at: null });
+  const [groceryShops, shops] = await Promise.all([
+    Vendor.countDocuments({ vendor_type: { $in: listedTypeCodes('groceries') }, is_active: true, deleted_at: null }),
+    Vendor.countDocuments({ vendor_type: { $in: listedTypeCodes('marketplace') }, is_active: true, deleted_at: null }),
+  ]);
   res.json({
     services: [...SERVICES.map((service) => ({
       ...service,
@@ -89,8 +92,8 @@ const services = asyncHandler(async (req, res) => {
       status: service.code === 'taxi' && !config.services.taxiEnabled ? 'coming_soon' : 'open',
       ...(service.code === 'grocery' ? { seller_count: groceryShops } : {}),
     })),
-      // The fourth service: kitchens' store products (not a kind of seller).
-      { code: 'marketplace', label: 'Marketplace', seller_label: 'Kitchen store', description: 'Products from kitchen stores, ordered like a meal.', available: true, status: 'open' },
+      // The fourth service: products from shops and from kitchens' stores.
+      { code: 'marketplace', label: 'Marketplace', seller_label: 'Shop', description: 'Products from shops and kitchen stores.', available: true, status: 'open', seller_count: shops },
     ],
   });
 });

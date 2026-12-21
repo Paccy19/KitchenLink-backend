@@ -29,6 +29,7 @@ const VendorOffer = require('./VendorOffer');
 const ChatConversation = require('./ChatConversation');
 const ChatMessage = require('./ChatMessage');
 const BankSettings = require('./BankSettings');
+const ApprovalSettings = require('./ApprovalSettings');
 const DeliveryFeeSettings = require('./DeliveryFeeSettings');
 const DispatchSettings = require('./DispatchSettings');
 const OtpGuard = require('./OtpGuard');
@@ -84,6 +85,8 @@ const Product = require('./Product');
 const SavedReport = require('./SavedReport');
 const VendorConsentRequest = require('./VendorConsentRequest');
 const AccountIdentity = require('./AccountIdentity');
+const NeighbourBlock = require('./NeighbourBlock');
+const NeighbourReport = require('./NeighbourReport');
 const WorkspaceMembership = require('./WorkspaceMembership');
 const Host = require('./Host');
 const HostPartnership = require('./HostPartnership');
@@ -105,6 +108,8 @@ module.exports = {
   SavedReport,
   VendorConsentRequest,
   AccountIdentity,
+  NeighbourBlock,
+  NeighbourReport,
   WorkspaceMembership,
   Host,
   HostPartnership,
@@ -152,6 +157,7 @@ module.exports = {
   ChatConversation,
   ChatMessage,
   BankSettings,
+  ApprovalSettings,
   DeliveryFeeSettings,
   DispatchSettings,
   OtpGuard,

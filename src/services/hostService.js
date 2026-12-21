@@ -56,6 +56,8 @@ class HostService {
           rejection_reason: '',
         },
       });
+      // Admin approval switched off: approved straight away (Settings → Approvals).
+      if (!require('./approvalSettingsService').required()) await this.approve(null, String(existing._id), 'approved');
       return this.serializeExisting(await Host.findById(existing._id));
     }
 
@@ -80,6 +82,11 @@ class HostService {
       status: 'pending',
     });
     await AccountIdentity.updateOne({ _id: identity._id, host_id: null }, { $set: { host_id: host._id } });
+    // Admin approval switched off: approved straight away (Settings → Approvals).
+    if (!require('./approvalSettingsService').required()) {
+      await this.approve(null, String(host._id), 'approved');
+      return this.serializeExisting(await Host.findById(host._id));
+    }
     return this.serializeExisting(host);
   }
 
@@ -114,7 +121,7 @@ class HostService {
     const update = { status };
     if (status === 'approved') {
       update.approved_at = new Date();
-      update.approved_by = admin._id;
+      update.approved_by = admin?._id || null;
       update.rejection_reason = '';
     }
     if (status === 'rejected') {
@@ -300,6 +307,40 @@ class HostService {
     };
   }
 
+  /**
+   * GET /host/businesses?q= — kitchens, grocery shops and Marketplace shops a
+   * host can ask to partner with (live, by name). Each says what kind it is.
+   */
+  async searchBusinesses(customer, query = {}) {
+    const host = await this.forCustomer(customer);
+    if (!host || host.status !== 'approved') throw ApiError.forbidden('Only an approved host can look for partners.', 'HOST_NOT_APPROVED');
+    const q = String(query.q || '').trim().slice(0, 60);
+    if (q.length < 2) throw ApiError.badRequest('Type at least 2 letters of a name.', { q: 'expected at least 2 characters' });
+    const { escapeRegex } = require('../utils/regex');
+    const { sellerKindOf, vendorTypeLabel } = require('../config/vendorTypes');
+    const taken = await HostPartnership.find({ host_id: host._id, status: { $in: ['active', 'pending_host', 'pending_vendor'] } }).select('vendor_id').lean();
+    const vendors = await Vendor.find({
+      _id: { $nin: taken.map((p) => p.vendor_id) },
+      name: { $regex: escapeRegex(q), $options: 'i' },
+      is_active: true,
+      deleted_at: null,
+    })
+      .select('name vendor_type neighborhood logo_url')
+      .sort({ name: 1 })
+      .limit(20)
+      .lean();
+    return {
+      businesses: vendors.map((v) => ({
+        id: String(v._id),
+        name: v.name,
+        kind: sellerKindOf(v.vendor_type),
+        type_label: vendorTypeLabel(v.vendor_type),
+        neighborhood: v.neighborhood || '',
+        logo_url: v.logo_url || '',
+      })),
+    };
+  }
+
   async listPartnerships({ customer = null, vendor = null, hostId = null } = {}) {
     let filter = {};
     if (customer) {
@@ -312,14 +353,19 @@ class HostService {
       filter.host_id = hostId;
     }
     const partnerships = await HostPartnership.find(filter).sort({ created_at: -1 }).limit(200).lean();
-    const [vendorNames, hostNames] = await Promise.all([
+    const [vendorNames, hostNames, vendorTypes] = await Promise.all([
       namesOf(Vendor, partnerships.map((p) => p.vendor_id)),
       namesOf(Host, partnerships.map((p) => p.host_id)),
+      Vendor.find({ _id: { $in: partnerships.map((p) => p.vendor_id) } }).select('vendor_type').lean(),
     ]);
+    const { sellerKindOf } = require('../config/vendorTypes');
+    const kindOf = new Map(vendorTypes.map((v) => [String(v._id), sellerKindOf(v.vendor_type)]));
     return {
       partnerships: partnerships.map((item) => ({
         ...this.serializePartnership(item),
         vendor_name: vendorNames.get(String(item.vendor_id)) || '',
+        // Kitchen, Grocery shop or Shop: hosts work with all of them.
+        vendor_kind: kindOf.get(String(item.vendor_id)) || 'Kitchen',
         host_name: hostNames.get(String(item.host_id)) || '',
       })),
     };
@@ -437,6 +483,11 @@ class HostService {
       throw new ApiError(400, 'INVALID_EVENT_ACTION', 'Unknown event action.');
     }
     await event.save();
+    // Admin approval switched off: KitchenLink's check is skipped and the host earns now.
+    if (action === 'complete' && !require('./approvalSettingsService').required()) {
+      await this.verifyEvent(null, String(event._id));
+      return { event: this.serializeEvent(await HostEvent.findById(event._id)) };
+    }
     return { event: this.serializeEvent(event) };
   }
 
@@ -447,7 +498,7 @@ class HostService {
     if (event.status !== 'completed_pending_verification') throw ApiError.conflict('Event is not waiting for verification.', 'EVENT_STATUS');
     event.status = 'verified';
     event.verified_at = new Date();
-    event.verified_by = admin._id;
+    event.verified_by = admin?._id || null;
     if (body.actual_attendance != null) event.actual_attendance = Number(body.actual_attendance);
     await event.save();
 
