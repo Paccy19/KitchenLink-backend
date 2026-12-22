@@ -156,6 +156,23 @@ const config = {
       minPayoutRwf: numberFromEnv(process.env.TAXI_MIN_PAYOUT_RWF, 1000),
     },
   },
+  // MY NEIGHBOUR nearby services (barbers, laundry, car wash...): booked and
+  // paid in the app, money held until the job is done (like TAXI).
+  neighbourServices: {
+    // KitchenLink's share of each booking.
+    platformFeePercent: numberFromEnvOrZero(process.env.SERVICE_PLATFORM_FEE_PERCENT, 10),
+    // Cancelling at least this long before the slot is free.
+    freeCancelMinutes: numberFromEnv(process.env.SERVICE_FREE_CANCEL_MINUTES, 60),
+    // Later than that: this share goes to the provider.
+    lateCancelFeePercent: numberFromEnvOrZero(process.env.SERVICE_LATE_CANCEL_FEE_PERCENT, 50),
+    // A booking not paid within this many minutes frees its slot.
+    payWithinMinutes: numberFromEnv(process.env.SERVICE_PAY_WITHIN_MINUTES, 15),
+    // Slots are offered this many days ahead, every `slotStepMinutes`.
+    bookingDaysAhead: numberFromEnv(process.env.SERVICE_BOOKING_DAYS_AHEAD, 14),
+    slotStepMinutes: numberFromEnv(process.env.SERVICE_SLOT_STEP_MINUTES, 30),
+    // Smallest payout a provider can ask for (RWF).
+    minPayoutRwf: numberFromEnv(process.env.SERVICE_MIN_PAYOUT_RWF, 1000),
+  },
   geo: {
     defaultRadiusKm: numberFromEnv(process.env.DEFAULT_RADIUS_KM, 5),
     maxRadiusKm: numberFromEnv(process.env.MAX_RADIUS_KM, 50),

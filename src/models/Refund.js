@@ -23,14 +23,16 @@ const REFUND_STATUSES = ['pending', 'completed', 'failed'];
  *                            had already paid (the order stays active)
  */
 // 'return': products brought back from a finished shop order (one per order; returns add to it while it waits).
-const REFUND_KINDS = ['order_cancelled', 'delivery_fee_adjustment', 'item_unavailable', 'order_change', 'taxi_booking', 'return'];
+const REFUND_KINDS = ['order_cancelled', 'delivery_fee_adjustment', 'item_unavailable', 'order_change', 'taxi_booking', 'neighbour_booking', 'return'];
 
 const refundSchema = new mongoose.Schema(
   {
-    order_id: { type: ObjectId, ref: 'Order', required() { return !this.taxi_booking_id; }, default: null },
+    order_id: { type: ObjectId, ref: 'Order', required() { return !this.taxi_booking_id && !this.neighbour_booking_id; }, default: null },
     // TAXI: money back for a seat (cancelled, no-show remainder or a dispute).
     // `order_number` then holds the booking reference.
     taxi_booking_id: { type: ObjectId, ref: 'TaxiBooking', default: null, index: true },
+    // MY NEIGHBOUR: money back for a service booking (order_number = its reference).
+    neighbour_booking_id: { type: ObjectId, ref: 'NeighbourBooking', index: { sparse: true } },
     kind: { type: String, enum: REFUND_KINDS, default: 'order_cancelled' },
     special_delivery_request_id: { type: ObjectId, ref: 'SpecialDeliveryRequest', default: null },
     order_number: { type: String, default: '' },

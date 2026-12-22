@@ -88,6 +88,9 @@ const AccountIdentity = require('./AccountIdentity');
 const NeighbourBlock = require('./NeighbourBlock');
 const NeighbourReport = require('./NeighbourReport');
 const NeighbourPost = require('./NeighbourPost');
+const NeighbourListing = require('./NeighbourListing');
+const NeighbourBooking = require('./NeighbourBooking');
+const NeighbourProvider = require('./NeighbourProvider');
 const WorkspaceMembership = require('./WorkspaceMembership');
 const Host = require('./Host');
 const HostPartnership = require('./HostPartnership');
@@ -112,6 +115,9 @@ module.exports = {
   NeighbourBlock,
   NeighbourReport,
   NeighbourPost,
+  NeighbourListing,
+  NeighbourBooking,
+  NeighbourProvider,
   WorkspaceMembership,
   Host,
   HostPartnership,

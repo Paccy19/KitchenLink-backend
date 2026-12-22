@@ -4,6 +4,7 @@ const requireIdentityAuth = require('../middleware/requireIdentityAuth');
 const rateLimit = require('../middleware/rateLimit');
 const upload = require('../middleware/upload');
 const neighbourService = require('../services/neighbourService');
+const nearby = require('../services/nearbyServicesService');
 
 /**
  * My Neighbour: people-to-people messages. Any signed-in customer, kitchen or
@@ -21,6 +22,8 @@ const openLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 30, code: 'NEIGHBOU
 const sendLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'CHAT_RATE_LIMITED', message: 'You are sending messages too fast. Wait a moment and try again.', keyBy: byPerson });
 const groupLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, code: 'NEIGHBOUR_GROUP_LIMITED', message: 'Too many group changes. Try again later.', keyBy: byPerson });
 const postLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, code: 'NEIGHBOUR_POST_LIMITED', message: 'Too many posts. Try again later.', keyBy: byPerson });
+const serviceLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, code: 'NEIGHBOUR_SERVICE_LIMITED', message: 'Too many changes. Try again later.', keyBy: byPerson });
+const bookLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, code: 'NEIGHBOUR_BOOKING_LIMITED', message: 'Too many bookings. Try again later.', keyBy: byPerson });
 const reportLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, code: 'NEIGHBOUR_REPORT_LIMITED', message: 'Too many reports. Try again later.', keyBy: byPerson });
 
 router.use(requireIdentityAuth);
@@ -78,5 +81,25 @@ router.get('/blocks', asyncHandler(async (req, res) => res.json(await neighbourS
 router.post('/blocks', asyncHandler(async (req, res) => res.json(await neighbourService.block(req.identityActor, req.body || {}))));
 router.delete('/blocks/:handle', asyncHandler(async (req, res) => res.json(await neighbourService.unblock(req.identityActor, req.params.handle))));
 router.post('/reports', reportLimit, asyncHandler(async (req, res) => res.status(201).json(await neighbourService.report(req.identityActor, req.body || {}))));
+
+// Nearby services: providers list services, customers book a slot and pay in the app.
+const j = (fn, status = 200) => asyncHandler(async (req, res) => res.status(status).json(await fn(req)));
+router.get('/services/categories', j((req) => nearby.categories(req.identityActor)));
+router.get('/services/mine', j((req) => nearby.mine(req.identityActor)));
+router.get('/services/earnings', j((req) => nearby.earnings(req.identityActor)));
+router.post('/services/payouts', serviceLimit, j((req) => nearby.requestPayout(req.identityActor, req.body || {}), 201));
+router.get('/services', searchLimit, j((req) => nearby.list(req.identityActor, req.query)));
+router.post('/services', serviceLimit, j((req) => nearby.create(req.identityActor, req.body || {}), 201));
+router.get('/services/:id', j((req) => nearby.get(req.identityActor, req.params.id)));
+router.put('/services/:id', serviceLimit, j((req) => nearby.update(req.identityActor, req.params.id, req.body || {})));
+router.delete('/services/:id', serviceLimit, j((req) => nearby.remove(req.identityActor, req.params.id)));
+router.get('/services/:id/slots', j((req) => nearby.slots(req.identityActor, req.params.id, req.query)));
+router.post('/services/:id/bookings', bookLimit, j((req) => nearby.book(req.identityActor, req.params.id, req.body || {}), 201));
+router.get('/bookings', j((req) => nearby.bookings(req.identityActor, req.query)));
+router.get('/bookings/:id', j((req) => nearby.booking(req.identityActor, req.params.id)));
+router.post('/bookings/:id/pay', bookLimit, j((req) => nearby.payAgain(req.identityActor, req.params.id, req.body || {})));
+router.post('/bookings/:id/payment/check', j((req) => nearby.checkPayment(req.identityActor, req.params.id)));
+router.post('/bookings/:id/cancel', j((req) => nearby.cancel(req.identityActor, req.params.id, req.body || {})));
+router.post('/bookings/:id/complete', serviceLimit, j((req) => nearby.complete(req.identityActor, req.params.id, req.body || {})));
 
 module.exports = router;

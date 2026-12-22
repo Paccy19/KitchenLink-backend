@@ -79,14 +79,16 @@ class PlatformLedgerService {
     // TAXI: seat payments in, payouts out; paid seats not yet settled are
     // held, taxi drivers' balances are owed, and the platform fees are the owner's.
     const taxi = await require('./taxi/taxiMoneyService').ledgerTerms();
+    // MY NEIGHBOUR services: the same shape as TAXI (bookings held, provider balances owed).
+    const svc = await require('./nearbyServicesService').ledgerTerms();
 
-    const cash = collected + taxi.collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut - hostPaidOut;
+    const cash = collected + taxi.collected + svc.collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut - svc.paidOut - hostPaidOut;
     // HOSTS: taken from businesses' balances for their hosts and not yet paid out.
     const hostPayable = hostCharged - hostReturned - hostPaidOut;
     const vendorPayable = vendorBalances + vendorProcessing;
     const driverPayable = driverBalances + driverProcessing;
-    const ownerBalance = commission + adjustments + driverPenalties + taxi.fees - ownerPaidOut;
-    const accountedFor = held + taxi.held + vendorPayable + driverPayable + taxi.payable + ownerBalance + refundsOwed + hostPayable;
+    const ownerBalance = commission + adjustments + driverPenalties + taxi.fees + svc.fees - ownerPaidOut;
+    const accountedFor = held + taxi.held + svc.held + vendorPayable + driverPayable + taxi.payable + svc.payable + ownerBalance + refundsOwed + hostPayable;
 
     return platformAccountRepository.saveSnapshot({
       cash_balance_rwf: cash,

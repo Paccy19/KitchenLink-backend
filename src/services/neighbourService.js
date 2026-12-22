@@ -762,6 +762,11 @@ class NeighbourService {
     return { message: serializeMessage(message.toObject(), me._id, others, new Map([[String(me._id), me]])) };
   }
 
+  /** A notification to the person on whichever account they have (nearby services use it too). */
+  notifyIdentity(identity, payload) {
+    this.#notify(identity, payload);
+  }
+
   #notify(identity, payload) {
     const note = { type: 'chat_message', ...payload };
     if (identity.customer_id) {

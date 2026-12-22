@@ -1,0 +1,1010 @@
+const crypto = require('crypto');
+const config = require('../config');
+const ApiError = require('../utils/ApiError');
+const { escapeRegex } = require('../utils/regex');
+const { parseObjectId } = require('../utils/adminValidators');
+const { normalizePhone } = require('../utils/validators');
+const { runInBackground, logFailure } = require('../utils/background');
+const {
+  AccountIdentity,
+  NeighbourListing,
+  NeighbourBooking,
+  NeighbourProvider,
+  Payment,
+  Refund,
+  Transaction,
+  Withdrawal,
+} = require('../models');
+const paypackService = require('./paypackService');
+const notificationService = require('./notificationService');
+const { activeProvider } = require('./payoutProviders');
+const neighbourService = require('./neighbourService');
+
+/**
+ * MY NEIGHBOUR → NEARBY SERVICES (Phase 1): barbers, salons, laundry, car
+ * wash, home cleaning, spa, and any service a provider adds themselves.
+ *
+ * A provider lists a service with a fixed price, how long it takes, where it
+ * is and weekly opening hours. The server works out the free slots. The
+ * customer picks one and pays by mobile money in the app (Paypack, or
+ * simulated in development), and the booking is confirmed when the money
+ * arrives. The money is HELD until the job is done: then the provider's share
+ * goes to their balance and the platform keeps its fee
+ * (SERVICE_PLATFORM_FEE_PERCENT), like TAXI. Cancellations: free until
+ * `freeCancelMinutes` before the slot, then `lateCancelFeePercent` goes to the
+ * provider; a provider who cancels refunds everything. Refunds go through the
+ * normal refunds queue, payouts through an admin with the transfer reference.
+ */
+
+const P = () => config.neighbourServices;
+const platformFee = (amount) => Math.round((amount * P().platformFeePercent) / 100);
+const RWANDA_OFFSET_MS = 2 * 60 * 60 * 1000;
+const PAGE_SIZE = 20;
+const SCAN_LIMIT = 300;
+const PRICE_MIN = 100;
+const PRICE_MAX = 5000000;
+const DURATION_MIN = 10;
+const DURATION_MAX = 600;
+const LISTINGS_PER_PROVIDER = 30;
+const UNPAID_PER_CUSTOMER = 3;
+const COMPLETE_EARLY_MINUTES = 30;
+const SLOT_LEAD_MINUTES = 30;
+const HOUR_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** The starting categories, each with suggested service names. */
+const CATEGORIES = [
+  { key: 'barbershop', name: 'Barbershop', services: ['Haircut', 'Shaving', 'Beard trimming', 'Hair washing'] },
+  { key: 'beauty_salon', name: 'Beauty & Salon', services: ['Hair styling', 'Manicure', 'Pedicure', 'Makeup'] },
+  { key: 'laundry', name: 'Laundry Services', services: ['Washing', 'Ironing', 'Dry cleaning', 'Clothes collection'] },
+  { key: 'car_wash', name: 'Car Wash', services: ['Basic wash', 'Premium wash', 'Interior cleaning'] },
+  { key: 'home_cleaning', name: 'Home Cleaning', services: ['House cleaning', 'Office cleaning', 'Deep cleaning'] },
+  { key: 'spa_massage', name: 'Spa & Massage', services: ['Full body massage', 'Facial', 'Body treatment'] },
+];
+const CATEGORY_KEYS = new Set(CATEGORIES.map((c) => c.key));
+const categoryLabel = (listing) => (listing.category === 'other' ? listing.category_name || 'Other' : CATEGORIES.find((c) => c.key === listing.category)?.name || 'Other');
+// Monday to Saturday, 08:00 to 18:00.
+const DEFAULT_HOURS = [1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '08:00', close: '18:00' }));
+
+const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value));
+const clean = (value, max) => str(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const minutesOf = (hhmm) => {
+  const [, h, m] = HOUR_RE.exec(hhmm);
+  return Number(h) * 60 + Number(m);
+};
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+/** Rwanda date ("YYYY-MM-DD"), weekday and minutes after midnight of a moment. */
+const rwanda = (date) => {
+  const local = new Date(new Date(date).getTime() + RWANDA_OFFSET_MS);
+  return {
+    date: `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`,
+    day: local.getUTCDay(),
+    minutes: local.getUTCHours() * 60 + local.getUTCMinutes(),
+  };
+};
+const fromRwanda = (dateStr, minutes) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 0, minutes) - RWANDA_OFFSET_MS);
+};
+const distanceKm = (a, b) => {
+  const rad = (x) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+};
+const reference = () => `SV-${crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6)}`;
+const payRef = (prefix) => `${prefix}-${Date.now()}-${crypto.randomInt(100000, 999999)}`;
+const personOf = (identity) => (identity ? { handle: identity.neighbour?.handle || null, display_name: identity.neighbour?.display_name || 'Someone' } : null);
+const notify = (identity, payload) => {
+  if (identity) neighbourService.notifyIdentity(identity, { type: 'service_booking', ...payload });
+};
+const bookingLink = (booking) => `/neighbour/services?booking=${booking._id}`;
+
+/* ------------------------------ validation ------------------------------ */
+
+function parseHours(raw) {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > 14) throw ApiError.badRequest('Choose your opening hours.', { hours: 'a list of up to 14 { day, open, close }' });
+  const hours = raw.map((h) => {
+    const day = Number(h?.day);
+    const open = str(h?.open);
+    const close = str(h?.close);
+    if (!Number.isInteger(day) || day < 0 || day > 6 || !HOUR_RE.test(open) || !HOUR_RE.test(close) || minutesOf(close) <= minutesOf(open)) {
+      throw ApiError.badRequest('Each day needs an opening time before its closing time.', { hours: 'day 0-6, open and close as HH:MM, open before close' });
+    }
+    return { day, open, close };
+  });
+  if (!hours.length) throw ApiError.badRequest('Choose at least one day you are open.', { hours: 'at least one day' });
+  return hours;
+}
+
+function parseListing(body, existing = null) {
+  const out = {};
+  const has = (key) => body[key] !== undefined;
+  if (!existing || has('category')) {
+    const category = str(body.category).trim();
+    if (category !== 'other' && !CATEGORY_KEYS.has(category)) throw ApiError.badRequest('Choose a category.', { category: `one of ${[...CATEGORY_KEYS, 'other'].join(', ')}` });
+    out.category = category;
+  }
+  const category = out.category || existing?.category;
+  if (category === 'other') {
+    if (!existing || has('category_name') || has('category')) {
+      const name = clean(body.category_name, 40);
+      if (name.length < 2) throw ApiError.badRequest('Name your category (for example Tailoring).', { category_name: '2-40 characters' });
+      out.category_name = name;
+    }
+  } else if (out.category) {
+    out.category_name = '';
+  }
+  if (!existing || has('name')) {
+    const name = clean(body.name, 60);
+    if (name.length < 2) throw ApiError.badRequest('Give the service a name.', { name: '2-60 characters' });
+    out.name = name;
+  }
+  if (has('description')) out.description = clean(body.description, 300);
+  if (!existing || has('price_rwf')) {
+    const price = Number(body.price_rwf);
+    if (!Number.isInteger(price) || price < PRICE_MIN || price > PRICE_MAX) {
+      throw ApiError.badRequest(`Set a fixed price from ${PRICE_MIN} to ${PRICE_MAX} RWF.`, { price_rwf: `whole RWF, ${PRICE_MIN}-${PRICE_MAX}` });
+    }
+    out.price_rwf = price;
+  }
+  if (!existing || has('duration_minutes')) {
+    const minutes = Number(body.duration_minutes);
+    if (!Number.isInteger(minutes) || minutes < DURATION_MIN || minutes > DURATION_MAX || minutes % 5 !== 0) {
+      throw ApiError.badRequest(`Say how long it takes: ${DURATION_MIN} minutes to ${DURATION_MAX / 60} hours.`, { duration_minutes: `${DURATION_MIN}-${DURATION_MAX}, in steps of 5` });
+    }
+    out.duration_minutes = minutes;
+  }
+  if (!existing || has('location')) {
+    const loc = body.location && typeof body.location === 'object' ? body.location : {};
+    const label = clean(loc.label, 120);
+    if (label.length < 2) throw ApiError.badRequest('Say where you offer the service.', { 'location.label': '2-120 characters' });
+    const lat = loc.lat === undefined || loc.lat === null || loc.lat === '' ? null : Number(loc.lat);
+    const lng = loc.lng === undefined || loc.lng === null || loc.lng === '' ? null : Number(loc.lng);
+    if ((lat === null) !== (lng === null) || (lat !== null && (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180))) {
+      throw ApiError.badRequest('Pick the place on the map again.', { location: 'lat and lng together, valid numbers' });
+    }
+    out.location = { label, lat, lng };
+  }
+  const hours = parseHours(body.hours);
+  if (hours) out.hours = hours;
+  else if (!existing) out.hours = DEFAULT_HOURS;
+  const duration = out.duration_minutes || existing?.duration_minutes;
+  const finalHours = out.hours || existing?.hours || [];
+  if (duration && finalHours.length && !finalHours.some((h) => minutesOf(h.close) - minutesOf(h.open) >= duration)) {
+    throw ApiError.badRequest('Your opening hours are shorter than the service takes.', { hours: 'at least one day as long as the service' });
+  }
+  if (has('status')) {
+    if (!['active', 'paused'].includes(body.status)) throw ApiError.badRequest('Choose on or paused.', { status: 'active or paused' });
+    out.status = body.status;
+  }
+  return out;
+}
+
+const searchText = (listing) => [listing.name, categoryLabel(listing), listing.description, listing.location?.label].join(' ').toLowerCase();
+
+class NearbyServicesService {
+  constructor() {
+    this.CATEGORIES = CATEGORIES;
+  }
+
+  policy() {
+    return {
+      platform_fee_percent: P().platformFeePercent,
+      free_cancel_minutes: P().freeCancelMinutes,
+      late_cancel_fee_percent: P().lateCancelFeePercent,
+      pay_within_minutes: P().payWithinMinutes,
+      booking_days_ahead: P().bookingDaysAhead,
+      min_payout_rwf: P().minPayoutRwf,
+      payment_methods: ['mobile_money'],
+    };
+  }
+
+  /* ------------------------------ catalogue ------------------------------ */
+
+  /** The starting categories, then categories providers added themselves. */
+  async categories(actor) {
+    await neighbourService.context(actor);
+    const custom = await NeighbourListing.aggregate([
+      { $match: { category: 'other', status: 'active', deleted_at: null } },
+      { $group: { _id: { $toLower: '$category_name' }, name: { $first: '$category_name' }, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 20 },
+    ]);
+    const counts = await NeighbourListing.aggregate([
+      { $match: { status: 'active', deleted_at: null, category: { $ne: 'other' } } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]);
+    const countOf = new Map(counts.map((c) => [c._id, c.count]));
+    return {
+      categories: CATEGORIES.map((c) => ({ key: c.key, name: c.name, suggestions: c.services, count: countOf.get(c.key) || 0 })),
+      other_categories: custom.map((c) => ({ key: 'other', name: c.name, count: c.count })),
+      policy: this.policy(),
+    };
+  }
+
+  #serializeListing(listing, provider, meId, here = null) {
+    const loc = listing.location || {};
+    const distance = here && loc.lat != null && loc.lng != null ? Math.round(distanceKm(here, loc) * 10) / 10 : null;
+    return {
+      id: String(listing._id),
+      category: listing.category,
+      category_name: listing.category === 'other' ? listing.category_name : '',
+      category_label: categoryLabel(listing),
+      name: listing.name,
+      description: listing.description || '',
+      price_rwf: listing.price_rwf,
+      duration_minutes: listing.duration_minutes,
+      location: { label: loc.label || '', lat: loc.lat ?? null, lng: loc.lng ?? null },
+      hours: (listing.hours || []).map((h) => ({ day: h.day, open: h.open, close: h.close })),
+      status: listing.status,
+      provider: personOf(provider),
+      is_mine: Boolean(meId) && String(listing.provider_identity_id) === String(meId),
+      distance_km: distance,
+      created_at: listing.created_at,
+    };
+  }
+
+  async #providers(ids) {
+    const list = await AccountIdentity.find({ _id: { $in: [...new Set(ids.map(String))] } }).select('neighbour status customer_id driver_id vendor_ids').lean();
+    return new Map(list.map((p) => [String(p._id), p]));
+  }
+
+  async list(actor, query = {}) {
+    const me = await neighbourService.context(actor);
+    const filter = { status: 'active', deleted_at: null };
+    const category = str(query.category).trim();
+    if (category) {
+      if (category !== 'other' && !CATEGORY_KEYS.has(category)) throw ApiError.badRequest('Choose a category.', { category: 'unknown' });
+      filter.category = category;
+      const name = clean(query.category_name, 40);
+      if (category === 'other' && name) filter.category_name = new RegExp(`^${escapeRegex(name)}$`, 'i');
+    }
+    const q = clean(query.q, 60).toLowerCase();
+    if (q) filter.search = new RegExp(escapeRegex(q));
+    const lat = Number(query.lat);
+    const lng = Number(query.lng);
+    const here = query.lat !== undefined && query.lng !== undefined && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+    const page = Math.max(1, Math.min(50, Number.parseInt(query.page, 10) || 1));
+
+    const found = await NeighbourListing.find(filter).sort({ created_at: -1 }).limit(SCAN_LIMIT).lean();
+    const providers = await this.#providers(found.map((l) => l.provider_identity_id));
+    const items = found
+      .filter((l) => providers.get(String(l.provider_identity_id))?.status === 'active')
+      .map((l) => this.#serializeListing(l, providers.get(String(l.provider_identity_id)), me._id, here));
+    if (here) items.sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity));
+    return {
+      services: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+      meta: { page, limit: PAGE_SIZE, total: items.length },
+    };
+  }
+
+  async #activeListing(id) {
+    const listing = await NeighbourListing.findOne({ _id: parseObjectId(id, 'id'), status: 'active', deleted_at: null }).lean();
+    if (!listing) throw ApiError.notFound('This service is not available.');
+    const provider = await AccountIdentity.findById(listing.provider_identity_id).lean();
+    if (!provider || provider.status !== 'active') throw ApiError.notFound('This service is not available.');
+    return { listing, provider };
+  }
+
+  async get(actor, id) {
+    const me = await neighbourService.context(actor);
+    const listing = await NeighbourListing.findOne({ _id: parseObjectId(id, 'id'), deleted_at: null }).lean();
+    const mine = listing && String(listing.provider_identity_id) === String(me._id);
+    if (!listing || (listing.status !== 'active' && !mine)) throw ApiError.notFound('This service is not available.');
+    const provider = await AccountIdentity.findById(listing.provider_identity_id).lean();
+    if (!mine && provider?.status !== 'active') throw ApiError.notFound('This service is not available.');
+    return { service: this.#serializeListing(listing, provider, me._id), policy: this.policy() };
+  }
+
+  /* ------------------------------ providers ------------------------------ */
+
+  async mine(actor) {
+    const me = await neighbourService.context(actor);
+    const list = await NeighbourListing.find({ provider_identity_id: me._id, deleted_at: null }).sort({ created_at: -1 }).lean();
+    return { services: list.map((l) => this.#serializeListing(l, me, me._id)) };
+  }
+
+  async create(actor, body = {}) {
+    const me = await neighbourService.context(actor);
+    const count = await NeighbourListing.countDocuments({ provider_identity_id: me._id, deleted_at: null });
+    if (count >= LISTINGS_PER_PROVIDER) throw ApiError.conflict(`You can list up to ${LISTINGS_PER_PROVIDER} services.`, 'SERVICE_LIMIT');
+    const fields = parseListing(body);
+    const listing = await NeighbourListing.create({ ...fields, provider_identity_id: me._id, search: searchText(fields) });
+    return { service: this.#serializeListing(listing.toObject(), me, me._id) };
+  }
+
+  async #ownListing(me, id) {
+    const listing = await NeighbourListing.findOne({ _id: parseObjectId(id, 'id'), provider_identity_id: me._id, deleted_at: null }).lean();
+    if (!listing) throw ApiError.notFound('Service not found.');
+    return listing;
+  }
+
+  async update(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    const listing = await this.#ownListing(me, id);
+    const fields = parseListing(body, listing);
+    const merged = { ...listing, ...fields };
+    const updated = await NeighbourListing.findByIdAndUpdate(listing._id, { $set: { ...fields, search: searchText(merged) } }, { returnDocument: 'after' }).lean();
+    return { service: this.#serializeListing(updated, me, me._id) };
+  }
+
+  /** Removing a service keeps its bookings: booked customers are still served (or cancelled one by one). */
+  async remove(actor, id) {
+    const me = await neighbourService.context(actor);
+    const listing = await this.#ownListing(me, id);
+    await NeighbourListing.updateOne({ _id: listing._id }, { $set: { deleted_at: new Date(), status: 'removed' } });
+    return { removed: true };
+  }
+
+  /* -------------------------------- slots -------------------------------- */
+
+  /** Unpaid bookings past their time give their slot back. */
+  async #expireStale() {
+    const now = new Date();
+    await NeighbourBooking.updateMany(
+      { status: 'pending_payment', expires_at: { $lt: now }, payment_status: { $ne: 'pending' } },
+      { $set: { status: 'expired' }, $unset: { slot_hold: 1 }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'Not paid in time' } } }
+    );
+  }
+
+  async #busy(providerId, from, to) {
+    return NeighbourBooking.find({ provider_identity_id: providerId, slot_hold: true, starts_at: { $lt: to }, ends_at: { $gt: from } }).select('starts_at ends_at').lean();
+  }
+
+  /** Free start times of a listing on one Rwanda date. */
+  async #slotsOn(listing, dateStr) {
+    const now = Date.now();
+    const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+    const windows = (listing.hours || []).filter((h) => h.day === day);
+    if (!windows.length) return [];
+    const dayStart = fromRwanda(dateStr, 0);
+    const dayEnd = fromRwanda(dateStr, 24 * 60);
+    const busy = await this.#busy(listing.provider_identity_id, dayStart, dayEnd);
+    const step = Math.max(5, P().slotStepMinutes);
+    const slots = [];
+    for (const w of windows) {
+      for (let t = minutesOf(w.open); t + listing.duration_minutes <= minutesOf(w.close); t += step) {
+        const startsAt = fromRwanda(dateStr, t);
+        const endsAt = new Date(startsAt.getTime() + listing.duration_minutes * 60000);
+        if (startsAt.getTime() < now + SLOT_LEAD_MINUTES * 60000) continue;
+        if (busy.some((b) => b.starts_at < endsAt && b.ends_at > startsAt)) continue;
+        slots.push({ starts_at: startsAt.toISOString(), time: hhmm(t) });
+      }
+    }
+    return slots.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  }
+
+  #dateRange() {
+    const today = rwanda(new Date()).date;
+    const last = rwanda(new Date(Date.now() + (P().bookingDaysAhead - 1) * 86400000)).date;
+    return { today, last };
+  }
+
+  async slots(actor, id, query = {}) {
+    await neighbourService.context(actor);
+    const { listing } = await this.#activeListing(id);
+    await this.#expireStale();
+    const { today, last } = this.#dateRange();
+    const date = str(query.date).trim() || today;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())) {
+      throw ApiError.badRequest('Choose a date.', { date: 'YYYY-MM-DD' });
+    }
+    if (date < today || date > last) return { date, slots: [], first_date: today, last_date: last };
+    return { date, slots: await this.#slotsOn(listing, date), first_date: today, last_date: last };
+  }
+
+  /* ------------------------------- bookings ------------------------------- */
+
+  #serializeBooking(booking, meId, people) {
+    const isCustomer = String(booking.customer_identity_id) === String(meId);
+    const isProvider = String(booking.provider_identity_id) === String(meId);
+    const out = {
+      id: String(booking._id),
+      reference: booking.reference,
+      listing_id: String(booking.listing_id),
+      role: isProvider && !isCustomer ? 'provider' : isCustomer ? 'customer' : 'admin',
+      status: booking.status,
+      payment_status: booking.payment_status,
+      service: {
+        name: booking.service?.name || '',
+        category_label: booking.service?.category === 'other' ? booking.service?.category_name || 'Other' : CATEGORIES.find((c) => c.key === booking.service?.category)?.name || 'Other',
+        location_label: booking.service?.location_label || '',
+        lat: booking.service?.lat ?? null,
+        lng: booking.service?.lng ?? null,
+      },
+      price_rwf: booking.price_rwf,
+      duration_minutes: booking.duration_minutes,
+      starts_at: booking.starts_at,
+      ends_at: booking.ends_at,
+      note: booking.note || '',
+      provider: personOf(people.get(String(booking.provider_identity_id))),
+      customer: personOf(people.get(String(booking.customer_identity_id))),
+      paid_rwf: booking.paid_rwf || 0,
+      refunded_rwf: booking.refunded_rwf || 0,
+      fee_rwf: booking.fee_rwf || 0,
+      expires_at: booking.status === 'pending_payment' ? booking.expires_at : null,
+      cancelled_by: booking.cancelled_by || null,
+      cancel_reason: booking.cancel_reason || '',
+      created_at: booking.created_at,
+    };
+    if (isCustomer) {
+      out.confirmation_code = booking.status === 'confirmed' ? booking.confirmation_code : null;
+      out.can_pay = booking.status === 'pending_payment' && booking.payment_status !== 'pending' && booking.payment_status !== 'paid';
+      out.can_cancel = ['pending_payment', 'confirmed'].includes(booking.status);
+      out.cancellation_fee_rwf = this.cancellationFee(booking);
+      out.can_complete = booking.status === 'confirmed' && booking.payment_status === 'paid';
+    }
+    if (isProvider) {
+      out.provider_earning_rwf = booking.provider_earning_rwf || 0;
+      out.platform_fee_rwf = booking.platform_fee_rwf || 0;
+      out.can_cancel = out.can_cancel || ['pending_payment', 'confirmed'].includes(booking.status);
+      out.can_complete = booking.status === 'confirmed' && booking.payment_status === 'paid'
+        && Date.now() >= new Date(booking.starts_at).getTime() - COMPLETE_EARLY_MINUTES * 60000;
+      out.needs_code = !isCustomer;
+    }
+    return out;
+  }
+
+  /** What the customer would pay to cancel now (0 when free or not paid). */
+  cancellationFee(booking, now = Date.now()) {
+    if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') return 0;
+    const minutesLeft = (new Date(booking.starts_at).getTime() - now) / 60000;
+    if (minutesLeft >= P().freeCancelMinutes) return 0;
+    return Math.round((booking.price_rwf * P().lateCancelFeePercent) / 100);
+  }
+
+  async #view(booking, meId) {
+    const people = await this.#providers([booking.provider_identity_id, booking.customer_identity_id]);
+    return this.#serializeBooking(booking, meId, people);
+  }
+
+  async book(actor, listingId, body = {}) {
+    const me = await neighbourService.context(actor);
+    if (!me.customer_id) throw ApiError.forbidden('Use your customer or My Neighbour account to book a service.', 'CUSTOMER_ACCOUNT_REQUIRED');
+    const { listing, provider } = await this.#activeListing(listingId);
+    if (String(listing.provider_identity_id) === String(me._id)) throw ApiError.badRequest('You cannot book your own service.');
+    await this.#expireStale();
+    const unpaid = await NeighbourBooking.countDocuments({ customer_identity_id: me._id, status: 'pending_payment' });
+    if (unpaid >= UNPAID_PER_CUSTOMER) throw ApiError.conflict('Pay or cancel your other bookings first.', 'TOO_MANY_UNPAID');
+
+    const startsAt = new Date(str(body.starts_at));
+    if (Number.isNaN(startsAt.getTime())) throw ApiError.badRequest('Choose a time.', { starts_at: 'one of the free slots' });
+    const { today, last } = this.#dateRange();
+    const date = rwanda(startsAt).date;
+    const free = date >= today && date <= last ? await this.#slotsOn(listing, date) : [];
+    if (!free.some((s) => s.starts_at === startsAt.toISOString())) {
+      throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
+    }
+    const phone = normalizePhone(str(body.phone));
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+
+    let booking;
+    try {
+      booking = await NeighbourBooking.create({
+        reference: reference(),
+        listing_id: listing._id,
+        provider_identity_id: listing.provider_identity_id,
+        customer_identity_id: me._id,
+        customer_id: me.customer_id,
+        service: {
+          name: listing.name,
+          category: listing.category,
+          category_name: listing.category_name || '',
+          location_label: listing.location?.label || '',
+          lat: listing.location?.lat ?? null,
+          lng: listing.location?.lng ?? null,
+        },
+        price_rwf: listing.price_rwf,
+        duration_minutes: listing.duration_minutes,
+        starts_at: startsAt,
+        ends_at: new Date(startsAt.getTime() + listing.duration_minutes * 60000),
+        note: clean(body.note, 300),
+        slot_hold: true,
+        expires_at: new Date(Date.now() + P().payWithinMinutes * 60000),
+        confirmation_code: String(crypto.randomInt(1000, 10000)),
+        payment_phone: phone,
+        history: [{ status: 'pending_payment', at: new Date(), by: 'customer' }],
+      });
+    } catch (error) {
+      if (error?.code === 11000) throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
+      throw error;
+    }
+    // Two different start times can still overlap: the earlier booking keeps it.
+    const clash = await NeighbourBooking.findOne({
+      _id: { $ne: booking._id },
+      provider_identity_id: listing.provider_identity_id,
+      slot_hold: true,
+      starts_at: { $lt: booking.ends_at },
+      ends_at: { $gt: booking.starts_at },
+    }).lean();
+    if (clash) {
+      await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { status: 'expired' }, $unset: { slot_hold: 1 } });
+      throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
+    }
+    let payment;
+    try {
+      payment = await this.pay(booking.toObject(), { phone });
+    } catch (error) {
+      // The booking stays, unpaid, until it expires: the customer can try again.
+      if (error?.code !== 'PAYMENT_PROVIDER_UNAVAILABLE') throw error;
+      payment = { payment_status: 'failed', error: error.message };
+    }
+    const fresh = await NeighbourBooking.findById(booking._id).lean();
+    if (fresh.status === 'confirmed') notify(provider, { title: 'New booking', body: `${listing.name} on ${this.#when(fresh)} is booked and paid.`, link: bookingLink(fresh) });
+    return { booking: await this.#view(fresh, me._id), payment };
+  }
+
+  #when(booking) {
+    const local = rwanda(booking.starts_at);
+    return `${local.date} at ${hhmm(local.minutes)}`;
+  }
+
+  async #find(me, id, { as } = {}) {
+    const booking = await NeighbourBooking.findById(parseObjectId(id, 'id')).lean();
+    const isCustomer = booking && String(booking.customer_identity_id) === String(me._id);
+    const isProvider = booking && String(booking.provider_identity_id) === String(me._id);
+    if (!booking || (!isCustomer && !isProvider) || (as === 'customer' && !isCustomer) || (as === 'provider' && !isProvider)) {
+      throw ApiError.notFound('Booking not found.');
+    }
+    return booking;
+  }
+
+  async bookings(actor, query = {}) {
+    const me = await neighbourService.context(actor);
+    await this.#expireStale();
+    const as = query.as === 'provider' ? 'provider' : 'customer';
+    const filter = as === 'provider' ? { provider_identity_id: me._id, status: { $ne: 'expired' } } : { customer_identity_id: me._id };
+    const when = query.when === 'past' ? 'past' : query.when === 'upcoming' ? 'upcoming' : '';
+    if (when === 'upcoming') filter.status = { $in: ['pending_payment', 'confirmed'] };
+    if (when === 'past') filter.status = { $in: ['completed', 'cancelled', 'expired'] };
+    const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+    const [list, total] = await Promise.all([
+      NeighbourBooking.find(filter).sort(when === 'upcoming' ? { starts_at: 1 } : { created_at: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
+      NeighbourBooking.countDocuments(filter),
+    ]);
+    const people = await this.#providers(list.flatMap((b) => [b.provider_identity_id, b.customer_identity_id]));
+    return { bookings: list.map((b) => this.#serializeBooking(b, me._id, people)), meta: { page, limit: PAGE_SIZE, total }, policy: this.policy() };
+  }
+
+  async booking(actor, id) {
+    const me = await neighbourService.context(actor);
+    await this.#expireStale();
+    const booking = await this.#find(me, id);
+    return { booking: await this.#view(booking, me._id), policy: this.policy() };
+  }
+
+  async payAgain(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    await this.#expireStale();
+    const booking = await this.#find(me, id, { as: 'customer' });
+    if (booking.status !== 'pending_payment') throw ApiError.conflict(booking.status === 'expired' ? 'This booking expired. Book a new time.' : 'This booking is already paid.', 'INVALID_TRANSITION');
+    await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { expires_at: new Date(Date.now() + P().payWithinMinutes * 60000) } });
+    const payment = await this.pay(booking, body);
+    return { booking: await this.#view(await NeighbourBooking.findById(booking._id).lean(), me._id), payment };
+  }
+
+  async checkPayment(actor, id) {
+    const me = await neighbourService.context(actor);
+    const booking = await this.#find(me, id, { as: 'customer' });
+    const latest = await Payment.findOne({ neighbour_booking_id: booking._id }).sort({ created_at: -1 }).lean();
+    if (latest?.status === 'processing' && latest.provider === 'paypack' && latest.provider_reference) {
+      try {
+        await this.settleProviderPayment(latest.provider_reference, await paypackService.transactionStatus(latest.provider_reference));
+      } catch (error) {
+        console.error('[services] Paypack status check failed:', error.message);
+      }
+    }
+    return { booking: await this.#view(await NeighbourBooking.findById(booking._id).lean(), me._id) };
+  }
+
+  async cancel(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    const booking = await this.#find(me, id);
+    const by = String(booking.provider_identity_id) === String(me._id) && String(booking.customer_identity_id) !== String(me._id) ? 'provider' : 'customer';
+    if (!['pending_payment', 'confirmed'].includes(booking.status)) throw ApiError.conflict('This booking can no longer be cancelled.', 'INVALID_TRANSITION');
+    const reason = clean(body.reason, 300);
+    const fee = by === 'customer' ? this.cancellationFee(booking) : 0;
+    const cancelled = await NeighbourBooking.findOneAndUpdate(
+      { _id: booking._id, status: booking.status },
+      {
+        $set: { status: 'cancelled', cancelled_by: by, cancel_reason: reason },
+        $unset: { slot_hold: 1 },
+        $push: { history: { status: 'cancelled', at: new Date(), by, note: reason } },
+      },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!cancelled) throw ApiError.conflict('This booking was just updated. Refresh and try again.', 'INVALID_TRANSITION');
+    let money = { fee_rwf: 0, refund_rwf: 0 };
+    if (cancelled.payment_status === 'paid') {
+      money = fee > 0
+        ? await this.#settleWithFee(cancelled, fee, { by, reason: 'Late cancellation' })
+        : { fee_rwf: 0, refund_rwf: await this.#refundAll(cancelled, { by, reason: by === 'provider' ? 'The provider cancelled' : 'Cancelled in time' }) };
+    }
+    const people = await this.#providers([cancelled.provider_identity_id, cancelled.customer_identity_id]);
+    const other = people.get(String(by === 'provider' ? cancelled.customer_identity_id : cancelled.provider_identity_id));
+    notify(other, {
+      title: 'Booking cancelled',
+      body: `${cancelled.reference} (${cancelled.service?.name}) on ${this.#when(cancelled)} was cancelled${by === 'provider' ? ' by the provider. Your money will be sent back.' : '.'}`,
+      link: bookingLink(cancelled),
+    });
+    return { booking: this.#serializeBooking(await NeighbourBooking.findById(cancelled._id).lean(), me._id, people), ...money };
+  }
+
+  /** The job is done: the provider with the customer's code, or the customer. */
+  async complete(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    const booking = await this.#find(me, id);
+    const asCustomer = String(booking.customer_identity_id) === String(me._id);
+    if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') throw ApiError.conflict('Only a paid, confirmed booking can be finished.', 'INVALID_TRANSITION');
+    if (!asCustomer) {
+      if (Date.now() < new Date(booking.starts_at).getTime() - COMPLETE_EARLY_MINUTES * 60000) {
+        throw ApiError.conflict(`You can finish this booking from ${COMPLETE_EARLY_MINUTES} minutes before it starts.`, 'TOO_EARLY');
+      }
+      if (str(body.code).trim() !== booking.confirmation_code) throw ApiError.badRequest('That code is not right. Ask the customer for the code in their booking.', { code: 'the customer\'s 4-digit code' });
+    }
+    const by = asCustomer ? 'customer' : 'provider';
+    const done = await NeighbourBooking.findOneAndUpdate(
+      { _id: booking._id, status: 'confirmed' },
+      { $set: { status: 'completed' }, $push: { history: { status: 'completed', at: new Date(), by } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!done) throw ApiError.conflict('This booking was just updated. Refresh and try again.', 'INVALID_TRANSITION');
+    await this.#settleDone(done);
+    const people = await this.#providers([done.provider_identity_id, done.customer_identity_id]);
+    const fresh = await NeighbourBooking.findById(done._id).lean();
+    notify(people.get(String(done.provider_identity_id)), { title: 'Booking finished', body: `${done.reference}: ${fresh.provider_earning_rwf} RWF was added to your balance.`, link: bookingLink(done) });
+    if (!asCustomer) notify(people.get(String(done.customer_identity_id)), { title: 'Service done', body: `${done.reference} (${done.service?.name}) is finished. Thank you!`, link: bookingLink(done) });
+    return { booking: this.#serializeBooking(fresh, me._id, people) };
+  }
+
+  /* -------------------------------- money -------------------------------- */
+
+  /** The mobile money prompt for a booking (or in development an instant simulated payment). */
+  async pay(booking, body = {}) {
+    if (booking.payment_status === 'paid') return { payment_status: 'paid' };
+    if (booking.payment_status === 'pending') throw ApiError.conflict('A payment is already waiting for your approval on your phone.', 'PAYMENT_PENDING');
+    const phone = normalizePhone(str(body.phone || booking.payment_phone));
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+    const amount = booking.price_rwf;
+    await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { payment_phone: phone } });
+
+    if (!config.payments.simulated) {
+      const pending = await Payment.create({
+        neighbour_booking_id: booking._id,
+        customer_id: booking.customer_id,
+        amount_rwf: amount,
+        method: 'mobile_money',
+        provider: 'paypack',
+        status: 'processing',
+        reference: payRef('PAYPACK'),
+      });
+      try {
+        const sent = await paypackService.cashin({ amountRwf: amount, phone });
+        await Payment.updateOne({ _id: pending._id }, { $set: { provider_reference: sent.reference } });
+      } catch {
+        await Payment.updateOne({ _id: pending._id }, { $set: { status: 'failed', failure_reason: 'The payment prompt could not be sent.' } });
+        await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { payment_status: 'failed' } });
+        throw new ApiError(502, 'PAYMENT_PROVIDER_UNAVAILABLE', "We couldn't reach mobile money just now. Please try again in a moment.");
+      }
+      await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { payment_status: 'pending' } });
+      return { payment_status: 'pending' };
+    }
+
+    const payment = await Payment.create({
+      neighbour_booking_id: booking._id,
+      customer_id: booking.customer_id,
+      amount_rwf: amount,
+      method: 'mobile_money',
+      provider: 'momo_mock',
+      status: 'successful',
+      paid_at: new Date(),
+      reference: payRef('MOMO_MOCK'),
+    });
+    await this.#markPaid(booking._id, payment);
+    return { payment_status: 'paid' };
+  }
+
+  /** Money received: held until the job is done, and the booking is confirmed. */
+  async #markPaid(bookingId, payment) {
+    let booking = await NeighbourBooking.findOneAndUpdate(
+      { _id: bookingId, payment_status: { $in: ['unpaid', 'pending', 'failed'] } },
+      { $set: { payment_status: 'paid', paid_rwf: payment.amount_rwf } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!booking) return null;
+    await Transaction.create({
+      type: 'service_payment',
+      direction: 'credit',
+      status: 'held',
+      amount_rwf: payment.amount_rwf,
+      customer_id: booking.customer_id,
+      neighbour_booking_id: booking._id,
+      reference: payment.reference,
+      description: `Payment for service booking ${booking.reference}`,
+    });
+    const confirmed = await NeighbourBooking.findOneAndUpdate(
+      { _id: booking._id, status: 'pending_payment' },
+      { $set: { status: 'confirmed', expires_at: null }, $push: { history: { status: 'confirmed', at: new Date(), by: 'system', note: 'Paid' } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (confirmed) {
+      booking = confirmed;
+      const people = await this.#providers([booking.provider_identity_id, booking.customer_identity_id]);
+      notify(people.get(String(booking.customer_identity_id)), { title: 'Booking confirmed', body: `${booking.reference}: ${booking.service?.name} on ${this.#when(booking)}. Show your code ${booking.confirmation_code} when it is done.`, link: bookingLink(booking) });
+      if (payment.provider === 'paypack') notify(people.get(String(booking.provider_identity_id)), { title: 'New booking', body: `${booking.service?.name} on ${this.#when(booking)} is booked and paid.`, link: bookingLink(booking) });
+    } else if (['cancelled', 'expired'].includes(booking.status)) {
+      // Paid after the booking had ended (a late approval): all of it goes back.
+      await this.#refundAll(booking, { by: 'system', reason: 'The booking had ended before the payment arrived.' });
+    }
+    return booking;
+  }
+
+  /** Paypack's answer (webhook or check). Null when the payment is not a service booking's. */
+  async settleProviderPayment(providerReference, status) {
+    const known = await Payment.findOne({ provider_reference: providerReference, neighbour_booking_id: { $ne: null } }).lean();
+    if (!known) return null;
+    if (status === 'processing') return known;
+    const payment = await Payment.findOneAndUpdate(
+      { _id: known._id, status: 'processing' },
+      status === 'successful'
+        ? { $set: { status: 'successful', paid_at: new Date() } }
+        : { $set: { status: 'failed', failure_reason: 'The payment was not approved on the phone.' } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!payment) return known;
+    if (payment.status === 'successful') await this.#markPaid(payment.neighbour_booking_id, payment);
+    else await NeighbourBooking.updateOne({ _id: payment.neighbour_booking_id, payment_status: 'pending' }, { $set: { payment_status: 'failed' } });
+    return payment;
+  }
+
+  async #claim(bookingId) {
+    return NeighbourBooking.findOneAndUpdate({ _id: bookingId, settled_at: null }, { $set: { settled_at: new Date() } }, { returnDocument: 'after' }).lean();
+  }
+
+  async #creditProvider(booking, amountRwf, what) {
+    const fee = platformFee(amountRwf);
+    const earning = amountRwf - fee;
+    const provider = await NeighbourProvider.findOneAndUpdate(
+      { identity_id: booking.provider_identity_id },
+      { $inc: { balance_rwf: earning, total_earned_rwf: earning } },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    ).lean();
+    await Transaction.create([
+      { type: 'service_provider_earning', direction: 'internal', status: 'settled', amount_rwf: earning, neighbour_booking_id: booking._id, neighbour_provider_id: provider._id, customer_id: booking.customer_id, reference: booking.reference, description: `${what}: provider's share` },
+      { type: 'service_platform_fee', direction: 'internal', status: 'settled', amount_rwf: fee, neighbour_booking_id: booking._id, neighbour_provider_id: provider._id, reference: booking.reference, description: `${what}: platform fee (${P().platformFeePercent}%)` },
+    ]);
+    return { earning, fee };
+  }
+
+  async #settleDone(booking) {
+    const claimed = await this.#claim(booking._id);
+    if (!claimed || claimed.payment_status !== 'paid') return;
+    const { earning, fee } = await this.#creditProvider(claimed, claimed.paid_rwf, `Booking ${claimed.reference}`);
+    await NeighbourBooking.updateOne({ _id: claimed._id }, { $set: { provider_earning_rwf: earning, platform_fee_rwf: fee } });
+  }
+
+  async #settleWithFee(booking, feeRwf, { by, reason }) {
+    const claimed = await this.#claim(booking._id);
+    if (!claimed || claimed.payment_status !== 'paid') return { fee_rwf: 0, refund_rwf: 0 };
+    const fee = Math.min(feeRwf, claimed.paid_rwf);
+    const { earning, fee: platform } = await this.#creditProvider(claimed, fee, `${reason} (${claimed.reference})`);
+    await NeighbourBooking.updateOne({ _id: claimed._id }, { $set: { fee_rwf: fee, provider_earning_rwf: earning, platform_fee_rwf: platform } });
+    const refund = await this.#openRefund(claimed, claimed.paid_rwf - fee, { by, reason });
+    return { fee_rwf: fee, refund_rwf: refund };
+  }
+
+  async #refundAll(booking, { by, reason }) {
+    const claimed = await this.#claim(booking._id);
+    if (!claimed || claimed.payment_status !== 'paid') return 0;
+    return this.#openRefund(claimed, claimed.paid_rwf, { by, reason });
+  }
+
+  async #openRefund(booking, amount, { by = 'system', reason = '' } = {}) {
+    if (amount <= 0) return 0;
+    await NeighbourBooking.updateOne({ _id: booking._id }, { $inc: { refunded_rwf: amount } });
+    await require('./refundService').openNeighbourRefund({ booking, amount, by, reason });
+    runInBackground('nearbyServices: notifyRefund', notificationService.notifyCustomers([booking.customer_id], {
+      type: 'refund_update',
+      title: 'Refund on its way',
+      body: `${amount} RWF for ${booking.reference} will be sent back to ${booking.payment_phone || 'your mobile money'}.`,
+      link: bookingLink(booking),
+    }).catch(logFailure('nearbyServices: notifyCustomers', 0)));
+    return amount;
+  }
+
+  /** Called by refundService when an admin (or the payout service) has sent a service refund. */
+  async onRefundSent(refund) {
+    const booking = await NeighbourBooking.findById(refund.neighbour_booking_id).lean();
+    if (!booking) return;
+    const sent = await Refund.aggregate([{ $match: { neighbour_booking_id: booking._id, status: 'completed' } }, { $group: { _id: null, total: { $sum: '$amount_rwf' } } }]);
+    const total = sent[0]?.total || 0;
+    await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { payment_status: total >= booking.paid_rwf ? 'refunded' : 'partly_refunded' } });
+  }
+
+  /* ------------------------------- earnings ------------------------------- */
+
+  async earnings(actor) {
+    const me = await neighbourService.context(actor);
+    const provider = await NeighbourProvider.findOne({ identity_id: me._id }).lean();
+    const [settled, payouts] = await Promise.all([
+      NeighbourBooking.find({ provider_identity_id: me._id, settled_at: { $ne: null } }).sort({ settled_at: -1 }).limit(100).lean(),
+      provider ? Withdrawal.find({ payee_type: 'service_provider', neighbour_provider_id: provider._id }).sort({ created_at: -1 }).limit(50).lean() : [],
+    ]);
+    return {
+      balance_rwf: provider?.balance_rwf || 0,
+      total_earned_rwf: provider?.total_earned_rwf || 0,
+      min_payout_rwf: P().minPayoutRwf,
+      platform_fee_percent: P().platformFeePercent,
+      bookings: settled.map((b) => ({
+        booking_id: String(b._id),
+        reference: b.reference,
+        service_name: b.service?.name || '',
+        status: b.status,
+        price_rwf: b.price_rwf,
+        fee_rwf: b.fee_rwf,
+        provider_earning_rwf: b.provider_earning_rwf,
+        platform_fee_rwf: b.platform_fee_rwf,
+        settled_at: b.settled_at,
+      })),
+      payouts: payouts.map((w) => ({ id: String(w._id), amount_rwf: w.amount_rwf, status: w.status, phone: w.account_number, reference: w.reference, failure_reason: w.failure_reason, created_at: w.created_at, processed_at: w.processed_at })),
+    };
+  }
+
+  /** The provider asks to be paid: the amount leaves their balance now (atomic). */
+  async requestPayout(actor, body = {}) {
+    const me = await neighbourService.context(actor);
+    const amount = Number(body.amount_rwf);
+    if (!Number.isInteger(amount) || amount < P().minPayoutRwf) {
+      throw ApiError.badRequest(`Ask for at least ${P().minPayoutRwf} RWF.`, { amount_rwf: `whole number, at least ${P().minPayoutRwf}` });
+    }
+    const phone = normalizePhone(str(body.phone));
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to be paid on.', { phone: 'a Rwandan mobile number' });
+    const provider = await NeighbourProvider.findOneAndUpdate({ identity_id: me._id, balance_rwf: { $gte: amount } }, { $inc: { balance_rwf: -amount } }, { returnDocument: 'after' }).lean();
+    if (!provider) {
+      const current = await NeighbourProvider.findOne({ identity_id: me._id }).lean();
+      throw ApiError.conflict(`Your balance is ${current?.balance_rwf || 0} RWF.`, 'INSUFFICIENT_BALANCE');
+    }
+    let withdrawal;
+    try {
+      withdrawal = await Withdrawal.create({
+        payee_type: 'service_provider',
+        neighbour_provider_id: provider._id,
+        amount_rwf: amount,
+        method: 'mobile_money',
+        method_label: 'Mobile money',
+        account_number: phone,
+        account_name: me.neighbour?.display_name || '',
+        status: 'processing',
+      });
+    } catch (error) {
+      await NeighbourProvider.updateOne({ _id: provider._id }, { $inc: { balance_rwf: amount } });
+      throw error;
+    }
+    const sent = await activeProvider().send({ amountRwf: amount, destination: { type: 'mobile_money', phone }, reference: String(withdrawal._id) }).catch(() => ({ status: 'manual' }));
+    if (sent.status === 'sent') await this.completePayout(withdrawal._id, { reference: sent.providerReference || 'auto' }, null);
+    runInBackground('nearbyServices: notifyAdmin', notificationService.notifyAdmin({
+      type: 'payout_requested',
+      title: 'Service provider payout requested',
+      body: `${me.neighbour?.display_name || 'A provider'} asks for ${amount} RWF on ${phone}.`,
+      link: '/admin-dashboard/money/service-payouts',
+    }));
+    return { id: String(withdrawal._id), amount_rwf: amount, status: 'processing', phone };
+  }
+
+  /* -------------------------------- admins -------------------------------- */
+
+  async adminBookings(query = {}) {
+    const filter = {};
+    if (query.status) {
+      if (!['pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'].includes(query.status)) throw ApiError.badRequest('Unknown status.', { status: 'unknown' });
+      filter.status = query.status;
+    }
+    const q = clean(query.q, 40);
+    if (q) filter.$or = [{ reference: new RegExp(escapeRegex(q), 'i') }, { 'service.name': new RegExp(escapeRegex(q), 'i') }];
+    const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+    const [list, total] = await Promise.all([
+      NeighbourBooking.find(filter).sort({ created_at: -1 }).skip((page - 1) * 50).limit(50).lean(),
+      NeighbourBooking.countDocuments(filter),
+    ]);
+    const people = await this.#providers(list.flatMap((b) => [b.provider_identity_id, b.customer_identity_id]));
+    return {
+      items: list.map((b) => ({ ...this.#serializeBooking(b, null, people), provider_earning_rwf: b.provider_earning_rwf || 0, platform_fee_rwf: b.platform_fee_rwf || 0, payment_phone: b.payment_phone })),
+      meta: { page, limit: 50, total },
+    };
+  }
+
+  async adminPayouts(query = {}) {
+    const filter = { payee_type: 'service_provider' };
+    if (query.status) {
+      if (!['processing', 'completed', 'failed'].includes(query.status)) throw ApiError.badRequest('Unknown status.', { status: 'unknown' });
+      filter.status = query.status;
+    }
+    const list = await Withdrawal.find(filter).sort({ created_at: -1 }).limit(200).lean();
+    const providers = await NeighbourProvider.find({ _id: { $in: list.map((w) => w.neighbour_provider_id) } }).lean();
+    const byId = new Map(providers.map((p) => [String(p._id), p]));
+    const people = await this.#providers(providers.map((p) => p.identity_id));
+    return {
+      items: list.map((w) => {
+        const provider = byId.get(String(w.neighbour_provider_id));
+        const person = provider ? people.get(String(provider.identity_id)) : null;
+        return {
+          id: String(w._id),
+          provider: provider ? { ...personOf(person), balance_rwf: provider.balance_rwf } : null,
+          amount_rwf: w.amount_rwf,
+          phone: w.account_number,
+          status: w.status,
+          reference: w.reference,
+          failure_reason: w.failure_reason,
+          created_at: w.created_at,
+          processed_at: w.processed_at,
+        };
+      }),
+    };
+  }
+
+  async #payoutPerson(withdrawal) {
+    const provider = await NeighbourProvider.findById(withdrawal.neighbour_provider_id).lean();
+    return provider ? AccountIdentity.findById(provider.identity_id).lean() : null;
+  }
+
+  /** The money was sent: only with the transfer reference. */
+  async completePayout(withdrawalId, body = {}, admin) {
+    const ref = clean(body.reference, 100);
+    if (!ref) throw ApiError.badRequest('Enter the transfer reference (e.g. the MoMo transaction id).', { reference: 'required' });
+    const done = await Withdrawal.findOneAndUpdate(
+      { _id: parseObjectId(String(withdrawalId), 'withdrawal_id'), payee_type: 'service_provider', status: 'processing' },
+      { $set: { status: 'completed', reference: ref, processed_at: new Date() } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!done) throw ApiError.conflict('This payout is not waiting to be sent.', 'INVALID_TRANSITION');
+    await Transaction.create({
+      type: 'withdrawal',
+      direction: 'debit',
+      status: 'settled',
+      amount_rwf: done.amount_rwf,
+      neighbour_provider_id: done.neighbour_provider_id,
+      reference: ref,
+      description: `Service provider payout to ${done.account_number}`,
+      metadata: { withdrawal_id: String(done._id), admin_id: admin ? String(admin._id) : null },
+    });
+    notify(await this.#payoutPerson(done), { title: 'Payout sent', body: `${done.amount_rwf} RWF was sent to ${done.account_number} (ref ${ref}).`, link: '/neighbour/services?tab=earnings' });
+    return { payout: { id: String(done._id), status: done.status, reference: done.reference } };
+  }
+
+  /** The transfer failed: the amount goes back to the provider's balance. */
+  async failPayout(withdrawalId, body = {}) {
+    const reason = clean(body.reason, 300);
+    if (!reason) throw ApiError.badRequest('Say why the payout failed.', { reason: 'required' });
+    const failed = await Withdrawal.findOneAndUpdate(
+      { _id: parseObjectId(String(withdrawalId), 'withdrawal_id'), payee_type: 'service_provider', status: 'processing' },
+      { $set: { status: 'failed', failure_reason: reason, processed_at: new Date() } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!failed) throw ApiError.conflict('This payout is not waiting to be sent.', 'INVALID_TRANSITION');
+    await NeighbourProvider.updateOne({ _id: failed.neighbour_provider_id }, { $inc: { balance_rwf: failed.amount_rwf } });
+    notify(await this.#payoutPerson(failed), { title: 'Payout failed', body: `${failed.amount_rwf} RWF is back in your balance: ${reason}`, link: '/neighbour/services?tab=earnings' });
+    return { payout: { id: String(failed._id), status: failed.status } };
+  }
+
+  /* ------------------------------- the books ------------------------------- */
+
+  /** Nearby services terms of the platform ledger (platformLedgerService.snapshot). */
+  async ledgerTerms() {
+    const sum = async (match) => (await Transaction.aggregate([{ $match: match }, { $group: { _id: null, t: { $sum: '$amount_rwf' } } }]))[0]?.t || 0;
+    const [collected, fees, paidOut, held, balances, processing] = await Promise.all([
+      sum({ type: 'service_payment' }),
+      sum({ type: 'service_platform_fee' }),
+      sum({ type: 'withdrawal', neighbour_provider_id: { $ne: null } }),
+      NeighbourBooking.aggregate([{ $match: { payment_status: 'paid', settled_at: null } }, { $group: { _id: null, t: { $sum: '$paid_rwf' } } }]).then((r) => r[0]?.t || 0),
+      NeighbourProvider.aggregate([{ $group: { _id: null, t: { $sum: '$balance_rwf' } } }]).then((r) => r[0]?.t || 0),
+      Withdrawal.aggregate([{ $match: { payee_type: 'service_provider', status: 'processing' } }, { $group: { _id: null, t: { $sum: '$amount_rwf' } } }]).then((r) => r[0]?.t || 0),
+    ]);
+    return { collected, fees, paidOut, held, payable: balances + processing };
+  }
+}
+
+module.exports = new NearbyServicesService();
+module.exports.CATEGORIES = CATEGORIES;

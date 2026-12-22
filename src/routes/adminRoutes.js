@@ -381,6 +381,21 @@ router.get(
     res.json(await neighbourService.adminResolveReport(req.admin, req.params.id, req.body || {}, req))));
   router.post('/neighbour/reports/:id/lift-restriction', requirePermission('neighbour:write'), wrap(async (req, res) =>
     res.json(await neighbourService.adminLiftRestriction(req.admin, req.params.id, req))));
+  // Nearby services: bookings, and provider payouts (never "sent" without the transfer reference).
+  const nearby = require('../services/nearbyServicesService');
+  const adminActionLogService = require('../services/adminActionLogService');
+  router.get('/neighbour/service-bookings', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await nearby.adminBookings(req.query))));
+  router.get('/neighbour/service-payouts', requirePermission('payouts:read'), wrap(async (req, res) => res.json(await nearby.adminPayouts(req.query))));
+  router.post('/neighbour/service-payouts/:id/complete', requirePermission('payouts:write'), wrap(async (req, res) => {
+    const result = await nearby.completePayout(req.params.id, req.body || {}, req.admin);
+    await adminActionLogService.record(req.admin, { action: 'service_payout.complete', target_type: 'withdrawal', target_id: req.params.id, target_label: result.payout.reference }, req);
+    res.json(result);
+  }));
+  router.post('/neighbour/service-payouts/:id/fail', requirePermission('payouts:write'), wrap(async (req, res) => {
+    const result = await nearby.failPayout(req.params.id, req.body || {});
+    await adminActionLogService.record(req.admin, { action: 'service_payout.fail', target_type: 'withdrawal', target_id: req.params.id, target_label: String(req.body?.reason || '').slice(0, 80) }, req);
+    res.json(result);
+  }));
 }
 
 /* ------------------------------ complaints ------------------------------- */

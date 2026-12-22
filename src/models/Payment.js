@@ -8,13 +8,15 @@ const paymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Order',
       required() {
-        return !this.table_session_id && !this.taxi_booking_id;
+        return !this.table_session_id && !this.taxi_booking_id && !this.neighbour_booking_id;
       },
       default: null,
       index: true,
     },
     // TAXI: a passenger's mobile money payment for their seats.
     taxi_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiBooking', default: null, index: true },
+    // MY NEIGHBOUR: a customer's payment for a nearby service booking.
+    neighbour_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourBooking', index: { sparse: true } },
     customer_id: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Customer',

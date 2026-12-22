@@ -39,6 +39,7 @@ DROP TABLE IF EXISTS
   invoices, inventoryitems, stockmovements, suppliers, kitchenactivities,
   kitchenreports, staffnotifications, servicerequests, cashiersessions, expenses,
   taxidrivers, taxijourneys, taxibookings, taxiriderequests,
+  neighbourlistings, neighbourbookings, neighbourproviders,
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
   staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks,
   kitchenmodulestates, platformmodulesettings, programmes, cohorts, programmeapplications, participants,
@@ -1112,6 +1113,28 @@ CREATE TABLE taxiriderequests (
   doc                    JSONB       NOT NULL,
   created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- MY NEIGHBOUR nearby services: whole documents, keyed by their owner.
+CREATE TABLE neighbourlistings (
+  _id                   CHAR(24) PRIMARY KEY,
+  provider_identity_id  CHAR(24)    NOT NULL,
+  doc                   JSONB       NOT NULL,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE neighbourbookings (
+  _id          CHAR(24) PRIMARY KEY,
+  customer_id  CHAR(24)    NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE neighbourproviders (
+  _id          CHAR(24) PRIMARY KEY,
+  identity_id  CHAR(24)    NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE cashiersessions (
   _id         CHAR(24) PRIMARY KEY,

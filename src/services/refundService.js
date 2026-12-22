@@ -42,9 +42,11 @@ const serializeRefund = (refund, { admin = false } = {}) => {
     order_id: refund.order_id ? String(refund.order_id?._id || refund.order_id) : null,
     // TAXI refunds have a booking instead of an order (order_number = its reference).
     taxi_booking_id: refund.taxi_booking_id ? String(refund.taxi_booking_id) : null,
+    // Only on refunds of a nearby service booking (older responses stay as they were).
+    ...(refund.neighbour_booking_id ? { neighbour_booking_id: String(refund.neighbour_booking_id) } : {}),
     order_number: refund.order_number || '',
     kind: refund.kind || 'order_cancelled',
-    kind_label: refund.kind === 'delivery_fee_adjustment' ? 'Delivery fee reduced' : refund.kind === 'item_unavailable' ? 'Dish not available' : refund.kind === 'order_change' ? 'Order changed' : refund.kind === 'taxi_booking' ? 'Taxi ride' : 'Order cancelled',
+    kind_label: refund.kind === 'delivery_fee_adjustment' ? 'Delivery fee reduced' : refund.kind === 'item_unavailable' ? 'Dish not available' : refund.kind === 'order_change' ? 'Order changed' : refund.kind === 'taxi_booking' ? 'Taxi ride' : refund.kind === 'neighbour_booking' ? 'Nearby service' : 'Order cancelled',
     special_delivery_request_id: refund.special_delivery_request_id ? String(refund.special_delivery_request_id) : null,
     amount_rwf: refund.amount_rwf,
     status: refund.status,
@@ -207,6 +209,23 @@ class RefundService {
     return this.#dispatch(refund.toObject(), `for taxi booking ${booking.reference}`);
   }
 
+  /** MY NEIGHBOUR: money back for a service booking (nearbyServicesService decides how much). */
+  async openNeighbourRefund({ booking, amount, by = 'system', reason = '' }) {
+    const { Refund } = require('../models');
+    const refund = await Refund.create({
+      neighbour_booking_id: booking._id,
+      kind: 'neighbour_booking',
+      order_number: booking.reference,
+      customer_id: booking.customer_id,
+      amount_rwf: amount,
+      payment_method: 'mobile_money',
+      destination: { type: 'mobile_money', phone: booking.payment_phone || '' },
+      cancelled_by: { customer: 'customer', provider: 'vendor', admin: 'admin' }[by] || 'system',
+      reason: String(reason || '').slice(0, 300),
+    });
+    return this.#dispatch(refund.toObject(), `for service booking ${booking.reference}`);
+  }
+
   /** Sends a new refund automatically when possible, otherwise asks an admin. */
   async #dispatch(refund, what) {
     if (!refund || refund.status !== 'pending') return refund;
@@ -258,6 +277,7 @@ class RefundService {
       amount_rwf: done.amount_rwf,
       order_id: done.order_id || null,
       taxi_booking_id: done.taxi_booking_id || null,
+      ...(done.neighbour_booking_id ? { neighbour_booking_id: done.neighbour_booking_id } : {}),
       customer_id: done.customer_id,
       reference: reference || done.order_number || '',
       description: `Refund for ${done.order_number} sent to ${destinationLabel(done.destination)}`,
@@ -267,6 +287,8 @@ class RefundService {
     // of the money back and the order goes on.
     if (done.kind === 'taxi_booking') {
       await require('./taxi/taxiMoneyService').onRefundSent(done);
+    } else if (done.kind === 'neighbour_booking') {
+      await require('./nearbyServicesService').onRefundSent(done);
     } else if ((done.kind || 'order_cancelled') === 'order_cancelled') {
       await orderRepository.update(done.order_id, { payment_status: 'refunded' });
       const payment = await paymentRepository.findLatestByOrder(done.order_id);
@@ -305,6 +327,7 @@ class RefundService {
         body,
         type: 'refund_update',
         ...(refund.taxi_booking_id ? { link: `/taxi/bookings/${refund.taxi_booking_id}` } : {}),
+        ...(refund.neighbour_booking_id ? { link: `/neighbour/services?booking=${refund.neighbour_booking_id}` } : {}),
       }));
   }
 

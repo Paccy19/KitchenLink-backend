@@ -39,6 +39,11 @@ const TRANSACTION_TYPES = [
   'taxi_payment',
   'taxi_driver_earning',
   'taxi_platform_fee',
+  // MY NEIGHBOUR services: a customer's booking payment (held), the provider's
+  // share and the platform's fee when it settles.
+  'service_payment',
+  'service_provider_earning',
+  'service_platform_fee',
   // HOSTS: a business pays its host (from its balance), gets it back when the
   // earning is reversed, and the host payout leaves the platform account.
   'host_charge',
@@ -80,6 +85,8 @@ const transactionSchema = new mongoose.Schema(
     },
     taxi_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiBooking', default: null, index: true },
     taxi_driver_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiDriver', default: null, index: true },
+    neighbour_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourBooking', index: { sparse: true } },
+    neighbour_provider_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourProvider', index: { sparse: true } },
     reference: { type: String, default: '' },
     description: { type: String, default: '' },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
