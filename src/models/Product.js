@@ -25,6 +25,8 @@ const variantSchema = new mongoose.Schema({
   cost_price_rwf: { type: Number, min: 0, default: null },
   barcode: { type: String, default: '', trim: true },
   promo_price_rwf: { type: Number, min: 0, default: null },
+  // MARKETPLACE: this option's own picture (shown when a customer picks it). Only when set.
+  image_url: { type: String, trim: true },
 });
 
 /**
@@ -80,6 +82,15 @@ const productSchema = new mongoose.Schema(
     rating_avg: { type: Number, min: 0, max: 5, default: 0 },
     rating_count: { type: Number, min: 0, default: 0 },
     deleted_at: { type: Date, default: null },
+    // MARKETPLACE catalogue (only on products put in a global category; none of
+    // these exist on older products). `specs`: { attribute slug: value } checked
+    // against the category's template (marketCatalogService); variants'
+    // `attributes` then use the template's buying-option slugs; `customizations`:
+    // the slugs of what a customer types in (engraving, gift message).
+    market_category_id: { type: ObjectId, ref: 'MarketCategory', index: { sparse: true } },
+    specs: { type: mongoose.Schema.Types.Mixed },
+    customizations: { type: [String], default: undefined },
+    template_version: { type: Number },
   },
   { timestamps }
 );

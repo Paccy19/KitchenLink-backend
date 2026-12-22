@@ -91,6 +91,9 @@ const NeighbourPost = require('./NeighbourPost');
 const NeighbourListing = require('./NeighbourListing');
 const NeighbourBooking = require('./NeighbourBooking');
 const NeighbourProvider = require('./NeighbourProvider');
+const MarketCategory = require('./MarketCategory');
+const MarketAttribute = require('./MarketAttribute');
+const MarketCategoryRequest = require('./MarketCategoryRequest');
 const WorkspaceMembership = require('./WorkspaceMembership');
 const Host = require('./Host');
 const HostPartnership = require('./HostPartnership');
@@ -118,6 +121,9 @@ module.exports = {
   NeighbourListing,
   NeighbourBooking,
   NeighbourProvider,
+  MarketCategory,
+  MarketAttribute,
+  MarketCategoryRequest,
   WorkspaceMembership,
   Host,
   HostPartnership,

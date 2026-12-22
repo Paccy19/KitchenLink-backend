@@ -308,6 +308,7 @@ const serializeDetail = (order, vendor, payment, delivery, refund = null) => ({
     menu_item_id: item.menu_item_id ? String(item.menu_item_id) : null,
     product_id: item.product_id ? String(item.product_id) : null,
     variant_name: item.variant_name || '',
+    ...(item.customization && Object.keys(item.customization instanceof Map ? Object.fromEntries(item.customization) : item.customization).length ? { customization: item.customization instanceof Map ? Object.fromEntries(item.customization) : item.customization } : {}),
     // Whether the customer can take it off or have fewer now, by asking, or not.
     change: orderChangeService.itemChange(order, item),
     name: item.name,
@@ -640,12 +641,20 @@ class OrderService {
     // Store products: priced now for the kitchen's rules; their stock is taken
     // just before the order is created (storeStock.reserve).
     if (productEntries.length) await moduleService.assertActive(vendor._id, 'store', { audience: 'public' });
-    const wantedProducts = productEntries.map((entry) => ({
-      product_id: entry.product_id._id,
-      variant_id: entry.variant_key && entry.variant_key !== 'none' ? entry.variant_key : null,
-      quantity: entry.quantity,
-      substitution: entry.substitution || 'similar',
-    }));
+    const catalog = require('./marketCatalogService');
+    const wantedProducts = [];
+    for (const entry of productEntries) {
+      // What the customer typed in, checked again against the product as it is now.
+      const typed = entry.customization instanceof Map ? Object.fromEntries(entry.customization) : entry.customization;
+      const customization = (entry.product_id.customizations || []).length || (typed && Object.keys(typed).length) ? await catalog.checkCustomization(entry.product_id, typed) : {};
+      wantedProducts.push({
+        product_id: entry.product_id._id,
+        variant_id: entry.variant_key && entry.variant_key !== 'none' ? entry.variant_key : null,
+        quantity: entry.quantity,
+        substitution: entry.substitution || 'similar',
+        ...(Object.keys(customization).length ? { customization } : {}),
+      });
+    }
     const productPreview = productEntries.map((entry) => {
       const variant = entry.variant_key && entry.variant_key !== 'none' ? (entry.product_id.variants || []).find((v) => String(v._id) === entry.variant_key) : null;
       // The price right now (a promotional price while its promotion is on), as storeStock.reserve charges it.

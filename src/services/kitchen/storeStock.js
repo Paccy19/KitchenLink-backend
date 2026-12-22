@@ -68,13 +68,17 @@ async function reserve(vendorId, wanted) {
         await Product.updateOne({ _id: p._id }, { $inc: { sold_count: w.quantity } });
       }
       const { price_rwf: price, regular_price_rwf: regular, on_promotion: onPromotion } = sellingPrice(p, variant);
+      // Marketplace: what the customer typed in goes on the line (and in its name, so tickets and bills show it).
+      const typed = w.customization && Object.keys(w.customization).length ? w.customization : null;
+      const typedLabel = typed ? Object.values(typed).map((v) => `"${v}"`).join(', ') : '';
       lines.push({
         item_type: 'product',
         product_id: p._id,
         variant_id: variant?._id || null,
         variant_name: variant?.name || '',
         sku: variant?.sku || p.sku || '',
-        name: variant ? `${p.name} (${variant.name})` : p.name,
+        name: `${variant ? `${p.name} (${variant.name})` : p.name}${typedLabel ? ` — ${typedLabel}` : ''}`,
+        ...(typed ? { customization: typed } : {}),
         price_rwf: price,
         quantity: w.quantity,
         subtotal_rwf: price * w.quantity,

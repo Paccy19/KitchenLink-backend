@@ -39,6 +39,9 @@ const cartItemSchema = new mongoose.Schema(
     // The seller's service (config/vendorTypes.js serviceOf). Lines saved
     // before services existed have none and count as food.
     service: { type: String, enum: ['food', 'grocery'], default: 'food' },
+    // MARKETPLACE: what the customer typed in for this product (engraving, gift
+    // message), checked against the product's fields. Only when given.
+    customization: { type: Map, of: String },
   },
   { timestamps }
 );

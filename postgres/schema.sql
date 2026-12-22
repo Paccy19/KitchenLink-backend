@@ -40,6 +40,7 @@ DROP TABLE IF EXISTS
   kitchenreports, staffnotifications, servicerequests, cashiersessions, expenses,
   taxidrivers, taxijourneys, taxibookings, taxiriderequests,
   neighbourlistings, neighbourbookings, neighbourproviders,
+  marketcategories, marketattributes, marketcategoryrequests,
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
   staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks,
   kitchenmodulestates, platformmodulesettings, programmes, cohorts, programmeapplications, participants,
@@ -1132,6 +1133,28 @@ CREATE TABLE neighbourbookings (
 CREATE TABLE neighbourproviders (
   _id          CHAR(24) PRIMARY KEY,
   identity_id  CHAR(24)    NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Marketplace catalogue: global categories (with their templates), attributes, shops' requests.
+CREATE TABLE marketcategories (
+  _id          CHAR(24) PRIMARY KEY,
+  slug         TEXT        NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE marketattributes (
+  _id          CHAR(24) PRIMARY KEY,
+  slug         TEXT        NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE marketcategoryrequests (
+  _id          CHAR(24) PRIMARY KEY,
+  vendor_id    CHAR(24)    NOT NULL,
   doc          JSONB       NOT NULL,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()

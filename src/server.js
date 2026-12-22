@@ -164,6 +164,15 @@ const start = async () => {
       console.error("Adding vendor-type categories failed:", error.message);
     }
 
+    // Marketplace categories and attributes: the starting set, loaded only
+    // into an empty database (administrators own them after that).
+    try {
+      const seeded = await require('./services/marketCatalogService').ensureSeed();
+      if (seeded.categories || seeded.attributes) console.log(`Marketplace catalogue: added ${seeded.categories} categories and ${seeded.attributes} attributes`);
+    } catch (error) {
+      console.error('Loading the marketplace categories failed:', error.message);
+    }
+
     // Card numbers saved before only the last 4 digits were kept.
     try {
       const masked = await maskStoredCardNumbers();

@@ -43,6 +43,12 @@ router.delete('/store/products/:product_id', ...act, store, can('products.delete
 router.post('/store/products/:product_id/images', ...act, store, can('products.manage_images'), upload.single('image'), json((req) => storeService.addImage(k(req), req.params.product_id, req.body, req.file), 201));
 router.delete('/store/products/:product_id/images', ...act, store, can('products.manage_images'), json((req) => storeService.removeImage(k(req), req.params.product_id, req.body)));
 router.post('/store/products/:product_id/stock', ...act, store, can('stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'), json((req) => storeService.adjustStock(k(req), req.params.product_id, req.body)));
+// The marketplace's global categories, for putting a product in one, and asking for a missing one.
+const catalog = () => require('../services/marketCatalogService');
+router.get('/store/market-categories', ...auth, store, can('products.view', 'products.create', 'products.update'), json(() => catalog().vendorTree()));
+router.get('/store/market-categories/:category_id/template', ...auth, store, can('products.view', 'products.create', 'products.update'), json((req) => catalog().vendorTemplate(req.params.category_id)));
+router.get('/store/category-requests', ...auth, store, can('products.create', 'categories.create'), json((req) => catalog().myRequests(k(req).vendorId)));
+router.post('/store/category-requests', ...act, store, can('products.create', 'categories.create'), json((req) => catalog().requestCategory(k(req).vendorId, req.body || {}), 201));
 // Selling shop products at the till: an ordinary order and a counter bill paid with the till's payments.
 const till = () => require('../services/kitchen/tillService');
 const TILL = ['invoices.process_payment', 'invoices.cash', 'invoices.digital'];

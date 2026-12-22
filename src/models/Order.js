@@ -127,6 +127,8 @@ const orderSchema = new mongoose.Schema(
         product_id: { type: ObjectId, ref: 'Product', default: null },
         variant_id: { type: ObjectId, default: null },
         variant_name: { type: String, default: '' },
+        // MARKETPLACE: what the customer typed in (engraving, gift message), as ordered. Only when given.
+        customization: { type: Map, of: String },
         sku: { type: String, default: '' },
         // Stock was taken for this line at checkout (given back once if the order is cancelled).
         stock_reserved: { type: Boolean, default: false },

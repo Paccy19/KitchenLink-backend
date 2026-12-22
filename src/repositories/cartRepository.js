@@ -27,11 +27,11 @@ class CartRepository {
     return CartItem.findOne({ customer_id: customerId, $or: [{ menu_item_id: key }, { _id: key }] }).lean();
   }
 
-  async upsertProduct(customerId, productId, variantKey, vendorId, quantity, service = 'food', substitution = undefined) {
+  async upsertProduct(customerId, productId, variantKey, vendorId, quantity, service = 'food', substitution = undefined, customization = null) {
     return CartItem.findOneAndUpdate(
       { customer_id: customerId, product_id: productId, variant_key: variantKey },
       {
-        $set: { vendor_id: vendorId, item_type: 'product', service, ...(substitution ? { substitution } : {}) },
+        $set: { vendor_id: vendorId, item_type: 'product', service, ...(substitution ? { substitution } : {}), ...(customization && Object.keys(customization).length ? { customization } : {}) },
         $inc: { quantity },
         $setOnInsert: { customer_id: customerId, product_id: productId, variant_key: variantKey },
       },

@@ -398,6 +398,34 @@ router.get(
   }));
 }
 
+/* ------------------- marketplace categories and attributes ------------------- */
+// The global catalogue every shop's products sit in (food categories above are separate).
+{
+  const catalog = require('../services/marketCatalogService');
+  const log = require('../services/adminActionLogService');
+  const upload = require('../middleware/upload');
+  const wrap = require('../utils/asyncHandler');
+  const read = requirePermission('categories:read');
+  const write = requirePermission('categories:write');
+  const logged = (action, target_type, fn, status = 200) => wrap(async (req, res) => {
+    const result = await fn(req);
+    const target = result.category || result.attribute || result.request || {};
+    await log.record(req.admin, { action, target_type, target_id: target.id || req.params.id || '', target_label: String(target.name || '').slice(0, 80) }, req);
+    res.status(status).json(result);
+  });
+  router.get('/marketplace/categories', read, wrap(async (req, res) => res.json(await catalog.adminTree())));
+  router.post('/marketplace/categories', write, upload.single('image'), logged('market_category.create', 'category', (req) => catalog.createCategory(req.body || {}, req.file), 201));
+  router.patch('/marketplace/categories/reorder', write, logged('market_category.reorder', 'category', (req) => catalog.reorder(req.body || {})));
+  router.patch('/marketplace/categories/:id', write, upload.single('image'), logged('market_category.update', 'category', (req) => catalog.updateCategory(req.params.id, req.body || {}, req.file)));
+  router.get('/marketplace/categories/:id/template', read, wrap(async (req, res) => res.json(await catalog.getTemplate(req.params.id))));
+  router.put('/marketplace/categories/:id/template', write, logged('market_category.template', 'category', (req) => catalog.setTemplate(req.params.id, req.body || {})));
+  router.get('/marketplace/attributes', read, wrap(async (req, res) => res.json(await catalog.listAttributes(req.query))));
+  router.post('/marketplace/attributes', write, logged('market_attribute.create', 'market_attribute', (req) => catalog.createAttribute(req.body || {}), 201));
+  router.patch('/marketplace/attributes/:id', write, logged('market_attribute.update', 'market_attribute', (req) => catalog.updateAttribute(req.params.id, req.body || {})));
+  router.get('/marketplace/category-requests', read, wrap(async (req, res) => res.json(await catalog.adminRequests(req.query))));
+  router.post('/marketplace/category-requests/:id/review', write, logged('category_request.review', 'category_request', (req) => catalog.reviewRequest(req.admin, req.params.id, req.body || {})));
+}
+
 /* ------------------------------ complaints ------------------------------- */
 router.get('/complaints', requirePermission('complaints:read'), adminComplaintController.list);
 router.get(

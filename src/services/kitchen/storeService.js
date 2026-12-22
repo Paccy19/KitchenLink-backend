@@ -77,6 +77,7 @@ function serializeVariant(p, v) {
     stock: p.track_stock ? v.stock : null,
     is_active: v.is_active !== false,
     in_stock: left === null || left > 0,
+    ...(v.image_url ? { image_url: v.image_url } : {}),
   };
 }
 
@@ -122,6 +123,8 @@ function serializeProduct(p, { categories = new Map(), forStaff = false, showCos
     is_featured: Boolean(p.is_featured),
     rating_avg: p.rating_avg || 0,
     rating_count: p.rating_count || 0,
+    // MARKETPLACE catalogue, only on products in a global category.
+    ...(p.market_category_id ? { market_category_id: String(p.market_category_id), specs: p.specs || {}, customizations: p.customizations || [] } : {}),
   };
   if (forStaff) {
     // Stock: `stock` is what can still be sold; `reserved` is held by orders not yet handed over;
@@ -191,6 +194,12 @@ function parseVariants(raw, existing = []) {
       // Stock of an existing variant changes through stock adjustments (audited), not by editing it.
       stock: kept ? kept.stock : wholeNumber(v.stock ?? 0, `variants[${i}].stock`, { max: 1000000 }),
       is_active: v.is_active !== false,
+      // Its own picture (marketplace): kept when left out, cleared with ''.
+      ...(() => {
+        const image = v.image_url === undefined ? kept?.image_url : text(v.image_url, `variants[${i}].image_url`, { max: 500 });
+        if (image && !/^(https?:\/\/|\/uploads\/)/.test(image)) throw ApiError.badRequest('An option picture must be an uploaded image.', { [`variants[${i}].image_url`]: 'an image URL' });
+        return image ? { image_url: image } : {};
+      })(),
     };
   });
 }
@@ -342,6 +351,10 @@ class StoreService {
     if (after.status === 'published' && !priced) {
       throw ApiError.badRequest('Give it a price (or price its options) before showing it in the store. You can save it as a draft without one.', { price_rwf: 'required to publish' });
     }
+    // MARKETPLACE catalogue: a global category, its specifications and buying options (only products that use one).
+    if (body.market_category_id !== undefined || body.specs !== undefined || body.customizations !== undefined || current?.market_category_id) {
+      await require('../marketCatalogService').applyToProduct(body, current, out);
+    }
     const image = await resolveImageUrl({ file: body.__file, image_url: body.image_url, image_base64: body.image_base64 });
     if (image !== undefined) out.image_url = image;
     return out;
@@ -486,7 +499,7 @@ class StoreService {
     if (changes(['low_stock_threshold'])) kitchen.assert('stock.thresholds');
     if (changes(['variants'])) kitchen.assert('products.manage_variants');
     if (changes(['image_url'])) kitchen.assert('products.manage_images');
-    if (changes(['name', 'description', 'category_id', 'brand', 'unit', 'unit_amount', 'track_stock', 'is_featured'])) kitchen.assert('products.update');
+    if (changes(['name', 'description', 'category_id', 'brand', 'unit', 'unit_amount', 'track_stock', 'is_featured', 'market_category_id', 'specs', 'customizations'])) kitchen.assert('products.update');
     this.#assertFieldPermissions(kitchen, data, p);
     await Product.updateOne({ _id: p._id }, { $set: data });
     await activity.record(kitchen, { action: 'store.product_updated', target_type: 'product', target_id: p._id, summary: `Updated product "${data.name || p.name}"`, details: data.price_rwf !== undefined && data.price_rwf !== p.price_rwf ? { price_from: p.price_rwf, price_to: data.price_rwf } : {} });
@@ -696,14 +709,27 @@ class StoreService {
     const { limit, page, offset } = parsePagination(query, { defaultLimit: 24, maxLimit: 60 });
     const filter = { vendor_id: { $in: kitchens.map((k) => k._id) }, deleted_at: null, status: 'published' };
     const q = String(query.q || query.search || '').trim();
+    const catalog = require('../marketCatalogService');
     if (q.length >= 2) {
       const re = { $regex: escapeRe(q), $options: 'i' };
-      filter.$or = [{ name: re }, { brand: re }, { description: re }];
+      // Also the model, searchable specifications and SKUs of catalogue products.
+      filter.$or = [{ name: re }, { brand: re }, { description: re }, ...(await catalog.searchConditions(re))];
     }
+    // The global categories and their filters (only when asked for).
+    const browse = await catalog.browseQuery(query);
+    if (browse?.and.length) filter.$and = browse.and;
+    const SORTS = { popular: { sold_count: -1, created_at: -1 }, rating: { rating_avg: -1, rating_count: -1 }, newest: { created_at: -1 } };
+    if (query.sort !== undefined && !SORTS[query.sort]) throw ApiError.badRequest('sort must be popular, rating or newest.', { sort: 'popular, rating or newest' });
     const [products, total] = await Promise.all([
-      Product.find(filter).sort({ is_featured: -1, created_at: -1 }).skip(offset).limit(limit).lean(),
+      Product.find(filter).sort(SORTS[query.sort] || { is_featured: -1, created_at: -1 }).skip(offset).limit(limit).lean(),
       Product.countDocuments(filter),
     ]);
+    const extra = {};
+    if (browse) {
+      if (browse.category) extra.category = { id: String(browse.category._id), name: browse.category.name, slug: browse.category.slug };
+      const all = browse.filters.length ? await Product.find(filter).select('specs variants.attributes variants.is_active').limit(2000).lean() : [];
+      extra.filters = await catalog.facets(browse.filters, all);
+    }
     const byKitchen = new Map(kitchens.map((k) => [String(k._id), k]));
     return {
       products: products.map((p) => {
@@ -714,6 +740,7 @@ class StoreService {
         };
       }),
       meta: { page, limit, total },
+      ...extra,
     };
   }
 
@@ -721,7 +748,11 @@ class StoreService {
     await moduleService.assertActive(vendorId, 'store', { audience: 'public' });
     const p = await Product.findOne({ _id: oid(productId, 'product_id'), vendor_id: vendorId, deleted_at: null, status: 'published' }).lean();
     if (!p) throw ApiError.notFound('Product not found.', 'PRODUCT_NOT_FOUND');
-    return serializeProduct(p, { categories: await this.#categoryMap(vendorId) });
+    const out = serializeProduct(p, { categories: await this.#categoryMap(vendorId) });
+    // Its category, specifications, buying options and what to type in (marketplace products).
+    const catalog = await require('../marketCatalogService').describeProduct(p);
+    if (catalog) out.catalog = catalog;
+    return out;
   }
 
   /* ---------------- store orders (kitchen) ---------------- */
@@ -781,7 +812,7 @@ class StoreService {
       // The rest of the same order (dishes from the kitchen), for context.
       other_items: others.map((i) => ({ name: i.name, quantity: i.quantity, department_name: i.department_name })),
       lines: (order.items || []).filter((i) => i.item_type === 'product').map((i) => ({
-        id: String(i._id), name: i.name, variant_name: i.variant_name, sku: i.sku, quantity: i.quantity, price_rwf: i.price_rwf, subtotal_rwf: i.subtotal_rwf, image_url: i.image_url,
+        id: String(i._id), name: i.name, variant_name: i.variant_name, ...(i.customization && Object.keys(i.customization).length ? { customization: i.customization instanceof Map ? Object.fromEntries(i.customization) : i.customization } : {}), sku: i.sku, quantity: i.quantity, price_rwf: i.price_rwf, subtotal_rwf: i.subtotal_rwf, image_url: i.image_url,
         product_id: i.product_id ? String(i.product_id) : null,
         cancelled: i.service_status === 'cancelled',
         ...require('../../utils/productUnits').groceryItemFields(i),

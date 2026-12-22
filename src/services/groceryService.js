@@ -258,15 +258,19 @@ class GroceryService {
   async searchProducts(query = {}) {
     const q = String(query.q || '').trim();
     const category = String(query.category || '').trim();
-    if (q.length < 2 && !category) return { products: [] };
+    const catalog = require('./marketCatalogService');
+    const browse = await catalog.browseQuery(query);
+    if (q.length < 2 && !category && !browse) return { products: [] };
     // Grocery shops only: Marketplace shops are found in the Marketplace.
     const shops = await Vendor.find({ vendor_type: { $in: listedTypeCodes('groceries') }, is_active: true, deleted_at: null }).select('name vendor_type is_open').lean();
     const shopIds = shops.map((s) => s._id);
     const filter = { vendor_id: { $in: shopIds }, deleted_at: null, status: 'published' };
     if (q.length >= 2) {
       const re = { $regex: escapeRe(q), $options: 'i' };
-      filter.$or = [{ name: re }, { brand: re }, { description: re }];
+      filter.$or = [{ name: re }, { brand: re }, { description: re }, ...(await catalog.searchConditions(re))];
     }
+    // The global categories (Food, Groceries & Beverages …) and their filters, when asked for.
+    if (browse?.and.length) filter.$and = browse.and;
     if (category) {
       const { ProductCategory } = require('../models');
       const cats = await ProductCategory.find({ vendor_id: { $in: shopIds }, deleted_at: null, name: { $regex: `^${escapeRe(category)}$`, $options: 'i' } }).select('_id').lean();
@@ -295,11 +299,13 @@ class GroceryService {
             unit_price_rwf: Math.round(sale.price_rwf / (p.unit_amount || 1)),
             has_variants: (p.variants || []).length > 0,
             in_stock: left === null || left > 0,
+            ...(p.market_category_id ? { market_category_id: String(p.market_category_id) } : {}),
             shop: { id: String(shop._id), name: shop.name, is_open: shop.is_open !== false, service: serviceOf(shop.vendor_type) },
           };
         })
         .sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || a.unit_price_rwf - b.unit_price_rwf)
         .slice(0, limit),
+      ...(browse?.category ? { category: { id: String(browse.category._id), name: browse.category.name, slug: browse.category.slug }, filters: await catalog.facets(browse.filters, products) } : {}),
     };
   }
 }

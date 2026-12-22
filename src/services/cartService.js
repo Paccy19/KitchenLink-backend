@@ -58,6 +58,7 @@ const serializeProductEntry = (entry) => {
     unit_amount: product.unit_amount || 1,
     quantity_label: quantityLabel(entry.quantity, product.unit || 'piece', product.unit_amount || 1),
     substitution: entry.substitution || 'similar',
+    ...(entry.customization && Object.keys(entry.customization).length ? { customization: entry.customization instanceof Map ? Object.fromEntries(entry.customization) : entry.customization } : {}),
   };
 };
 
@@ -261,7 +262,9 @@ class CartService {
     if (body.substitution !== undefined && !SUBSTITUTIONS.includes(body.substitution)) {
       throw ApiError.badRequest('substitution must be similar, ask or none.', { substitution: 'similar, ask or none' });
     }
-    await cartRepository.upsertProduct(customerId, product._id, variantKey, product.vendor_id, quantity, service, body.substitution);
+    // Marketplace products may ask for something typed in (engraving …): checked here and again at checkout.
+    const customization = await require('./marketCatalogService').checkCustomization(product, body.customization);
+    await cartRepository.upsertProduct(customerId, product._id, variantKey, product.vendor_id, quantity, service, body.substitution, customization);
     return this.getCart(customerId, null, service);
   }
 
