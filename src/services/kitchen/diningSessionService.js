@@ -51,7 +51,7 @@ async function physicalSessionFor(table, vendor) {
     if (existing) return existing;
   }
   try {
-    return (await TableSession.create({ vendor_id: vendor._id, table_id: table._id })).toObject();
+    return (await TableSession.create({ vendor_id: vendor._id, table_id: table._id, table_label: table.label || '' })).toObject();
   } catch (error) {
     if (error?.code !== 11000) throw error;
     return TableSession.findOne(filter).select('+customer_sessions.key_hash').lean();
