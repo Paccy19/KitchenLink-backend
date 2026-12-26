@@ -22,6 +22,7 @@ const neighbourService = require('./neighbourService');
 const catalogue = require('./neighbour/serviceCatalogService');
 const { priceService, priceBooking, fromPrice, priceLabel, modelOf, activeDiscount, discountedFromPrice, rwandaToday } = require('./neighbour/servicePricing');
 const { parseServiceConfig, parseDiscount } = require('./neighbour/serviceConfig');
+const { equivalents, amountEquivalents, publicCurrencies } = require('./neighbour/serviceCurrencies');
 const { resolveImageUrl } = require('../utils/uploads');
 const DEFAULT_CATALOGUE = require('./neighbour/defaultServiceCatalogue');
 
@@ -80,12 +81,15 @@ const categoryLabel = (listing) => (listing.category === 'other' ? listing.categ
 /** The active categories (key → category) and the platform switches, for validating a service. */
 // Whether providers' discounts apply (the platform switch), as last read.
 let discountsOn = true;
+// The currencies prices are also shown in (display only), as last read.
+let shownCurrencies = [];
 /** How prices are worked out today: Rwanda's date and the discounts switch. */
 const pricingOpts = (settings = null) => ({ today: rwandaToday(), discounts: settings ? settings.discounts !== false : discountsOn });
 async function catalogueContext() {
   const [all, settings] = await Promise.all([catalogue.categories({ all: true }), catalogue.settings()]);
   categoryNames = new Map(all.map((c) => [c.key, c.name]));
   discountsOn = settings.discounts !== false;
+  shownCurrencies = (settings.currencies || []).filter((c) => c.active !== false);
   return { categories: new Map(all.filter((c) => c.active !== false).map((c) => [c.key, c])), settings };
 }
 const MAX_BOOKING_MINUTES = 720;
@@ -294,7 +298,7 @@ class NearbyServicesService {
         templates_count: templates.filter((t) => t.category_key === c.key).length,
       })),
       other_categories: custom.map((c) => ({ key: 'other', name: c.name, count: c.count })),
-      settings,
+      settings: { ...settings, currencies: publicCurrencies(shownCurrencies) },
       policy: this.policy(),
     };
   }
@@ -322,6 +326,8 @@ class NearbyServicesService {
       regular_price_label: running && shown !== regular ? regular : null,
       discount_active: Boolean(running),
       discount_label: running ? (running.label || (running.kind === 'percent' ? `${running.value}% off` : `RWF ${running.value.toLocaleString('en-US')} off`)) : null,
+      // code → the shown price in that currency ("From ≈ $3.45"), for each currency KitchenLink turned on.
+      price_equivalents: equivalents(shown, shownCurrencies),
     };
     if (mine) view.discount = listing.discount || null;
     return view;
@@ -401,6 +407,7 @@ class NearbyServicesService {
     return {
       services: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
       meta: { page, limit: PAGE_SIZE, total: items.length },
+      currencies: publicCurrencies(shownCurrencies),
     };
   }
 
@@ -446,7 +453,7 @@ class NearbyServicesService {
       service: this.#serializeListing(listing, provider, me._id),
       team: this.#teamFor(listing, menu, settings).map((t) => ({ id: t.id, name: t.name })),
       buffer_minutes: menu.buffer_minutes,
-      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false, discounts: settings.discounts !== false },
+      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false, discounts: settings.discounts !== false, currencies: publicCurrencies(shownCurrencies) },
       policy: this.policy(),
     };
   }
@@ -521,7 +528,7 @@ class NearbyServicesService {
       menu: { title: menu.title, about: menu.about, buffer_minutes: menu.buffer_minutes },
       team: settings.teams === false ? [] : menu.team.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name })),
       sections,
-      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false, discounts: settings.discounts !== false },
+      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false, discounts: settings.discounts !== false, currencies: publicCurrencies(shownCurrencies) },
       policy: this.policy(),
     };
   }
@@ -789,6 +796,7 @@ class NearbyServicesService {
       discount_rwf: priced.discount_rwf,
       total_rwf: priced.total_rwf,
       currency: 'RWF',
+      total_equivalents: amountEquivalents(priced.total_rwf, shownCurrencies),
       duration_minutes: priced.duration_minutes,
       buffer_minutes: menu.buffer_minutes,
       price_status: priced.price_status,
@@ -833,6 +841,8 @@ class NearbyServicesService {
       subtotal_rwf: booking.subtotal_rwf ?? booking.price_rwf,
       discount_rwf: booking.discount_rwf || 0,
       currency: booking.currency || 'RWF',
+      // The price in other currencies at today's rate (display only; the booking is in RWF).
+      price_equivalents: amountEquivalents(booking.price_rwf, shownCurrencies),
       price_status: booking.price_status || 'confirmed',
       team_member: booking.team_member?.id ? { id: booking.team_member.id, name: booking.team_member.name } : null,
       duration_minutes: booking.duration_minutes,
@@ -1022,7 +1032,7 @@ class NearbyServicesService {
 
   async bookings(actor, query = {}) {
     const me = await neighbourService.context(actor);
-    await this.#expireStale();
+    await Promise.all([this.#expireStale(), catalogueContext()]);
     const as = query.as === 'provider' ? 'provider' : 'customer';
     const filter = as === 'provider' ? { provider_identity_id: me._id, status: { $ne: 'expired' } } : { customer_identity_id: me._id };
     const when = query.when === 'past' ? 'past' : query.when === 'upcoming' ? 'upcoming' : '';
@@ -1039,7 +1049,7 @@ class NearbyServicesService {
 
   async booking(actor, id) {
     const me = await neighbourService.context(actor);
-    await this.#expireStale();
+    await Promise.all([this.#expireStale(), catalogueContext()]);
     const booking = await this.#find(me, id);
     return { booking: await this.#view(booking, me._id), policy: this.policy() };
   }

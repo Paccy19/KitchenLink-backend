@@ -85,6 +85,13 @@ A provider can put one discount on a service (`discount` on `POST/PUT /neighbour
 - Listings show `price_label` / `from_price_rwf` with the discount taken off, `regular_price_label` (crossed out, or null), `discount_active` and `discount_label`; the provider also gets `discount` as saved, even before it starts.
 - The `discounts` platform switch: off, running discounts stop applying and new ones are refused (`403 DISCOUNTS_CLOSED`); removing one is always allowed.
 
+## Other currencies
+
+Prices can also be shown in other currencies, for visitors. This is display only: services are priced, booked, paid (mobile money), refunded and paid out in RWF, and every booking's `currency` stays `RWF`.
+- Super admins keep the list in the settings (`PUT /admin/neighbour/service-settings` `{ currencies: [{ code, rwf_per_unit, active }] }`, checked by `services/neighbour/serviceCurrencies.js`): a code from the known list (USD, EUR, GBP, KES, UGX, TZS, BIF, CDF, ZAR, AED, CNY, INR), how many RWF one unit is worth, on or off; at most 10. Each rate keeps the date it was last changed (`updated_at`).
+- The server writes the text, so every client shows the same: each RWF amount in a label becomes "≈ <amount>" ("From RWF 5,000" → "From ≈ $3.45"; two decimals under 100). Listings carry `price_equivalents` (code → the shown price), the live price `total_equivalents`, bookings `price_equivalents` at today's rate. Labels with no amount ("Quotation") have none.
+- The active currencies (`code`, `name`, `symbol`, `rwf_per_unit`, `rate_label`, `updated_at`) come with the service list (`currencies`), a service, a provider's menu and the categories (`settings.currencies`). The customer picks one (or none) on their device; nothing is sent to the server.
+
 ## Administration
 
 Super admins, under My Neighbour in the admin panel:
@@ -102,5 +109,6 @@ Super admins, under My Neighbour in the admin panel:
 5. End-to-end tests across all three, then deploy.
 
 6. **Discounts** (backend, website and app): a provider's discount on a service, applied by the pricing engine and kept in the booking's snapshot; a platform switch.
+7. **Other currencies** (backend, website and app): prices also shown in currencies a super admin turns on, at the admin's rate; money stays RWF.
 
 Each phase is tested (API tests for the backend, UI paths for the clients) and deployed before the next one starts.

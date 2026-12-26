@@ -1,6 +1,7 @@
 const ApiError = require('../../utils/ApiError');
 const { parseObjectId } = require('../../utils/adminValidators');
 const { ServiceCategory, ServiceTemplate, ServiceCatalogSettings } = require('../../models');
+const { parseCurrencies } = require('./serviceCurrencies');
 const adminActionLogService = require('../adminActionLogService');
 const { parseServiceConfig, MODELS } = require('./serviceConfig');
 const { fromPrice, priceLabel } = require('./servicePricing');
@@ -77,7 +78,10 @@ class ServiceCatalogService {
 
   async settings() {
     const row = await ServiceCatalogSettings.findOne({ key: 'primary' }).lean();
-    return Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, row ? row[f] !== false : true]));
+    return {
+      ...Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, row ? row[f] !== false : true])),
+      currencies: (row?.currencies || []).map((c) => ({ code: c.code, rwf_per_unit: c.rwf_per_unit, active: c.active !== false, updated_at: c.updated_at || null })),
+    };
   }
 
   /** Active categories (all of them for admins), in their order. */
@@ -265,6 +269,11 @@ class ServiceCatalogService {
       if (body[f] === undefined) continue;
       if (typeof body[f] !== 'boolean') throw ApiError.badRequest('Switches are true or false.', { [f]: 'true or false' });
       set[f] = body[f];
+    }
+    if (body.currencies !== undefined) {
+      const parsed = parseCurrencies(body.currencies, (await this.settings()).currencies);
+      if (parsed.error) throw ApiError.badRequest('Check the currencies.', parsed.error);
+      set.currencies = parsed.value;
     }
     await ServiceCatalogSettings.findOneAndUpdate({ key: 'primary' }, { $set: { ...set, updated_by: admin?._id || null }, $setOnInsert: { key: 'primary' } }, { upsert: true });
     await this.#log(admin, 'neighbour.service_settings_updated', 'primary', set, req);
