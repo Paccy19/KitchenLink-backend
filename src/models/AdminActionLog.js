@@ -40,6 +40,9 @@ const adminActionLogSchema = new mongoose.Schema(
         'admin_member',
         // My Neighbour reports.
         'neighbour_report',
+        // Nearby services catalogue (categories, templates, switches) and custom services.
+        'service_catalog',
+        'neighbour_service',
         // Marketplace catalogue.
         'market_attribute',
         'category_request',

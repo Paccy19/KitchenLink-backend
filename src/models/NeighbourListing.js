@@ -34,7 +34,28 @@ const neighbourListingSchema = new mongoose.Schema(
       lng: { type: Number, default: null },
     },
     hours: { type: [hoursSchema], default: [] },
-    status: { type: String, enum: ['active', 'paused', 'removed'], default: 'active' },
+    // Service menus (NEARBY_SERVICES_MENU.md): how it is priced and what can be
+    // chosen, validated by services/neighbour/serviceConfig. Without `pricing`
+    // the service is FIXED at price_rwf; with it, price_rwf is the "from" price.
+    pricing: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    option_groups: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    add_ons: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    quantities: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    requirements: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    image_url: { type: String, default: '' },
+    // Made from a template (and which version), or the provider's own service.
+    template_id: { type: ObjectId, ref: 'ServiceTemplate', default: null },
+    template_key: { type: String, default: '' },
+    template_version: { type: Number, default: null },
+    // Team members who do this service (empty: anyone on the team).
+    team_member_ids: { type: [String], default: undefined },
+    // A super admin's review of a custom service.
+    review: {
+      status: { type: String, enum: ['pending', 'kept', 'paused'], default: undefined },
+      note: { type: String, default: '' },
+      at: { type: Date, default: null },
+    },
+    status: { type: String, enum: ['draft', 'active', 'paused', 'removed'], default: 'active' },
     search: { type: String, default: '' },
     deleted_at: { type: Date, default: null },
   },

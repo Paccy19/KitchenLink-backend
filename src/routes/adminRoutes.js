@@ -385,6 +385,16 @@ router.get(
   const nearby = require('../services/nearbyServicesService');
   const adminActionLogService = require('../services/adminActionLogService');
   router.get('/neighbour/service-bookings', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await nearby.adminBookings(req.query))));
+  // Service menus: the catalogue (categories, templates, switches) and custom services to review.
+  const serviceCatalog = require('../services/neighbour/serviceCatalogService');
+  router.get('/neighbour/service-catalog', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await serviceCatalog.adminOverview())));
+  router.post('/neighbour/service-categories', requireSuperAdmin, wrap(async (req, res) => res.status(201).json(await serviceCatalog.adminCreateCategory(req.admin, req.body || {}, req))));
+  router.put('/neighbour/service-categories/:key', requireSuperAdmin, wrap(async (req, res) => res.json(await serviceCatalog.adminUpdateCategory(req.admin, req.params.key, req.body || {}, req))));
+  router.post('/neighbour/service-templates', requireSuperAdmin, wrap(async (req, res) => res.status(201).json(await serviceCatalog.adminCreateTemplate(req.admin, req.body || {}, req))));
+  router.put('/neighbour/service-templates/:id', requireSuperAdmin, wrap(async (req, res) => res.json(await serviceCatalog.adminUpdateTemplate(req.admin, req.params.id, req.body || {}, req))));
+  router.put('/neighbour/service-settings', requireSuperAdmin, wrap(async (req, res) => res.json(await serviceCatalog.adminUpdateSettings(req.admin, req.body || {}, req))));
+  router.get('/neighbour/custom-services', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await nearby.adminCustomServices(req.query))));
+  router.post('/neighbour/custom-services/:id/review', requireSuperAdmin, wrap(async (req, res) => res.json(await nearby.adminReviewService(req.admin, req.params.id, req.body || {}, req))));
   router.get('/neighbour/service-payouts', requirePermission('payouts:read'), wrap(async (req, res) => res.json(await nearby.adminPayouts(req.query))));
   router.post('/neighbour/service-payouts/:id/complete', requirePermission('payouts:write'), wrap(async (req, res) => {
     const result = await nearby.completePayout(req.params.id, req.body || {}, req.admin);

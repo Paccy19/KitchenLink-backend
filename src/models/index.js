@@ -91,6 +91,9 @@ const NeighbourPost = require('./NeighbourPost');
 const NeighbourListing = require('./NeighbourListing');
 const NeighbourBooking = require('./NeighbourBooking');
 const NeighbourProvider = require('./NeighbourProvider');
+const ServiceCategory = require('./ServiceCategory');
+const ServiceTemplate = require('./ServiceTemplate');
+const ServiceCatalogSettings = require('./ServiceCatalogSettings');
 const MarketCategory = require('./MarketCategory');
 const MarketAttribute = require('./MarketAttribute');
 const MarketCategoryRequest = require('./MarketCategoryRequest');
@@ -121,6 +124,9 @@ module.exports = {
   NeighbourListing,
   NeighbourBooking,
   NeighbourProvider,
+  ServiceCategory,
+  ServiceTemplate,
+  ServiceCatalogSettings,
   MarketCategory,
   MarketAttribute,
   MarketCategoryRequest,

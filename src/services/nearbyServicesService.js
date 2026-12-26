@@ -19,6 +19,11 @@ const paypackService = require('./paypackService');
 const notificationService = require('./notificationService');
 const { activeProvider } = require('./payoutProviders');
 const neighbourService = require('./neighbourService');
+const catalogue = require('./neighbour/serviceCatalogService');
+const { priceService, priceBooking, fromPrice, priceLabel, modelOf } = require('./neighbour/servicePricing');
+const { parseServiceConfig } = require('./neighbour/serviceConfig');
+const { resolveImageUrl } = require('../utils/uploads');
+const DEFAULT_CATALOGUE = require('./neighbour/defaultServiceCatalogue');
 
 /**
  * MY NEIGHBOUR → NEARBY SERVICES (Phase 1): barbers, salons, laundry, car
@@ -51,17 +56,26 @@ const COMPLETE_EARLY_MINUTES = 30;
 const SLOT_LEAD_MINUTES = 30;
 const HOUR_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-/** The starting categories, each with suggested service names. */
-const CATEGORIES = [
-  { key: 'barbershop', name: 'Barbershop', services: ['Haircut', 'Shaving', 'Beard trimming', 'Hair washing'] },
-  { key: 'beauty_salon', name: 'Beauty & Salon', services: ['Hair styling', 'Manicure', 'Pedicure', 'Makeup'] },
-  { key: 'laundry', name: 'Laundry Services', services: ['Washing', 'Ironing', 'Dry cleaning', 'Clothes collection'] },
-  { key: 'car_wash', name: 'Car Wash', services: ['Basic wash', 'Premium wash', 'Interior cleaning'] },
-  { key: 'home_cleaning', name: 'Home Cleaning', services: ['House cleaning', 'Office cleaning', 'Deep cleaning'] },
-  { key: 'spa_massage', name: 'Spa & Massage', services: ['Full body massage', 'Facial', 'Body treatment'] },
-];
-const CATEGORY_KEYS = new Set(CATEGORIES.map((c) => c.key));
-const categoryLabel = (listing) => (listing.category === 'other' ? listing.category_name || 'Other' : CATEGORIES.find((c) => c.key === listing.category)?.name || 'Other');
+/**
+ * The starting categories (the database's ServiceCategory is the source of
+ * truth; admins add more). Kept for older callers and as the label fallback.
+ */
+const CATEGORIES = DEFAULT_CATALOGUE.CATEGORIES.map((c) => ({
+  key: c.key,
+  name: c.name,
+  services: DEFAULT_CATALOGUE.TEMPLATES.filter((t) => t.category_key === c.key).map((t) => t.name),
+}));
+// key → name of every category (inactive ones too, for old bookings), refreshed from the database.
+let categoryNames = new Map(CATEGORIES.map((c) => [c.key, c.name]));
+const categoryLabel = (listing) => (listing.category === 'other' ? listing.category_name || 'Other' : categoryNames.get(listing.category) || 'Other');
+/** The active categories (key → category) and the platform switches, for validating a service. */
+async function catalogueContext() {
+  const [all, settings] = await Promise.all([catalogue.categories({ all: true }), catalogue.settings()]);
+  categoryNames = new Map(all.map((c) => [c.key, c.name]));
+  return { categories: new Map(all.filter((c) => c.active !== false).map((c) => [c.key, c])), settings };
+}
+const MAX_BOOKING_MINUTES = 720;
+const MAX_MORE_SERVICES = 4;
 // Monday to Saturday, 08:00 to 18:00.
 const DEFAULT_HOURS = [1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '08:00', close: '18:00' }));
 
@@ -119,12 +133,15 @@ function parseHours(raw) {
   return hours;
 }
 
-function parseListing(body, existing = null) {
+function parseListing(body, existing = null, ctx = { categories: new Map(), settings: {} }) {
   const out = {};
   const has = (key) => body[key] !== undefined;
   if (!existing || has('category')) {
     const category = str(body.category).trim();
-    if (category !== 'other' && !CATEGORY_KEYS.has(category)) throw ApiError.badRequest('Choose a category.', { category: `one of ${[...CATEGORY_KEYS, 'other'].join(', ')}` });
+    if (category !== 'other' && !ctx.categories.has(category)) throw ApiError.badRequest('Choose a category.', { category: `one of ${[...ctx.categories.keys(), 'other'].join(', ')}` });
+    if (category === 'other' && ctx.settings.custom_services === false && category !== existing?.category) {
+      throw ApiError.forbidden('New categories are not open right now. Choose one of the categories.', 'CUSTOM_SERVICES_CLOSED');
+    }
     out.category = category;
   }
   const category = out.category || existing?.category;
@@ -143,14 +160,35 @@ function parseListing(body, existing = null) {
     out.name = name;
   }
   if (has('description')) out.description = clean(body.description, 300);
-  if (!existing || has('price_rwf')) {
-    const price = Number(body.price_rwf);
+  // How it is priced (service menus). Without `pricing` a service stays FIXED at price_rwf.
+  Object.assign(out, parseServiceConfig(body, existing));
+  const pricing = out.pricing || existing?.pricing;
+  const model = pricing?.model || 'FIXED';
+  const fixedPrice = (raw) => {
+    const price = Number(raw);
     if (!Number.isInteger(price) || price < PRICE_MIN || price > PRICE_MAX) {
       throw ApiError.badRequest(`Set a fixed price from ${PRICE_MIN} to ${PRICE_MAX} RWF.`, { price_rwf: `whole RWF, ${PRICE_MIN}-${PRICE_MAX}` });
     }
-    out.price_rwf = price;
+    return price;
+  };
+  if (!pricing) {
+    if (!existing || has('price_rwf')) out.price_rwf = fixedPrice(body.price_rwf);
+  } else if (has('price_rwf') && !out.pricing) {
+    // An older app changing the price of a service priced by its menu.
+    if (model !== 'FIXED') throw ApiError.badRequest('This service is priced by its choices: change the prices there.', { price_rwf: 'set by pricing' });
+    out.pricing = { ...pricing, price_rwf: fixedPrice(body.price_rwf) };
   }
-  if (!existing || has('duration_minutes')) {
+  if (pricing) {
+    const category = ctx.categories.get(out.category || existing?.category);
+    if (category?.pricing_models?.length && !category.pricing_models.includes(model) && (out.pricing || out.category)) {
+      throw ApiError.badRequest('This category does not allow that way of pricing.', { 'pricing.model': category.pricing_models.join(', ') });
+    }
+    if (model === 'QUOTATION' && ctx.settings.quotations === false && out.pricing) {
+      throw ApiError.forbidden('Quotations are not open right now. Choose another way of pricing.', 'QUOTATIONS_CLOSED');
+    }
+    if (model === 'DURATION' && out.pricing) out.duration_minutes = Math.min(...out.pricing.durations.map((d) => d.minutes));
+  }
+  if ((!existing && model !== 'DURATION') || (has('duration_minutes') && model !== 'DURATION')) {
     const minutes = Number(body.duration_minutes);
     if (!Number.isInteger(minutes) || minutes < DURATION_MIN || minutes > DURATION_MAX || minutes % 5 !== 0) {
       throw ApiError.badRequest(`Say how long it takes: ${DURATION_MIN} minutes to ${DURATION_MAX / 60} hours.`, { duration_minutes: `${DURATION_MIN}-${DURATION_MAX}, in steps of 5` });
@@ -177,8 +215,16 @@ function parseListing(body, existing = null) {
     throw ApiError.badRequest('Your opening hours are shorter than the service takes.', { hours: 'at least one day as long as the service' });
   }
   if (has('status')) {
-    if (!['active', 'paused'].includes(body.status)) throw ApiError.badRequest('Choose on or paused.', { status: 'active or paused' });
+    if (!['active', 'paused', 'draft'].includes(body.status)) throw ApiError.badRequest('Choose on, paused or draft.', { status: 'active, paused or draft' });
     out.status = body.status;
+  }
+  if (has('team_member_ids')) {
+    if (!Array.isArray(body.team_member_ids) || body.team_member_ids.length > 30) throw ApiError.badRequest('Choose who does this service.', { team_member_ids: 'a list of team member ids' });
+    out.team_member_ids = [...new Set(body.team_member_ids.map(str))];
+  }
+  if (pricing || out.pricing) {
+    const merged = { ...existing, ...out };
+    out.price_rwf = fromPrice(merged);
   }
   return out;
 }
@@ -204,9 +250,11 @@ class NearbyServicesService {
 
   /* ------------------------------ catalogue ------------------------------ */
 
-  /** The starting categories, then categories providers added themselves. */
+  /** The categories (from the catalogue), then categories providers added themselves. */
   async categories(actor) {
     await neighbourService.context(actor);
+    const { categories, settings } = await catalogueContext();
+    const templates = await catalogue.templates();
     const custom = await NeighbourListing.aggregate([
       { $match: { category: 'other', status: 'active', deleted_at: null } },
       { $group: { _id: { $toLower: '$category_name' }, name: { $first: '$category_name' }, count: { $sum: 1 } } },
@@ -219,15 +267,28 @@ class NearbyServicesService {
     ]);
     const countOf = new Map(counts.map((c) => [c._id, c.count]));
     return {
-      categories: CATEGORIES.map((c) => ({ key: c.key, name: c.name, suggestions: c.services, count: countOf.get(c.key) || 0 })),
+      categories: [...categories.values()].map((c) => ({
+        ...catalogue.serializeCategory(c, { count: countOf.get(c.key) || 0 }),
+        suggestions: templates.filter((t) => t.category_key === c.key).map((t) => t.name),
+        templates_count: templates.filter((t) => t.category_key === c.key).length,
+      })),
       other_categories: custom.map((c) => ({ key: 'other', name: c.name, count: c.count })),
+      settings,
       policy: this.policy(),
     };
+  }
+
+  /** The default services a provider can add to their menu. */
+  async templates(actor, query = {}) {
+    await neighbourService.context(actor);
+    const list = await catalogue.templates({ category: str(query.category).trim() || undefined });
+    return { templates: list.map((t) => catalogue.serializeTemplate(t)) };
   }
 
   #serializeListing(listing, provider, meId, here = null) {
     const loc = listing.location || {};
     const distance = here && loc.lat != null && loc.lng != null ? Math.round(distanceKm(here, loc) * 10) / 10 : null;
+    const mine = Boolean(meId) && String(listing.provider_identity_id) === String(meId);
     return {
       id: String(listing._id),
       category: listing.category,
@@ -236,12 +297,24 @@ class NearbyServicesService {
       name: listing.name,
       description: listing.description || '',
       price_rwf: listing.price_rwf,
+      price_label: priceLabel(listing),
+      from_price_rwf: fromPrice(listing),
       duration_minutes: listing.duration_minutes,
+      pricing: listing.pricing || { model: 'FIXED', price_rwf: listing.price_rwf },
+      option_groups: listing.option_groups || [],
+      add_ons: listing.add_ons || [],
+      quantities: listing.quantities || [],
+      requirements: listing.requirements || [],
+      image_url: listing.image_url || '',
+      template_key: listing.template_key || '',
+      template_version: listing.template_version ?? null,
+      team_member_ids: listing.team_member_ids || [],
       location: { label: loc.label || '', lat: loc.lat ?? null, lng: loc.lng ?? null },
       hours: (listing.hours || []).map((h) => ({ day: h.day, open: h.open, close: h.close })),
       status: listing.status,
       provider: personOf(provider),
-      is_mine: Boolean(meId) && String(listing.provider_identity_id) === String(meId),
+      is_mine: mine,
+      ...(mine ? { review: listing.review?.status ? { status: listing.review.status, note: listing.review.note || '' } : null } : {}),
       distance_km: distance,
       created_at: listing.created_at,
     };
@@ -252,12 +325,19 @@ class NearbyServicesService {
     return new Map(list.map((p) => [String(p._id), p]));
   }
 
+  /** Identities whose menu is switched off (their services are hidden). */
+  async #unpublished(ids) {
+    const rows = await NeighbourProvider.find({ identity_id: { $in: [...new Set(ids.map(String))] }, 'menu.published': false }).select('identity_id').lean();
+    return new Set(rows.map((r) => String(r.identity_id)));
+  }
+
   async list(actor, query = {}) {
     const me = await neighbourService.context(actor);
+    const { categories } = await catalogueContext();
     const filter = { status: 'active', deleted_at: null };
     const category = str(query.category).trim();
     if (category) {
-      if (category !== 'other' && !CATEGORY_KEYS.has(category)) throw ApiError.badRequest('Choose a category.', { category: 'unknown' });
+      if (category !== 'other' && !categories.has(category)) throw ApiError.badRequest('Choose a category.', { category: 'unknown' });
       filter.category = category;
       const name = clean(query.category_name, 40);
       if (category === 'other' && name) filter.category_name = new RegExp(`^${escapeRegex(name)}$`, 'i');
@@ -271,8 +351,10 @@ class NearbyServicesService {
 
     const found = await NeighbourListing.find(filter).sort({ created_at: -1 }).limit(SCAN_LIMIT).lean();
     const providers = await this.#providers(found.map((l) => l.provider_identity_id));
+    const hidden = await this.#unpublished(found.map((l) => l.provider_identity_id));
     const items = found
-      .filter((l) => providers.get(String(l.provider_identity_id))?.status === 'active')
+      .filter((l) => providers.get(String(l.provider_identity_id))?.status === 'active' && !hidden.has(String(l.provider_identity_id)))
+      .filter((l) => l.category === 'other' || categories.has(l.category))
       .map((l) => this.#serializeListing(l, providers.get(String(l.provider_identity_id)), me._id, here));
     if (here) items.sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity));
     return {
@@ -286,7 +368,28 @@ class NearbyServicesService {
     if (!listing) throw ApiError.notFound('This service is not available.');
     const provider = await AccountIdentity.findById(listing.provider_identity_id).lean();
     if (!provider || provider.status !== 'active') throw ApiError.notFound('This service is not available.');
+    if ((await this.#unpublished([listing.provider_identity_id])).size) throw ApiError.notFound('This service is not available.');
     return { listing, provider };
+  }
+
+  /** A provider's menu settings (defaults when they never saved any). */
+  async #menuOf(identityId) {
+    const row = await NeighbourProvider.findOne({ identity_id: identityId }).select('menu').lean();
+    const m = row?.menu || {};
+    return {
+      published: m.published !== false,
+      title: m.title || '',
+      about: m.about || '',
+      buffer_minutes: m.buffer_minutes || 0,
+      team: (m.team || []).map((t) => ({ id: t.id, name: t.name, active: t.active !== false, days: t.days || [] })),
+    };
+  }
+
+  /** Who can do this service: the active team members it allows ([] = the provider alone). */
+  #teamFor(listing, menu, settings) {
+    if (settings.teams === false) return [];
+    const allowed = listing.team_member_ids || [];
+    return menu.team.filter((t) => t.active && (!allowed.length || allowed.includes(t.id)));
   }
 
   async get(actor, id) {
@@ -296,23 +399,165 @@ class NearbyServicesService {
     if (!listing || (listing.status !== 'active' && !mine)) throw ApiError.notFound('This service is not available.');
     const provider = await AccountIdentity.findById(listing.provider_identity_id).lean();
     if (!mine && provider?.status !== 'active') throw ApiError.notFound('This service is not available.');
-    return { service: this.#serializeListing(listing, provider, me._id), policy: this.policy() };
+    const [menu, { settings }] = await Promise.all([this.#menuOf(listing.provider_identity_id), catalogueContext()]);
+    if (!mine && !menu.published) throw ApiError.notFound('This service is not available.');
+    return {
+      service: this.#serializeListing(listing, provider, me._id),
+      team: this.#teamFor(listing, menu, settings).map((t) => ({ id: t.id, name: t.name })),
+      buffer_minutes: menu.buffer_minutes,
+      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false },
+      policy: this.policy(),
+    };
   }
 
   /* ------------------------------ providers ------------------------------ */
 
   async mine(actor) {
     const me = await neighbourService.context(actor);
+    await catalogueContext();
     const list = await NeighbourListing.find({ provider_identity_id: me._id, deleted_at: null }).sort({ created_at: -1 }).lean();
     return { services: list.map((l) => this.#serializeListing(l, me, me._id)) };
+  }
+
+  /** A provider's whole menu: settings, team and every service (drafts too). */
+  async myMenu(actor) {
+    const me = await neighbourService.context(actor);
+    const [{ settings }, menu] = await Promise.all([catalogueContext(), this.#menuOf(me._id)]);
+    const list = await NeighbourListing.find({ provider_identity_id: me._id, deleted_at: null }).sort({ created_at: 1 }).lean();
+    return { menu: { ...menu, handle: me.neighbour?.handle || null }, services: list.map((l) => this.#serializeListing(l, me, me._id)), settings };
+  }
+
+  async updateMenu(actor, body = {}) {
+    const me = await neighbourService.context(actor);
+    const { settings } = await catalogueContext();
+    const current = await this.#menuOf(me._id);
+    const set = {};
+    if (body.published !== undefined) set['menu.published'] = Boolean(body.published);
+    if (body.title !== undefined) set['menu.title'] = clean(body.title, 60);
+    if (body.about !== undefined) set['menu.about'] = clean(body.about, 300);
+    if (body.buffer_minutes !== undefined) {
+      const n = Number(body.buffer_minutes);
+      if (!Number.isInteger(n) || n < 0 || n > 120 || n % 5 !== 0) throw ApiError.badRequest('The break between bookings is 0 to 120 minutes, in steps of 5.', { buffer_minutes: '0-120, steps of 5' });
+      set['menu.buffer_minutes'] = n;
+    }
+    if (body.team !== undefined) {
+      if (settings.teams === false) throw ApiError.forbidden('Teams are not open right now.', 'TEAMS_CLOSED');
+      if (!Array.isArray(body.team) || body.team.length > 20) throw ApiError.badRequest('Up to 20 people in your team.', { team: 'at most 20' });
+      const used = new Set();
+      set['menu.team'] = body.team.map((t, i) => {
+        const name = clean(t?.name, 40);
+        if (name.length < 2) throw ApiError.badRequest('Each team member needs a name.', { [`team[${i}].name`]: '2-40 characters' });
+        const known = current.team.find((x) => x.id === str(t?.id));
+        let id = known && !used.has(known.id) ? known.id : `tm_${crypto.randomBytes(4).toString('hex')}`;
+        while (used.has(id)) id = `tm_${crypto.randomBytes(4).toString('hex')}`;
+        used.add(id);
+        const days = Array.isArray(t?.days) ? [...new Set(t.days.map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+        return { id, name, active: t?.active !== false, days };
+      });
+    }
+    await NeighbourProvider.findOneAndUpdate({ identity_id: me._id }, { $set: set }, { upsert: true, setDefaultsOnInsert: true });
+    return this.myMenu(actor);
+  }
+
+  /** A provider's published menu, as customers see it. */
+  async providerMenu(actor, handle) {
+    const me = await neighbourService.context(actor);
+    const provider = await AccountIdentity.findOne({ 'neighbour.handle': str(handle).toLowerCase(), status: 'active' }).lean();
+    if (!provider) throw ApiError.notFound('This provider is not available.');
+    const mine = String(provider._id) === String(me._id);
+    const [menu, { categories, settings }] = await Promise.all([this.#menuOf(provider._id), catalogueContext()]);
+    if (!menu.published && !mine) throw ApiError.notFound('This provider is not available.');
+    const list = await NeighbourListing.find({ provider_identity_id: provider._id, status: 'active', deleted_at: null }).sort({ created_at: 1 }).lean();
+    const services = list.filter((l) => l.category === 'other' || categories.has(l.category)).map((l) => this.#serializeListing(l, provider, me._id));
+    const sections = [];
+    for (const s of services) {
+      let section = sections.find((x) => x.label === s.category_label);
+      if (!section) sections.push((section = { key: s.category, label: s.category_label, services: [] }));
+      section.services.push(s);
+    }
+    return {
+      provider: personOf(provider),
+      menu: { title: menu.title, about: menu.about, buffer_minutes: menu.buffer_minutes },
+      team: settings.teams === false ? [] : menu.team.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name })),
+      sections,
+      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false },
+      policy: this.policy(),
+    };
+  }
+
+  async #checkTeam(me, ids) {
+    if (!ids?.length) return;
+    const menu = await this.#menuOf(me._id);
+    const unknown = ids.find((id) => !menu.team.some((t) => t.id === id));
+    if (unknown) throw ApiError.badRequest('Choose people from your team.', { team_member_ids: 'ids from your team' });
+  }
+
+  async #image(body) {
+    if (body.image_base64 === undefined && body.image_url === undefined) return undefined;
+    if (body.image_url === '' || body.image_url === null) return '';
+    return (await resolveImageUrl({ image_url: body.image_url, image_base64: body.image_base64 })) || '';
   }
 
   async create(actor, body = {}) {
     const me = await neighbourService.context(actor);
     const count = await NeighbourListing.countDocuments({ provider_identity_id: me._id, deleted_at: null });
     if (count >= LISTINGS_PER_PROVIDER) throw ApiError.conflict(`You can list up to ${LISTINGS_PER_PROVIDER} services.`, 'SERVICE_LIMIT');
-    const fields = parseListing(body);
-    const listing = await NeighbourListing.create({ ...fields, provider_identity_id: me._id, search: searchText(fields) });
+    const ctx = await catalogueContext();
+    if (ctx.settings.custom_services === false) throw ApiError.forbidden('Add services from the list of services for now.', 'CUSTOM_SERVICES_CLOSED');
+    const fields = parseListing(body, null, ctx);
+    const category = ctx.categories.get(fields.category);
+    if (category && category.allow_custom === false) throw ApiError.forbidden(`In ${category.name}, add services from the list of services.`, 'CUSTOM_SERVICES_CLOSED');
+    await this.#checkTeam(me, fields.team_member_ids);
+    const image = await this.#image(body);
+    const listing = await NeighbourListing.create({
+      ...fields,
+      ...(image !== undefined ? { image_url: image } : {}),
+      review: { status: 'pending', note: '', at: null },
+      provider_identity_id: me._id,
+      search: searchText(fields),
+    });
+    return { service: this.#serializeListing(listing.toObject(), me, me._id) };
+  }
+
+  /**
+   * Adds a copy of a default service to the provider's menu (a draft unless
+   * `status: 'active'`), with their own changes on top. Where and when come
+   * from the request or the provider's latest service.
+   */
+  async addTemplate(actor, body = {}) {
+    const me = await neighbourService.context(actor);
+    const count = await NeighbourListing.countDocuments({ provider_identity_id: me._id, deleted_at: null });
+    if (count >= LISTINGS_PER_PROVIDER) throw ApiError.conflict(`You can list up to ${LISTINGS_PER_PROVIDER} services.`, 'SERVICE_LIMIT');
+    const { template } = await catalogue.template(body.template_id);
+    const ctx = await catalogueContext();
+    const latest = await NeighbourListing.findOne({ provider_identity_id: me._id, deleted_at: null }).sort({ created_at: -1 }).lean();
+    const copy = {
+      category: template.category_key,
+      name: template.name,
+      description: template.description || '',
+      duration_minutes: template.duration_minutes,
+      pricing: template.pricing,
+      option_groups: template.option_groups || [],
+      add_ons: template.add_ons || [],
+      quantities: template.quantities || [],
+      requirements: template.requirements || [],
+      location: latest?.location ? { label: latest.location.label, lat: latest.location.lat, lng: latest.location.lng } : undefined,
+      hours: latest?.hours?.length ? latest.hours.map((h) => ({ day: h.day, open: h.open, close: h.close })) : undefined,
+      status: 'draft',
+    };
+    const overrides = Object.fromEntries(Object.entries(body).filter(([k]) => !['template_id', 'category', 'image_base64', 'image_url'].includes(k)));
+    const fields = parseListing({ ...copy, ...overrides }, null, ctx);
+    await this.#checkTeam(me, fields.team_member_ids);
+    const image = await this.#image(body);
+    const listing = await NeighbourListing.create({
+      ...fields,
+      ...(image !== undefined ? { image_url: image } : {}),
+      template_id: template._id,
+      template_key: template.key,
+      template_version: template.version || 1,
+      provider_identity_id: me._id,
+      search: searchText(fields),
+    });
     return { service: this.#serializeListing(listing.toObject(), me, me._id) };
   }
 
@@ -325,9 +570,26 @@ class NearbyServicesService {
   async update(actor, id, body = {}) {
     const me = await neighbourService.context(actor);
     const listing = await this.#ownListing(me, id);
-    const fields = parseListing(body, listing);
+    const ctx = await catalogueContext();
+    const fields = parseListing(body, listing, ctx);
+    if (fields.status === 'active' && listing.review?.status === 'paused') {
+      throw ApiError.forbidden(`KitchenLink paused this service${listing.review.note ? `: ${listing.review.note}` : '.'} Change it and contact support.`, 'SERVICE_PAUSED_BY_ADMIN');
+    }
+    await this.#checkTeam(me, fields.team_member_ids);
+    const image = await this.#image(body);
+    if (image !== undefined) fields.image_url = image;
     const merged = { ...listing, ...fields };
     const updated = await NeighbourListing.findByIdAndUpdate(listing._id, { $set: { ...fields, search: searchText(merged) } }, { returnDocument: 'after' }).lean();
+    return { service: this.#serializeListing(updated, me, me._id) };
+  }
+
+  /** A photo for a service (multipart `image`, or image_base64 / image_url in JSON; image_url '' removes it). */
+  async setImage(actor, id, body = {}, file = null) {
+    const me = await neighbourService.context(actor);
+    const listing = await this.#ownListing(me, id);
+    const image = file ? await resolveImageUrl({ file }) : await this.#image(body);
+    if (image === undefined) throw ApiError.badRequest('Choose a photo.', { image: 'a JPEG, PNG or WebP image' });
+    const updated = await NeighbourListing.findByIdAndUpdate(listing._id, { $set: { image_url: image } }, { returnDocument: 'after' }).lean();
     return { service: this.#serializeListing(updated, me, me._id) };
   }
 
@@ -350,28 +612,56 @@ class NearbyServicesService {
     );
   }
 
+  /** Bookings holding time with this provider around [from, to): their blocks include the buffer. */
   async #busy(providerId, from, to) {
-    return NeighbourBooking.find({ provider_identity_id: providerId, slot_hold: true, starts_at: { $lt: to }, ends_at: { $gt: from } }).select('starts_at ends_at').lean();
+    const list = await NeighbourBooking.find({
+      provider_identity_id: providerId,
+      slot_hold: true,
+      starts_at: { $lt: to, $gt: new Date(from.getTime() - (MAX_BOOKING_MINUTES + 120) * 60000) },
+    }).select('starts_at ends_at block_end slot_member').lean();
+    return list.filter((b) => (b.block_end || b.ends_at) > from);
   }
 
-  /** Free start times of a listing on one Rwanda date. */
-  async #slotsOn(listing, dateStr) {
+  /**
+   * Two bookings compete for the same person unless they are for two
+   * different team members. A booking for nobody in particular ('' or made
+   * before teams) blocks everyone, and everyone blocks the provider alone.
+   */
+  static blocks(booking, member) {
+    const theirs = booking.slot_member || '';
+    return !theirs || !member || theirs === member;
+  }
+
+  /**
+   * Free start times of a listing on one Rwanda date, for a block of
+   * `minutes` (several services together) plus the provider's buffer. With a
+   * team, a time is free when someone who does the service is free; `member`
+   * asks for one person. Each slot says who would serve (`team_member_ids`).
+   */
+  async #slotsOn(listing, dateStr, { minutes = listing.duration_minutes, member = null, menu = null, settings = {} } = {}) {
     const now = Date.now();
     const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
     const windows = (listing.hours || []).filter((h) => h.day === day);
     if (!windows.length) return [];
+    const m = menu || (await this.#menuOf(listing.provider_identity_id));
+    const team = this.#teamFor(listing, m, settings);
+    const people = (member ? team.filter((t) => t.id === member) : team).filter((t) => !t.days?.length || t.days.includes(day));
+    if (team.length && !people.length) return [];
+    const resources = team.length ? people.map((t) => t.id) : [''];
     const dayStart = fromRwanda(dateStr, 0);
     const dayEnd = fromRwanda(dateStr, 24 * 60);
-    const busy = await this.#busy(listing.provider_identity_id, dayStart, dayEnd);
+    const busy = await this.#busy(listing.provider_identity_id, dayStart, new Date(dayEnd.getTime() + (MAX_BOOKING_MINUTES + 120) * 60000));
     const step = Math.max(5, P().slotStepMinutes);
+    const buffer = m.buffer_minutes || 0;
     const slots = [];
     for (const w of windows) {
-      for (let t = minutesOf(w.open); t + listing.duration_minutes <= minutesOf(w.close); t += step) {
+      for (let t = minutesOf(w.open); t + minutes <= minutesOf(w.close); t += step) {
         const startsAt = fromRwanda(dateStr, t);
-        const endsAt = new Date(startsAt.getTime() + listing.duration_minutes * 60000);
+        const blockEnd = new Date(startsAt.getTime() + (minutes + buffer) * 60000);
         if (startsAt.getTime() < now + SLOT_LEAD_MINUTES * 60000) continue;
-        if (busy.some((b) => b.starts_at < endsAt && b.ends_at > startsAt)) continue;
-        slots.push({ starts_at: startsAt.toISOString(), time: hhmm(t) });
+        const free = resources.filter((r) => !busy.some((b) => NearbyServicesService.blocks(b, r) && b.starts_at < blockEnd && (b.block_end || b.ends_at) > startsAt));
+        if (!free.length) continue;
+        slots.push({ starts_at: startsAt.toISOString(), time: hhmm(t), team_member_ids: free.filter(Boolean) });
       }
     }
     return slots.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
@@ -383,17 +673,78 @@ class NearbyServicesService {
     return { today, last };
   }
 
+  #minutesQuery(raw, fallback) {
+    if (raw === undefined || raw === '') return fallback;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 5 || n > MAX_BOOKING_MINUTES || n % 5 !== 0) throw ApiError.badRequest('Choose how long the booking takes.', { duration_minutes: `5-${MAX_BOOKING_MINUTES}, steps of 5` });
+    return Math.max(n, fallback);
+  }
+
   async slots(actor, id, query = {}) {
     await neighbourService.context(actor);
     const { listing } = await this.#activeListing(id);
+    const { settings } = await catalogueContext();
     await this.#expireStale();
     const { today, last } = this.#dateRange();
     const date = str(query.date).trim() || today;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())) {
       throw ApiError.badRequest('Choose a date.', { date: 'YYYY-MM-DD' });
     }
+    // The services chosen can take longer than the service alone (?duration_minutes from the price preview).
+    const minutes = this.#minutesQuery(query.duration_minutes, listing.duration_minutes);
+    const menu = await this.#menuOf(listing.provider_identity_id);
+    const member = str(query.team_member_id).trim() || null;
+    if (member && !this.#teamFor(listing, menu, settings).some((t) => t.id === member)) throw ApiError.badRequest('Choose someone from the team.', { team_member_id: 'one of the service\'s team' });
     if (date < today || date > last) return { date, slots: [], first_date: today, last_date: last };
-    return { date, slots: await this.#slotsOn(listing, date), first_date: today, last_date: last };
+    return { date, slots: await this.#slotsOn(listing, date, { minutes, member, menu, settings }), first_date: today, last_date: last, duration_minutes: minutes };
+  }
+
+  /**
+   * The services of one booking: the listing booked, then up to four more of
+   * the same provider's services, each with what the customer chose.
+   */
+  async #bookingServices(listing, body, settings, { mineOk = false } = {}) {
+    const more = Array.isArray(body.more_services) ? body.more_services : [];
+    if (more.length && settings.multi_service === false) throw ApiError.forbidden('Book one service at a time for now.', 'MULTI_SERVICE_CLOSED');
+    if (more.length > MAX_MORE_SERVICES) throw ApiError.badRequest(`Up to ${MAX_MORE_SERVICES + 1} services in one booking.`, { more_services: `at most ${MAX_MORE_SERVICES}` });
+    const services = [listing];
+    const selections = [body.selection || {}];
+    const seen = new Set([String(listing._id)]);
+    for (const [i, m] of more.entries()) {
+      const sid = str(m?.service_id);
+      if (seen.has(sid)) throw ApiError.badRequest('Each service once per booking: choose the quantity instead.', { [`more_services[${i}].service_id`]: 'a different service' });
+      seen.add(sid);
+      const other = await NeighbourListing.findOne({ _id: parseObjectId(sid, `more_services[${i}].service_id`), deleted_at: null, ...(mineOk ? {} : { status: 'active' }) }).lean();
+      if (!other || String(other.provider_identity_id) !== String(listing.provider_identity_id)) {
+        throw ApiError.badRequest('Add services from the same provider.', { [`more_services[${i}].service_id`]: 'a service of the same provider' });
+      }
+      services.push(other);
+      selections.push(m?.selection || {});
+    }
+    return { services, selections };
+  }
+
+  /** The live price of a selection (nothing is saved): items, total, length and what is still missing. */
+  async price(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    const listing = await NeighbourListing.findOne({ _id: parseObjectId(id, 'id'), deleted_at: null }).lean();
+    const mine = listing && String(listing.provider_identity_id) === String(me._id);
+    if (!listing || (listing.status !== 'active' && !mine)) throw ApiError.notFound('This service is not available.');
+    const [{ settings }, menu] = await Promise.all([catalogueContext(), this.#menuOf(listing.provider_identity_id)]);
+    const { services, selections } = await this.#bookingServices(listing, body, settings, { mineOk: mine });
+    const priced = priceBooking(services, selections, { strict: false });
+    return {
+      items: priced.items.map(({ missing, ...item }) => item),
+      subtotal_rwf: priced.subtotal_rwf,
+      discount_rwf: 0,
+      total_rwf: priced.subtotal_rwf,
+      currency: 'RWF',
+      duration_minutes: priced.duration_minutes,
+      buffer_minutes: menu.buffer_minutes,
+      price_status: priced.price_status,
+      missing: priced.missing,
+      ready: priced.missing.length === 0 && priced.price_status !== 'quote' && priced.subtotal_rwf >= PRICE_MIN,
+    };
   }
 
   /* ------------------------------- bookings ------------------------------- */
@@ -410,12 +761,28 @@ class NearbyServicesService {
       payment_status: booking.payment_status,
       service: {
         name: booking.service?.name || '',
-        category_label: booking.service?.category === 'other' ? booking.service?.category_name || 'Other' : CATEGORIES.find((c) => c.key === booking.service?.category)?.name || 'Other',
+        category_label: categoryLabel({ category: booking.service?.category, category_name: booking.service?.category_name }),
         location_label: booking.service?.location_label || '',
         lat: booking.service?.lat ?? null,
         lng: booking.service?.lng ?? null,
       },
       price_rwf: booking.price_rwf,
+      // The snapshot of what was booked (empty for bookings made before service menus).
+      items: (booking.items || []).map((it) => ({
+        listing_id: it.listing_id || null,
+        name: it.name,
+        pricing_model: it.pricing_model,
+        lines: it.lines || [],
+        answers: it.answers || [],
+        subtotal_rwf: it.subtotal_rwf,
+        duration_minutes: it.duration_minutes,
+        price_status: it.price_status,
+      })),
+      subtotal_rwf: booking.subtotal_rwf ?? booking.price_rwf,
+      discount_rwf: booking.discount_rwf || 0,
+      currency: booking.currency || 'RWF',
+      price_status: booking.price_status || 'confirmed',
+      team_member: booking.team_member?.id ? { id: booking.team_member.id, name: booking.team_member.name } : null,
       duration_minutes: booking.duration_minutes,
       starts_at: booking.starts_at,
       ends_at: booking.ends_at,
@@ -466,20 +833,38 @@ class NearbyServicesService {
     if (!me.customer_id) throw ApiError.forbidden('Use your customer or My Neighbour account to book a service.', 'CUSTOMER_ACCOUNT_REQUIRED');
     const { listing, provider } = await this.#activeListing(listingId);
     if (String(listing.provider_identity_id) === String(me._id)) throw ApiError.badRequest('You cannot book your own service.');
+    const { settings } = await catalogueContext();
+    // What is booked and its price: worked out here, never taken from the client.
+    const { services, selections } = await this.#bookingServices(listing, body, settings);
+    const priced = priceBooking(services, selections, { strict: true });
+    if (priced.price_status === 'quote') {
+      throw ApiError.conflict('This service is priced by quotation: send your request and the provider will answer with a price.', 'QUOTE_REQUIRED');
+    }
+    if (priced.subtotal_rwf < PRICE_MIN) throw ApiError.badRequest('Choose what you want so the service has a price.', { selection: 'nothing priced yet' });
+    if (priced.duration_minutes > MAX_BOOKING_MINUTES) throw ApiError.badRequest(`One booking can last up to ${MAX_BOOKING_MINUTES / 60} hours. Book the rest separately.`, { more_services: 'too long together' });
+
     await this.#expireStale();
     const unpaid = await NeighbourBooking.countDocuments({ customer_identity_id: me._id, status: 'pending_payment' });
     if (unpaid >= UNPAID_PER_CUSTOMER) throw ApiError.conflict('Pay or cancel your other bookings first.', 'TOO_MANY_UNPAID');
 
     const startsAt = new Date(str(body.starts_at));
     if (Number.isNaN(startsAt.getTime())) throw ApiError.badRequest('Choose a time.', { starts_at: 'one of the free slots' });
+    const menu = await this.#menuOf(listing.provider_identity_id);
+    const team = this.#teamFor(listing, menu, settings);
+    const wanted = str(body.team_member_id).trim() || null;
+    if (wanted && !team.some((t) => t.id === wanted)) throw ApiError.badRequest('Choose someone from the team.', { team_member_id: 'one of the service\'s team' });
+    const minutes = priced.duration_minutes;
     const { today, last } = this.#dateRange();
     const date = rwanda(startsAt).date;
-    const free = date >= today && date <= last ? await this.#slotsOn(listing, date) : [];
-    if (!free.some((s) => s.starts_at === startsAt.toISOString())) {
-      throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
-    }
+    const free = date >= today && date <= last ? await this.#slotsOn(listing, date, { minutes, member: wanted, menu, settings }) : [];
+    const slot = free.find((s) => s.starts_at === startsAt.toISOString());
+    if (!slot) throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
     const phone = normalizePhone(str(body.phone));
     if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+    const memberId = team.length ? wanted || slot.team_member_ids[0] : '';
+    const member = team.find((t) => t.id === memberId) || null;
+    const endsAt = new Date(startsAt.getTime() + minutes * 60000);
+    const items = priced.items.map(({ missing, ...item }) => item);
 
     let booking;
     try {
@@ -490,17 +875,25 @@ class NearbyServicesService {
         customer_identity_id: me._id,
         customer_id: me.customer_id,
         service: {
-          name: listing.name,
+          name: services.map((x) => x.name).join(' + ').slice(0, 200),
           category: listing.category,
           category_name: listing.category_name || '',
           location_label: listing.location?.label || '',
           lat: listing.location?.lat ?? null,
           lng: listing.location?.lng ?? null,
         },
-        price_rwf: listing.price_rwf,
-        duration_minutes: listing.duration_minutes,
+        items,
+        subtotal_rwf: priced.subtotal_rwf,
+        discount_rwf: 0,
+        currency: 'RWF',
+        price_status: priced.price_status,
+        price_rwf: priced.subtotal_rwf,
+        duration_minutes: minutes,
         starts_at: startsAt,
-        ends_at: new Date(startsAt.getTime() + listing.duration_minutes * 60000),
+        ends_at: endsAt,
+        block_end: new Date(endsAt.getTime() + (menu.buffer_minutes || 0) * 60000),
+        team_member: member ? { id: member.id, name: member.name } : { id: '', name: '' },
+        slot_member: memberId,
         note: clean(body.note, 300),
         slot_hold: true,
         expires_at: new Date(Date.now() + P().payWithinMinutes * 60000),
@@ -512,15 +905,15 @@ class NearbyServicesService {
       if (error?.code === 11000) throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
       throw error;
     }
-    // Two different start times can still overlap: the earlier booking keeps it.
-    const clash = await NeighbourBooking.findOne({
+    // Two different start times can still overlap for the same person: the earlier booking keeps it.
+    const overlapping = await NeighbourBooking.find({
       _id: { $ne: booking._id },
       provider_identity_id: listing.provider_identity_id,
       slot_hold: true,
-      starts_at: { $lt: booking.ends_at },
-      ends_at: { $gt: booking.starts_at },
-    }).lean();
-    if (clash) {
+      starts_at: { $lt: booking.block_end },
+      $or: [{ block_end: { $gt: booking.starts_at } }, { block_end: null, ends_at: { $gt: booking.starts_at } }],
+    }).select('slot_member created_at').lean();
+    if (overlapping.some((b) => NearbyServicesService.blocks(b, memberId))) {
       await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { status: 'expired' }, $unset: { slot_hold: 1 } });
       throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
     }
@@ -533,7 +926,7 @@ class NearbyServicesService {
       payment = { payment_status: 'failed', error: error.message };
     }
     const fresh = await NeighbourBooking.findById(booking._id).lean();
-    if (fresh.status === 'confirmed') notify(provider, { title: 'New booking', body: `${listing.name} on ${this.#when(fresh)} is booked and paid.`, link: bookingLink(fresh) });
+    if (fresh.status === 'confirmed') notify(provider, { title: 'New booking', body: `${fresh.service.name} on ${this.#when(fresh)} is booked and paid${member ? ` (with ${member.name})` : ''}.`, link: bookingLink(fresh) });
     return { booking: await this.#view(fresh, me._id), payment };
   }
 
@@ -895,6 +1288,53 @@ class NearbyServicesService {
   }
 
   /* -------------------------------- admins -------------------------------- */
+
+  /** Services providers made themselves (not from a template), newest first, for super admins to review. */
+  async adminCustomServices(query = {}) {
+    await catalogueContext();
+    const filter = { template_id: null, deleted_at: null };
+    const status = str(query.review).trim();
+    if (['pending', 'kept', 'paused'].includes(status)) filter['review.status'] = status;
+    const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+    const [list, total] = await Promise.all([
+      NeighbourListing.find(filter).sort({ created_at: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
+      NeighbourListing.countDocuments(filter),
+    ]);
+    const people = await this.#providers(list.map((l) => l.provider_identity_id));
+    return {
+      services: list.map((l) => ({
+        ...this.#serializeListing(l, people.get(String(l.provider_identity_id)), null),
+        review: { status: l.review?.status || 'pending', note: l.review?.note || '', at: l.review?.at || null },
+      })),
+      meta: { page, limit: PAGE_SIZE, total },
+    };
+  }
+
+  /** Keep a custom service, or pause it with a reason the provider sees. */
+  async adminReviewService(admin, id, body = {}, req) {
+    const decision = str(body.decision);
+    if (!['keep', 'pause'].includes(decision)) throw ApiError.badRequest('Choose keep or pause.', { decision: 'keep or pause' });
+    const note = clean(body.note, 300);
+    if (decision === 'pause' && note.length < 3) throw ApiError.badRequest('Say why the service is paused: the provider sees it.', { note: 'at least 3 characters' });
+    const listing = await NeighbourListing.findOne({ _id: parseObjectId(id, 'id'), deleted_at: null }).lean();
+    if (!listing) throw ApiError.notFound('Service not found.');
+    const set = { review: { status: decision === 'keep' ? 'kept' : 'paused', note, at: new Date() } };
+    if (decision === 'pause') set.status = 'paused';
+    const updated = await NeighbourListing.findByIdAndUpdate(listing._id, { $set: set }, { returnDocument: 'after' }).lean();
+    await require('./adminActionLogService').record(admin, {
+      action: decision === 'keep' ? 'neighbour.service_kept' : 'neighbour.service_paused',
+      target_type: 'neighbour_service',
+      target_id: String(listing._id),
+      target_label: listing.name,
+      metadata: { note },
+    }, req).catch(() => null);
+    if (decision === 'pause') {
+      const provider = await AccountIdentity.findById(listing.provider_identity_id).lean();
+      notify(provider, { title: 'Service paused', body: `KitchenLink paused "${listing.name}": ${note}`, link: '/neighbour/services?tab=mine' });
+    }
+    const people = await this.#providers([listing.provider_identity_id]);
+    return { service: { ...this.#serializeListing(updated, people.get(String(listing.provider_identity_id)), null), review: { status: updated.review.status, note: updated.review.note, at: updated.review.at } } };
+  }
 
   async adminBookings(query = {}) {
     const filter = {};

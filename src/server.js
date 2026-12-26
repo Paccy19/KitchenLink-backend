@@ -204,6 +204,30 @@ const start = async () => {
       console.error('Updating the refund index failed:', error.message);
     }
 
+    // Nearby services: one slot per provider AND team member (service menus),
+    // replacing one per provider; bookings holding a slot get slot_member ''.
+    try {
+      const { NeighbourBooking } = require('./models');
+      await NeighbourBooking.updateMany({ slot_hold: true, slot_member: { $exists: false } }, { $set: { slot_member: '' } });
+      const indexes = await NeighbourBooking.collection.indexes().catch(() => []);
+      if (indexes.some((i) => i.name === 'one_booking_per_provider_slot')) {
+        await NeighbourBooking.collection.dropIndex('one_booking_per_provider_slot');
+        await NeighbourBooking.syncIndexes();
+        console.log('Service booking index updated: one booking per provider, team member and start time');
+      }
+    } catch (error) {
+      console.error('Updating the service booking index failed:', error.message);
+    }
+
+    // Nearby services: the starting categories and default service templates
+    // (only what is missing: administrators own them after that).
+    try {
+      const seeded = await require('./services/neighbour/serviceCatalogService').ensureSeed();
+      if (seeded.categories || seeded.templates) console.log(`Nearby services catalogue: added ${seeded.categories} categories and ${seeded.templates} templates`);
+    } catch (error) {
+      console.error('Loading the nearby services catalogue failed:', error.message);
+    }
+
     platformSweepService.start();
     // Orders nobody has accepted: an urgent alert (and an SMS) after a few minutes.
     require('./services/kitchen/newOrderWatchService').start();

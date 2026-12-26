@@ -40,6 +40,7 @@ DROP TABLE IF EXISTS
   kitchenreports, staffnotifications, servicerequests, cashiersessions, expenses,
   taxidrivers, taxijourneys, taxibookings, taxiriderequests,
   neighbourlistings, neighbourbookings, neighbourproviders,
+  servicecategories, servicetemplates, servicecatalogsettings,
   marketcategories, marketattributes, marketcategoryrequests,
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
   staffshifts, staffattendances, tablesessions, waitlistentries, packingtasks,
@@ -1133,6 +1134,27 @@ CREATE TABLE neighbourbookings (
 CREATE TABLE neighbourproviders (
   _id          CHAR(24) PRIMARY KEY,
   identity_id  CHAR(24)    NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Nearby service menus: the catalogue super admins own (categories, default service templates, switches).
+CREATE TABLE servicecategories (
+  _id          CHAR(24) PRIMARY KEY,
+  key          TEXT        NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE servicetemplates (
+  _id          CHAR(24) PRIMARY KEY,
+  key          TEXT        NOT NULL,
+  doc          JSONB       NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE servicecatalogsettings (
+  _id          CHAR(24) PRIMARY KEY,
   doc          JSONB       NOT NULL,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()

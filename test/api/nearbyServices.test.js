@@ -58,7 +58,8 @@ test('the six starting categories come with suggested services, and custom categ
   const a = await h.createCustomer('Cat Viewer');
   const res = ok(await h.api('GET', '/neighbour/services/categories', { token: a.token }));
   assert.deepEqual(res.categories.map((c) => c.name), ['Barbershop', 'Beauty & Salon', 'Laundry Services', 'Car Wash', 'Home Cleaning', 'Spa & Massage']);
-  assert.deepEqual(res.categories[0].suggestions, ['Haircut', 'Shaving', 'Beard trimming', 'Hair washing']);
+  // Suggestions are the category's templates (service menus): the original four first.
+  assert.deepEqual(res.categories[0].suggestions.slice(0, 4), ['Haircut', 'Shaving', 'Beard trimming', 'Hair washing']);
   assert.equal(res.policy.platform_fee_percent, 10);
 
   // A service that is not in the list: the provider names the category.

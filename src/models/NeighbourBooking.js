@@ -12,8 +12,8 @@ const { ObjectId } = mongoose.Schema.Types;
  *   pending_payment → expired (not paid in time)
  *   confirmed → cancelled (by either side; refunds and fees by the rules)
  *
- * `slot_hold` is true while the booking keeps its time (unique per provider
- * and start time), so two people can never pay for the same slot.
+ * `slot_hold` is true while the booking keeps its time (unique per provider,
+ * team member and start time), so two people can never pay for the same slot.
  */
 const neighbourBookingSchema = new mongoose.Schema(
   {
@@ -30,8 +30,28 @@ const neighbourBookingSchema = new mongoose.Schema(
       lat: { type: Number, default: null },
       lng: { type: Number, default: null },
     },
+    // The total to pay. With service menus it is the sum of `items` minus
+    // `discount_rwf`; a booking made before menus has no items.
     price_rwf: { type: Number, required: true, min: 0 },
     duration_minutes: { type: Number, required: true },
+    // Snapshot of every booked service as priced at booking time
+    // (services/neighbour/servicePricing): later menu edits never change it.
+    items: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    subtotal_rwf: { type: Number, default: null },
+    discount_rwf: { type: Number, default: 0 },
+    currency: { type: String, default: 'RWF' },
+    // confirmed (the price is final), estimated (STARTING_FROM: the provider
+    // may propose a different final price), quote (waiting for a quotation).
+    price_status: { type: String, enum: ['confirmed', 'estimated', 'quote', 'quoted'], default: 'confirmed' },
+    team_member: {
+      id: { type: String, default: '' },
+      name: { type: String, default: '' },
+    },
+    // Who holds the slot: '' (the provider) or a team member id. With
+    // slot_hold, unique per provider, slot_member and start time.
+    slot_member: { type: String, default: '' },
+    // The end of the time kept free: ends_at plus the provider's buffer.
+    block_end: { type: Date, default: null },
     starts_at: { type: Date, required: true },
     ends_at: { type: Date, required: true },
     note: { type: String, trim: true, maxlength: 300, default: '' },
@@ -73,8 +93,8 @@ const neighbourBookingSchema = new mongoose.Schema(
 );
 
 neighbourBookingSchema.index(
-  { provider_identity_id: 1, starts_at: 1 },
-  { unique: true, name: 'one_booking_per_provider_slot', partialFilterExpression: { slot_hold: true } }
+  { provider_identity_id: 1, slot_member: 1, starts_at: 1 },
+  { unique: true, name: 'one_booking_per_member_slot', partialFilterExpression: { slot_hold: true } }
 );
 neighbourBookingSchema.index({ provider_identity_id: 1, slot_hold: 1, starts_at: 1 });
 neighbourBookingSchema.index({ customer_identity_id: 1, created_at: -1 });

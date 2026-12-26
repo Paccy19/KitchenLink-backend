@@ -1,0 +1,20 @@
+const mongoose = require('mongoose');
+const timestamps = require('./timestamps');
+
+/**
+ * NEARBY SERVICES platform switches (one document, key 'primary'): what
+ * providers may use. Super admins change them.
+ */
+const serviceCatalogSettingsSchema = new mongoose.Schema(
+  {
+    key: { type: String, default: 'primary', unique: true },
+    custom_services: { type: Boolean, default: true },
+    quotations: { type: Boolean, default: true },
+    multi_service: { type: Boolean, default: true },
+    teams: { type: Boolean, default: true },
+    updated_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  },
+  { timestamps }
+);
+
+module.exports = mongoose.model('ServiceCatalogSettings', serviceCatalogSettingsSchema);
