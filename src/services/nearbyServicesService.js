@@ -20,8 +20,8 @@ const notificationService = require('./notificationService');
 const { activeProvider } = require('./payoutProviders');
 const neighbourService = require('./neighbourService');
 const catalogue = require('./neighbour/serviceCatalogService');
-const { priceService, priceBooking, fromPrice, priceLabel, modelOf } = require('./neighbour/servicePricing');
-const { parseServiceConfig } = require('./neighbour/serviceConfig');
+const { priceService, priceBooking, fromPrice, priceLabel, modelOf, activeDiscount, discountedFromPrice, rwandaToday } = require('./neighbour/servicePricing');
+const { parseServiceConfig, parseDiscount } = require('./neighbour/serviceConfig');
 const { resolveImageUrl } = require('../utils/uploads');
 const DEFAULT_CATALOGUE = require('./neighbour/defaultServiceCatalogue');
 
@@ -78,9 +78,14 @@ const CATEGORIES = DEFAULT_CATALOGUE.CATEGORIES.map((c) => ({
 let categoryNames = new Map(CATEGORIES.map((c) => [c.key, c.name]));
 const categoryLabel = (listing) => (listing.category === 'other' ? listing.category_name || 'Other' : categoryNames.get(listing.category) || 'Other');
 /** The active categories (key → category) and the platform switches, for validating a service. */
+// Whether providers' discounts apply (the platform switch), as last read.
+let discountsOn = true;
+/** How prices are worked out today: Rwanda's date and the discounts switch. */
+const pricingOpts = (settings = null) => ({ today: rwandaToday(), discounts: settings ? settings.discounts !== false : discountsOn });
 async function catalogueContext() {
   const [all, settings] = await Promise.all([catalogue.categories({ all: true }), catalogue.settings()]);
   categoryNames = new Map(all.map((c) => [c.key, c.name]));
+  discountsOn = settings.discounts !== false;
   return { categories: new Map(all.filter((c) => c.active !== false).map((c) => [c.key, c])), settings };
 }
 const MAX_BOOKING_MINUTES = 720;
@@ -197,6 +202,13 @@ function parseListing(body, existing = null, ctx = { categories: new Map(), sett
     }
     if (model === 'DURATION' && out.pricing) out.duration_minutes = Math.min(...out.pricing.durations.map((d) => d.minutes));
   }
+  if (has('discount')) {
+    const discount = parseDiscount(body.discount, { model });
+    if (discount && ctx.settings.discounts === false) throw ApiError.forbidden('Discounts are not open right now.', 'DISCOUNTS_CLOSED');
+    out.discount = discount;
+  } else if (model === 'QUOTATION' && existing?.discount) {
+    out.discount = null; // a quotation has no discount
+  }
   if ((!existing && model !== 'DURATION') || (has('duration_minutes') && model !== 'DURATION')) {
     const minutes = Number(body.duration_minutes);
     if (!Number.isInteger(minutes) || minutes < DURATION_MIN || minutes > DURATION_MAX || minutes % 5 !== 0) {
@@ -294,6 +306,27 @@ class NearbyServicesService {
     return { templates: list.map((t) => catalogue.serializeTemplate(t)) };
   }
 
+  /**
+   * The shown price: with a running discount, `price_label` / `from_price_rwf`
+   * are what the customer pays and `regular_price_label` is crossed out. The
+   * provider also sees their discount as saved (`discount`, even when not running).
+   */
+  #priceView(listing, mine) {
+    const opts = pricingOpts();
+    const running = activeDiscount(listing, opts);
+    const regular = priceLabel(listing);
+    const shown = priceLabel(listing, opts);
+    const view = {
+      price_label: shown,
+      from_price_rwf: discountedFromPrice(listing, opts),
+      regular_price_label: running && shown !== regular ? regular : null,
+      discount_active: Boolean(running),
+      discount_label: running ? (running.label || (running.kind === 'percent' ? `${running.value}% off` : `RWF ${running.value.toLocaleString('en-US')} off`)) : null,
+    };
+    if (mine) view.discount = listing.discount || null;
+    return view;
+  }
+
   #serializeListing(listing, provider, meId, here = null) {
     const loc = listing.location || {};
     const distance = here && loc.lat != null && loc.lng != null ? Math.round(distanceKm(here, loc) * 10) / 10 : null;
@@ -306,8 +339,7 @@ class NearbyServicesService {
       name: listing.name,
       description: listing.description || '',
       price_rwf: listing.price_rwf,
-      price_label: priceLabel(listing),
-      from_price_rwf: fromPrice(listing),
+      ...this.#priceView(listing, mine),
       duration_minutes: listing.duration_minutes,
       pricing: listing.pricing || { model: 'FIXED', price_rwf: listing.price_rwf },
       option_groups: listing.option_groups || [],
@@ -414,7 +446,7 @@ class NearbyServicesService {
       service: this.#serializeListing(listing, provider, me._id),
       team: this.#teamFor(listing, menu, settings).map((t) => ({ id: t.id, name: t.name })),
       buffer_minutes: menu.buffer_minutes,
-      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false },
+      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false, discounts: settings.discounts !== false },
       policy: this.policy(),
     };
   }
@@ -489,7 +521,7 @@ class NearbyServicesService {
       menu: { title: menu.title, about: menu.about, buffer_minutes: menu.buffer_minutes },
       team: settings.teams === false ? [] : menu.team.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name })),
       sections,
-      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false },
+      settings: { multi_service: settings.multi_service !== false, teams: settings.teams !== false, quotations: settings.quotations !== false, discounts: settings.discounts !== false },
       policy: this.policy(),
     };
   }
@@ -750,18 +782,18 @@ class NearbyServicesService {
     if (!listing || (listing.status !== 'active' && !mine)) throw ApiError.notFound('This service is not available.');
     const [{ settings }, menu] = await Promise.all([catalogueContext(), this.#menuOf(listing.provider_identity_id)]);
     const { services, selections } = await this.#bookingServices(listing, body, settings, { mineOk: mine });
-    const priced = priceBooking(services, selections, { strict: false });
+    const priced = priceBooking(services, selections, { strict: false, ...pricingOpts(settings) });
     return {
       items: priced.items.map(({ missing, ...item }) => item),
       subtotal_rwf: priced.subtotal_rwf,
-      discount_rwf: 0,
-      total_rwf: priced.subtotal_rwf,
+      discount_rwf: priced.discount_rwf,
+      total_rwf: priced.total_rwf,
       currency: 'RWF',
       duration_minutes: priced.duration_minutes,
       buffer_minutes: menu.buffer_minutes,
       price_status: priced.price_status,
       missing: priced.missing,
-      ready: priced.missing.length === 0 && priced.price_status !== 'quote' && priced.subtotal_rwf >= PRICE_MIN,
+      ready: priced.missing.length === 0 && priced.price_status !== 'quote' && priced.total_rwf >= PRICE_MIN,
     };
   }
 
@@ -793,6 +825,8 @@ class NearbyServicesService {
         lines: it.lines || [],
         answers: it.answers || [],
         subtotal_rwf: it.subtotal_rwf,
+        discount_rwf: it.discount_rwf || 0,
+        total_rwf: it.total_rwf ?? it.subtotal_rwf,
         duration_minutes: it.duration_minutes,
         price_status: it.price_status,
       })),
@@ -877,11 +911,11 @@ class NearbyServicesService {
     const { settings } = await catalogueContext();
     // What is booked and its price: worked out here, never taken from the client.
     const { services, selections } = await this.#bookingServices(listing, body, settings);
-    const priced = priceBooking(services, selections, { strict: true });
+    const priced = priceBooking(services, selections, { strict: true, ...pricingOpts(settings) });
     if (priced.price_status === 'quote') {
       throw ApiError.conflict('This service is priced by quotation: send your request and the provider will answer with a price.', 'QUOTE_REQUIRED');
     }
-    if (priced.subtotal_rwf < PRICE_MIN) throw ApiError.badRequest('Choose what you want so the service has a price.', { selection: 'nothing priced yet' });
+    if (priced.total_rwf < PRICE_MIN) throw ApiError.badRequest('Choose what you want so the service has a price.', { selection: 'nothing priced yet' });
     if (priced.duration_minutes > MAX_BOOKING_MINUTES) throw ApiError.badRequest(`One booking can last up to ${MAX_BOOKING_MINUTES / 60} hours. Book the rest separately.`, { more_services: 'too long together' });
 
     await this.#expireStale();
@@ -925,10 +959,10 @@ class NearbyServicesService {
         },
         items,
         subtotal_rwf: priced.subtotal_rwf,
-        discount_rwf: 0,
+        discount_rwf: priced.discount_rwf,
         currency: 'RWF',
         price_status: priced.price_status,
-        price_rwf: priced.subtotal_rwf,
+        price_rwf: priced.total_rwf,
         duration_minutes: minutes,
         starts_at: startsAt,
         ends_at: endsAt,

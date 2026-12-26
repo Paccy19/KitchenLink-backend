@@ -17,13 +17,39 @@ const ApiError = require('../../utils/ApiError');
  *   duration_id: id,                     // DURATION
  *   answers:    { [requirement_id]: value },
  * }
+ *
+ * A provider's discount (`service.discount`: { kind: 'percent' | 'amount',
+ * value, starts_on?, ends_on?, label? }) applies on the days it runs (Rwanda
+ * dates, `opts.today`) unless discounts are switched off (`opts.discounts`
+ * false). It is one negative line; it never applies to a quotation and never
+ * takes an item below MIN_TOTAL_RWF.
  */
 
 const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value));
 const roundUp5 = (n) => Math.ceil(n / 5) * 5;
+const MIN_TOTAL_RWF = 100;
 const invalid = (message, field, rule) => ApiError.badRequest(message, { [field]: rule });
 
 const modelOf = (service) => service?.pricing?.model || 'FIXED';
+
+/** Today in Rwanda (UTC+2) as YYYY-MM-DD. */
+const rwandaToday = () => new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+
+/** The service's discount when it runs today (and discounts are on), else null. */
+function activeDiscount(service, { today = rwandaToday(), discounts = true } = {}) {
+  const d = service?.discount;
+  if (!discounts || !d || !(d.value > 0) || modelOf(service) === 'QUOTATION') return null;
+  if (d.starts_on && today < d.starts_on) return null;
+  if (d.ends_on && today > d.ends_on) return null;
+  return d;
+}
+
+/** What a discount takes off `amount` (never below MIN_TOTAL_RWF). */
+function discountAmount(d, amount) {
+  if (!d || amount <= MIN_TOTAL_RWF) return 0;
+  const off = d.kind === 'percent' ? Math.round((amount * d.value) / 100) : d.value;
+  return Math.max(0, Math.min(off, amount - MIN_TOTAL_RWF));
+}
 
 /** The groups a customer sees for the options chosen so far (show_if). */
 function visibleGroups(service, chosen) {
@@ -71,7 +97,7 @@ function readAnswers(service, raw, { strict }) {
  * complete; a preview (`strict: false`) prices what is there and lists what
  * is still missing.
  */
-function priceService(service, selection = {}, { strict = true } = {}) {
+function priceService(service, selection = {}, { strict = true, today, discounts = true } = {}) {
   const sel = selection && typeof selection === 'object' ? selection : {};
   const model = modelOf(service);
   const pricing = service.pricing || {};
@@ -163,6 +189,12 @@ function priceService(service, selection = {}, { strict = true } = {}) {
     subtotal = minimum;
   }
   const status = model === 'QUOTATION' ? 'quote' : model === 'STARTING_FROM' ? 'estimated' : 'confirmed';
+  const discount = activeDiscount(service, { today, discounts });
+  const off = model === 'QUOTATION' ? 0 : discountAmount(discount, subtotal);
+  if (off > 0) {
+    const name = discount.label || (discount.kind === 'percent' ? `Discount ${discount.value}%` : 'Discount');
+    lines.push({ kind: 'discount', id: 'discount', name, quantity: 1, unit_price_rwf: -off, amount_rwf: -off, minutes: 0, rule: discount.kind });
+  }
   return {
     listing_id: service._id ? String(service._id) : undefined,
     name: service.name,
@@ -170,6 +202,8 @@ function priceService(service, selection = {}, { strict = true } = {}) {
     lines,
     answers,
     subtotal_rwf: model === 'QUOTATION' ? 0 : subtotal,
+    discount_rwf: off,
+    total_rwf: model === 'QUOTATION' ? 0 : subtotal - off,
     price_from_rwf: model === 'QUOTATION' ? pricing.price_from_rwf || 0 : undefined,
     duration_minutes: Math.max(5, roundUp5(minutes || service.duration_minutes || 5)),
     price_status: status,
@@ -194,14 +228,26 @@ function fromPrice(service) {
   return Math.max(low, pricing.minimum_charge_rwf || 0);
 }
 
-/** "RWF 3,000", "From RWF 3,000", "RWF 800 per kg" or "Quotation". */
-function priceLabel(service) {
+/** The lowest price with today's discount taken off (the regular one without a running discount). */
+function discountedFromPrice(service, opts) {
+  const low = fromPrice(service);
+  return low - discountAmount(activeDiscount(service, opts), low);
+}
+
+/**
+ * "RWF 3,000", "From RWF 3,000", "RWF 800 per kg" or "Quotation". With
+ * `opts` (today, discounts) a running discount is taken off the shown price;
+ * without, the regular price.
+ */
+function priceLabel(service, opts = null) {
   const model = modelOf(service);
   const fmt = (n) => `RWF ${Number(n || 0).toLocaleString('en-US')}`;
   const pricing = service.pricing || {};
+  const d = opts ? activeDiscount(service, opts) : null;
+  const less = (n) => n - discountAmount(d, n);
   if (model === 'QUOTATION') return pricing.price_from_rwf ? `Quotation (from ${fmt(pricing.price_from_rwf)})` : 'Quotation';
-  if (model === 'PER_UNIT') return `${fmt(pricing.price_rwf)} per ${pricing.unit_label || pricing.unit || 'item'}`;
-  const low = fromPrice(service);
+  if (model === 'PER_UNIT') return `${fmt(d?.kind === 'percent' ? less(pricing.price_rwf) : pricing.price_rwf)} per ${pricing.unit_label || pricing.unit || 'item'}${d && d.kind !== 'percent' ? `, ${fmt(d.value)} off` : ''}`;
+  const low = less(fromPrice(service));
   const varies = model === 'STARTING_FROM' || model === 'DURATION'
     || (service.option_groups || []).some((g) => g.options.some((o) => o.price_rwf > 0))
     || (service.quantities || []).length > 0;
@@ -214,10 +260,12 @@ function priceBooking(services, selections, opts = {}) {
   return {
     items,
     subtotal_rwf: items.reduce((sum, it) => sum + it.subtotal_rwf, 0),
+    discount_rwf: items.reduce((sum, it) => sum + it.discount_rwf, 0),
+    total_rwf: items.reduce((sum, it) => sum + it.total_rwf, 0),
     duration_minutes: items.reduce((sum, it) => sum + it.duration_minutes, 0),
     price_status: items.some((it) => it.price_status === 'quote') ? 'quote' : items.some((it) => it.price_status === 'estimated') ? 'estimated' : 'confirmed',
     missing: items.flatMap((it, i) => it.missing.map((m) => ({ ...m, item: i }))),
   };
 }
 
-module.exports = { priceService, priceBooking, fromPrice, priceLabel, modelOf, visibleGroups };
+module.exports = { priceService, priceBooking, fromPrice, priceLabel, modelOf, visibleGroups, activeDiscount, discountAmount, discountedFromPrice, rwandaToday, MIN_TOTAL_RWF };

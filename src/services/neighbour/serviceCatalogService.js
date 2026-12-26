@@ -15,7 +15,7 @@ const defaults = require('./defaultServiceCatalogue');
 const KEY_RE = /^[a-z][a-z0-9_]{1,39}$/;
 const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value));
 const clean = (value, max) => str(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const SETTINGS_FIELDS = ['custom_services', 'quotations', 'multi_service', 'teams'];
+const SETTINGS_FIELDS = ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts'];
 
 /** A template's configuration, validated like a provider's service. */
 function templateConfig(body, existing = null) {

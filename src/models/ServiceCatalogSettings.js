@@ -12,6 +12,8 @@ const serviceCatalogSettingsSchema = new mongoose.Schema(
     quotations: { type: Boolean, default: true },
     multi_service: { type: Boolean, default: true },
     teams: { type: Boolean, default: true },
+    // Providers may put a discount on a service (off: running discounts stop applying).
+    discounts: { type: Boolean, default: true },
     updated_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   },
   { timestamps }

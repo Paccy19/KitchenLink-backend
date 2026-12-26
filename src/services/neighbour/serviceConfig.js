@@ -196,4 +196,33 @@ function parseServiceConfig(body = {}, existing = null) {
   return out;
 }
 
-module.exports = { parseServiceConfig, MODELS, UNITS, REQUIREMENT_KINDS, LIMITS, DURATION_MIN, DURATION_MAX, PRICE_MAX };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = (v) => DATE_RE.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime()) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+/**
+ * A provider's discount on one service: { kind: 'percent' (1-90) | 'amount'
+ * (whole RWF), value, starts_on?, ends_on? (YYYY-MM-DD, Rwanda dates),
+ * label? }. null or {} removes it. Not for quotations.
+ */
+function parseDiscount(raw, { model = 'FIXED' } = {}) {
+  if (raw === null || raw === '' || (typeof raw === 'object' && !Array.isArray(raw) && !raw.value && !raw.kind)) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad('Set the discount again.', 'discount', 'an object or null');
+  if (model === 'QUOTATION') throw bad('A quotation has no discount: lower the price in your quotation instead.', 'discount', 'not for quotations');
+  const kind = raw.kind === 'amount' ? 'amount' : raw.kind === 'percent' ? 'percent' : null;
+  if (!kind) throw bad('Choose a percentage or an amount off.', 'discount.kind', 'percent or amount');
+  const value = Number(raw.value);
+  if (kind === 'percent' && (!Number.isInteger(value) || value < 1 || value > 90)) throw bad('A percentage discount goes from 1% to 90%.', 'discount.value', '1-90');
+  if (kind === 'amount' && (!Number.isInteger(value) || value < 100 || value > PRICE_MAX)) throw bad(`An amount off goes from 100 to ${PRICE_MAX} RWF.`, 'discount.value', `whole RWF, 100-${PRICE_MAX}`);
+  const date = (v, field) => {
+    const d = str(v).trim();
+    if (!d) return null;
+    if (!validDate(d)) throw bad('Pick the date again.', field, 'YYYY-MM-DD');
+    return d;
+  };
+  const starts = date(raw.starts_on, 'discount.starts_on');
+  const ends = date(raw.ends_on, 'discount.ends_on');
+  if (starts && ends && ends < starts) throw bad('The discount must end on or after the day it starts.', 'discount.ends_on', 'on or after starts_on');
+  return { kind, value, starts_on: starts, ends_on: ends, label: clean(raw.label, 40) };
+}
+
+module.exports = { parseServiceConfig, parseDiscount, MODELS, UNITS, REQUIREMENT_KINDS, LIMITS, DURATION_MIN, DURATION_MAX, PRICE_MAX };

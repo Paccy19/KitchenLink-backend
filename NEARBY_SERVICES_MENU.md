@@ -76,13 +76,22 @@ Every model can also have add-ons, option groups (except `DURATION` uses its dur
 - Money held for a booking is `paid_rwf − refunded_rwf`: completing pays the provider on that, and a cancellation refunds (or charges the late fee on) that.
 - Booking fields: `adjustments[]` `{ id, from_rwf, to_rwf, reason, status: pending | awaiting_payment | accepted | declined | closed }`, `pending_adjustment`, `can_adjust` (provider), `can_answer_adjustment` (customer). Cancelling closes a waiting change.
 
+## Discounts
+
+A provider can put one discount on a service (`discount` on `POST/PUT /neighbour/services`, validated by `serviceConfig.parseDiscount`):
+- `{ kind: 'percent', value: 1-90 }` or `{ kind: 'amount', value: whole RWF from 100 }`, with optional `starts_on` / `ends_on` (Rwanda dates, both days included) and a `label` (up to 40 characters, shown to customers). `null` removes it.
+- It applies only on the days it runs, never to a `QUOTATION` (refused when saved; changing a service to a quotation drops it), and never takes an item below RWF 100.
+- The pricing engine adds it as one negative line (`kind: 'discount'`, `rule` = the kind) after the minimum charge. Each item has `subtotal_rwf` (before), `discount_rwf` and `total_rwf`; the live price and the booking add them up, and the booking's `price_rwf` is the total. The snapshot keeps the line, so changing or ending a discount never changes a booking.
+- Listings show `price_label` / `from_price_rwf` with the discount taken off, `regular_price_label` (crossed out, or null), `discount_active` and `discount_label`; the provider also gets `discount` as saved, even before it starts.
+- The `discounts` platform switch: off, running discounts stop applying and new ones are refused (`403 DISCOUNTS_CLOSED`); removing one is always allowed.
+
 ## Administration
 
 Super admins, under My Neighbour in the admin panel:
 - Categories: create, rename, reorder, activate / deactivate, allowed pricing models, whether providers may add custom services.
 - Templates: create and edit default services with their full configuration. Editing bumps `version`; services already added keep their own copy.
 - Custom services: a list of provider services not made from a template, to review (keep, or pause with a reason the provider sees).
-- Platform switches: quotations on/off, multiple services per booking on/off, team members on/off.
+- Platform switches: quotations on/off, multiple services per booking on/off, team members on/off, discounts on/off.
 
 ## Phases
 
@@ -91,5 +100,7 @@ Super admins, under My Neighbour in the admin panel:
 3. **Website**: provider menu editor (templates, customise, packages, extras, drafts, publish), the customer's menu and dynamic booking form with a live price, admin catalogue pages, `API_CONTRACT.md`, the demo server.
 4. **App**: the same screens in `lib/neighbour/` and the admin pages, and the admin demo server.
 5. End-to-end tests across all three, then deploy.
+
+6. **Discounts** (backend, website and app): a provider's discount on a service, applied by the pricing engine and kept in the booking's snapshot; a platform switch.
 
 Each phase is tested (API tests for the backend, UI paths for the clients) and deployed before the next one starts.
