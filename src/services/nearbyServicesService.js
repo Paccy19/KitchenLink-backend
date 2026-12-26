@@ -54,6 +54,15 @@ const LISTINGS_PER_PROVIDER = 30;
 const UNPAID_PER_CUSTOMER = 3;
 const COMPLETE_EARLY_MINUTES = 30;
 const SLOT_LEAD_MINUTES = 30;
+const QUOTES_OPEN_PER_CUSTOMER = 5;
+const QUOTE_VALID_DAYS = 3;
+const QUOTE_VALID_DAYS_MAX = 14;
+const QUOTE_MINUTES_MIN = 15;
+const QUOTE_STATUSES = ['quote_requested', 'quoted'];
+/** The price change still waiting: the customer's answer, or their payment of the difference. */
+const pendingAdjustment = (booking) => (booking.adjustments || []).find((a) => a.status === 'pending' || a.status === 'awaiting_payment') || null;
+/** What KitchenLink holds for a booking: paid, minus what went back. */
+const heldOf = (booking) => Math.max(0, (booking.paid_rwf || 0) - (booking.refunded_rwf || 0));
 const HOUR_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /**
@@ -610,6 +619,15 @@ class NearbyServicesService {
       { status: 'pending_payment', expires_at: { $lt: now }, payment_status: { $ne: 'pending' } },
       { $set: { status: 'expired' }, $unset: { slot_hold: 1 }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'Not paid in time' } } }
     );
+    // Quotations hold nothing: they end when not accepted in time, or when the time asked for has passed.
+    await NeighbourBooking.updateMany(
+      { status: 'quoted', 'quote.valid_until': { $lt: now } },
+      { $set: { status: 'expired' }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'The quotation was not accepted in time' } } }
+    );
+    await NeighbourBooking.updateMany(
+      { status: { $in: QUOTE_STATUSES }, starts_at: { $lt: now } },
+      { $set: { status: 'expired' }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'The time asked for has passed' } } }
+    );
   }
 
   /** Bookings holding time with this provider around [from, to): their blocks include the buffer. */
@@ -797,20 +815,43 @@ class NearbyServicesService {
       cancel_reason: booking.cancel_reason || '',
       created_at: booking.created_at,
     };
+    const q = booking.quote;
+    out.quote = q
+      ? {
+        requested_at: q.requested_at || null,
+        price_rwf: q.price_rwf || 0,
+        duration_minutes: q.duration_minutes || null,
+        message: q.message || '',
+        valid_until: q.valid_until || null,
+        sent_at: q.sent_at || null,
+        accepted_at: q.accepted_at || null,
+      }
+      : null;
+    out.adjustments = (booking.adjustments || []).map((a) => ({
+      id: a.id, from_rwf: a.from_rwf, to_rwf: a.to_rwf, reason: a.reason || '', status: a.status, created_at: a.created_at || null, answered_at: a.answered_at || null,
+    }));
+    const pending = pendingAdjustment(booking);
+    out.pending_adjustment = pending ? out.adjustments.find((a) => a.id === pending.id) : null;
+    const paidConfirmed = booking.status === 'confirmed' && booking.payment_status === 'paid';
+    const open = ['pending_payment', 'confirmed', ...QUOTE_STATUSES].includes(booking.status);
     if (isCustomer) {
       out.confirmation_code = booking.status === 'confirmed' ? booking.confirmation_code : null;
       out.can_pay = booking.status === 'pending_payment' && booking.payment_status !== 'pending' && booking.payment_status !== 'paid';
-      out.can_cancel = ['pending_payment', 'confirmed'].includes(booking.status);
+      out.can_cancel = open;
       out.cancellation_fee_rwf = this.cancellationFee(booking);
-      out.can_complete = booking.status === 'confirmed' && booking.payment_status === 'paid';
+      out.can_complete = paidConfirmed && !pending;
+      out.can_accept_quote = booking.status === 'quoted' && Boolean(q?.valid_until) && new Date(q.valid_until).getTime() > Date.now();
+      out.can_answer_adjustment = booking.status === 'confirmed' && pending?.status === 'pending';
     }
     if (isProvider) {
       out.provider_earning_rwf = booking.provider_earning_rwf || 0;
       out.platform_fee_rwf = booking.platform_fee_rwf || 0;
-      out.can_cancel = out.can_cancel || ['pending_payment', 'confirmed'].includes(booking.status);
-      out.can_complete = booking.status === 'confirmed' && booking.payment_status === 'paid'
+      out.can_cancel = out.can_cancel || open;
+      out.can_complete = paidConfirmed && !pending
         && Date.now() >= new Date(booking.starts_at).getTime() - COMPLETE_EARLY_MINUTES * 60000;
       out.needs_code = !isCustomer;
+      out.can_quote = QUOTE_STATUSES.includes(booking.status);
+      out.can_adjust = paidConfirmed && !booking.settled_at && !pending;
     }
     return out;
   }
@@ -951,7 +992,7 @@ class NearbyServicesService {
     const as = query.as === 'provider' ? 'provider' : 'customer';
     const filter = as === 'provider' ? { provider_identity_id: me._id, status: { $ne: 'expired' } } : { customer_identity_id: me._id };
     const when = query.when === 'past' ? 'past' : query.when === 'upcoming' ? 'upcoming' : '';
-    if (when === 'upcoming') filter.status = { $in: ['pending_payment', 'confirmed'] };
+    if (when === 'upcoming') filter.status = { $in: [...QUOTE_STATUSES, 'pending_payment', 'confirmed'] };
     if (when === 'past') filter.status = { $in: ['completed', 'cancelled', 'expired'] };
     const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
     const [list, total] = await Promise.all([
@@ -997,13 +1038,15 @@ class NearbyServicesService {
     const me = await neighbourService.context(actor);
     const booking = await this.#find(me, id);
     const by = String(booking.provider_identity_id) === String(me._id) && String(booking.customer_identity_id) !== String(me._id) ? 'provider' : 'customer';
-    if (!['pending_payment', 'confirmed'].includes(booking.status)) throw ApiError.conflict('This booking can no longer be cancelled.', 'INVALID_TRANSITION');
+    if (!['pending_payment', 'confirmed', ...QUOTE_STATUSES].includes(booking.status)) throw ApiError.conflict('This booking can no longer be cancelled.', 'INVALID_TRANSITION');
     const reason = clean(body.reason, 300);
     const fee = by === 'customer' ? this.cancellationFee(booking) : 0;
+    // A price change still waiting ends with the booking.
+    const adjustments = booking.adjustments?.map((a) => (a.status === 'pending' || a.status === 'awaiting_payment' ? { ...a, status: 'closed', answered_at: new Date() } : a));
     const cancelled = await NeighbourBooking.findOneAndUpdate(
       { _id: booking._id, status: booking.status },
       {
-        $set: { status: 'cancelled', cancelled_by: by, cancel_reason: reason },
+        $set: { status: 'cancelled', cancelled_by: by, cancel_reason: reason, ...(adjustments ? { adjustments } : {}) },
         $unset: { slot_hold: 1 },
         $push: { history: { status: 'cancelled', at: new Date(), by, note: reason } },
       },
@@ -1020,7 +1063,9 @@ class NearbyServicesService {
     const other = people.get(String(by === 'provider' ? cancelled.customer_identity_id : cancelled.provider_identity_id));
     notify(other, {
       title: 'Booking cancelled',
-      body: `${cancelled.reference} (${cancelled.service?.name}) on ${this.#when(cancelled)} was cancelled${by === 'provider' ? ' by the provider. Your money will be sent back.' : '.'}`,
+      body: QUOTE_STATUSES.includes(booking.status)
+        ? `The quotation ${cancelled.reference} (${cancelled.service?.name}) was ${by === 'provider' ? 'declined by the provider' : 'withdrawn by the customer'}.`
+        : `${cancelled.reference} (${cancelled.service?.name}) on ${this.#when(cancelled)} was cancelled${by === 'provider' ? ' by the provider. Your money will be sent back.' : '.'}`,
       link: bookingLink(cancelled),
     });
     return { booking: this.#serializeBooking(await NeighbourBooking.findById(cancelled._id).lean(), me._id, people), ...money };
@@ -1032,6 +1077,7 @@ class NearbyServicesService {
     const booking = await this.#find(me, id);
     const asCustomer = String(booking.customer_identity_id) === String(me._id);
     if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') throw ApiError.conflict('Only a paid, confirmed booking can be finished.', 'INVALID_TRANSITION');
+    if (pendingAdjustment(booking)) throw ApiError.conflict('A change of price is waiting for the customer. Answer it before finishing the booking.', 'ADJUSTMENT_PENDING');
     if (!asCustomer) {
       if (Date.now() < new Date(booking.starts_at).getTime() - COMPLETE_EARLY_MINUTES * 60000) {
         throw ApiError.conflict(`You can finish this booking from ${COMPLETE_EARLY_MINUTES} minutes before it starts.`, 'TOO_EARLY');
@@ -1051,6 +1097,365 @@ class NearbyServicesService {
     notify(people.get(String(done.provider_identity_id)), { title: 'Booking finished', body: `${done.reference}: ${fresh.provider_earning_rwf} RWF was added to your balance.`, link: bookingLink(done) });
     if (!asCustomer) notify(people.get(String(done.customer_identity_id)), { title: 'Service done', body: `${done.reference} (${done.service?.name}) is finished. Thank you!`, link: bookingLink(done) });
     return { booking: this.#serializeBooking(fresh, me._id, people) };
+  }
+
+  /* ------------------------------ quotations ------------------------------ */
+
+  /**
+   * A customer asks a QUOTATION service for a price: their answers and the
+   * time they would like. Nothing is paid and no time is held until they
+   * accept the provider's price.
+   */
+  async requestQuote(actor, listingId, body = {}) {
+    const me = await neighbourService.context(actor);
+    if (!me.customer_id) throw ApiError.forbidden('Use your customer or My Neighbour account to ask for a price.', 'CUSTOMER_ACCOUNT_REQUIRED');
+    const { listing, provider } = await this.#activeListing(listingId);
+    if (String(listing.provider_identity_id) === String(me._id)) throw ApiError.badRequest('You cannot ask your own service for a price.');
+    if (modelOf(listing) !== 'QUOTATION') throw ApiError.badRequest('This service has a price: book it directly.', { service: 'a service priced by quotation' });
+    const { settings } = await catalogueContext();
+    if (settings.quotations === false) throw ApiError.forbidden('Quotations are closed for now. Try again later.', 'QUOTATIONS_CLOSED');
+    // The provider's questions must be answered (checked here, never trusted from the client).
+    const { missing, ...item } = priceService(listing, body.selection || {}, { strict: true });
+
+    await this.#expireStale();
+    const open = await NeighbourBooking.countDocuments({ customer_identity_id: me._id, status: { $in: QUOTE_STATUSES } });
+    if (open >= QUOTES_OPEN_PER_CUSTOMER) throw ApiError.conflict('You are waiting for several prices already. Wait for an answer or withdraw one first.', 'TOO_MANY_QUOTES');
+
+    const startsAt = new Date(str(body.starts_at));
+    if (Number.isNaN(startsAt.getTime())) throw ApiError.badRequest('Choose when you would like it.', { starts_at: 'one of the free times' });
+    const menu = await this.#menuOf(listing.provider_identity_id);
+    const minutes = listing.duration_minutes;
+    const { today, last } = this.#dateRange();
+    const date = rwanda(startsAt).date;
+    const free = date >= today && date <= last ? await this.#slotsOn(listing, date, { minutes, menu, settings }) : [];
+    if (!free.some((s) => s.starts_at === startsAt.toISOString())) throw ApiError.conflict('This time is no longer free. Choose another time.', 'SLOT_TAKEN');
+    const endsAt = new Date(startsAt.getTime() + minutes * 60000);
+    const now = new Date();
+    const booking = await NeighbourBooking.create({
+      reference: reference(),
+      listing_id: listing._id,
+      provider_identity_id: listing.provider_identity_id,
+      customer_identity_id: me._id,
+      customer_id: me.customer_id,
+      service: {
+        name: listing.name,
+        category: listing.category,
+        category_name: listing.category_name || '',
+        location_label: listing.location?.label || '',
+        lat: listing.location?.lat ?? null,
+        lng: listing.location?.lng ?? null,
+      },
+      items: [item],
+      subtotal_rwf: 0,
+      discount_rwf: 0,
+      currency: 'RWF',
+      price_status: 'quote',
+      price_rwf: 0,
+      duration_minutes: minutes,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      block_end: new Date(endsAt.getTime() + (menu.buffer_minutes || 0) * 60000),
+      note: clean(body.note, 300),
+      status: 'quote_requested',
+      quote: { requested_at: now },
+      confirmation_code: String(crypto.randomInt(1000, 10000)),
+      history: [{ status: 'quote_requested', at: now, by: 'customer' }],
+    });
+    notify(provider, { title: 'New request for a price', body: `${listing.name} on ${this.#when(booking)}: answer with your price.`, link: bookingLink(booking) });
+    return { booking: await this.#view(booking.toObject(), me._id) };
+  }
+
+  /** The provider's price for a request: the price, how long it takes, a message and how long it stays valid. */
+  async sendQuote(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    await this.#expireStale();
+    const booking = await this.#find(me, id, { as: 'provider' });
+    if (!QUOTE_STATUSES.includes(booking.status)) throw ApiError.conflict('This request can no longer be priced.', 'INVALID_TRANSITION');
+    const price = Number(body.price_rwf);
+    if (!Number.isInteger(price) || price < PRICE_MIN || price > PRICE_MAX) throw ApiError.badRequest(`Enter a price from ${PRICE_MIN} to ${PRICE_MAX} RWF.`, { price_rwf: `${PRICE_MIN}-${PRICE_MAX}` });
+    const minutes = Number(body.duration_minutes);
+    if (!Number.isInteger(minutes) || minutes < QUOTE_MINUTES_MIN || minutes > MAX_BOOKING_MINUTES || minutes % 5 !== 0) {
+      throw ApiError.badRequest('Choose how long the job takes.', { duration_minutes: `${QUOTE_MINUTES_MIN}-${MAX_BOOKING_MINUTES}, steps of 5` });
+    }
+    const days = body.valid_days === undefined || body.valid_days === null || body.valid_days === '' ? QUOTE_VALID_DAYS : Number(body.valid_days);
+    if (!Number.isInteger(days) || days < 1 || days > QUOTE_VALID_DAYS_MAX) throw ApiError.badRequest(`The price can stay valid for 1 to ${QUOTE_VALID_DAYS_MAX} days.`, { valid_days: `1-${QUOTE_VALID_DAYS_MAX}` });
+    const now = new Date();
+    const quote = {
+      ...(booking.quote || {}),
+      price_rwf: price,
+      duration_minutes: minutes,
+      message: clean(body.message, 300),
+      valid_until: new Date(now.getTime() + days * 86400000),
+      sent_at: now,
+    };
+    const updated = await NeighbourBooking.findOneAndUpdate(
+      { _id: booking._id, status: booking.status },
+      { $set: { status: 'quoted', quote }, $push: { history: { status: 'quoted', at: now, by: 'provider', note: `${price} RWF` } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!updated) throw ApiError.conflict('This request was just updated. Refresh and try again.', 'INVALID_TRANSITION');
+    const people = await this.#providers([updated.provider_identity_id, updated.customer_identity_id]);
+    notify(people.get(String(updated.customer_identity_id)), { title: 'Your price is here', body: `${updated.service?.name}: ${price} RWF. Accept it to book ${this.#when(updated)}.`, link: bookingLink(updated) });
+    return { booking: this.#serializeBooking(updated, me._id, people) };
+  }
+
+  /** The customer accepts the price: the time is checked and held for the quoted length, then paid. */
+  async acceptQuote(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    const booking = await this.#find(me, id, { as: 'customer' });
+    const now = new Date();
+    if (booking.status === 'quoted' && booking.quote?.valid_until && new Date(booking.quote.valid_until) < now) {
+      await NeighbourBooking.updateOne(
+        { _id: booking._id, status: 'quoted' },
+        { $set: { status: 'expired' }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'The quotation was not accepted in time' } } }
+      );
+      throw ApiError.conflict('This price is no longer valid. Ask the provider for a new one.', 'QUOTE_EXPIRED');
+    }
+    if (booking.status === 'expired' && booking.quote?.sent_at) throw ApiError.conflict('This price is no longer valid. Ask the provider for a new one.', 'QUOTE_EXPIRED');
+    if (booking.status !== 'quoted') throw ApiError.conflict(booking.status === 'quote_requested' ? 'The provider has not sent a price yet.' : 'This quotation is already answered.', 'INVALID_TRANSITION');
+    const listing = await NeighbourListing.findOne({ _id: booking.listing_id, deleted_at: null }).lean();
+    if (!listing) throw ApiError.conflict('This service is no longer offered.', 'SERVICE_UNAVAILABLE');
+    const phone = normalizePhone(str(body.phone || booking.payment_phone));
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+
+    const [{ settings }, menu] = await Promise.all([catalogueContext(), this.#menuOf(listing.provider_identity_id)]);
+    const price = booking.quote.price_rwf;
+    const minutes = booking.quote.duration_minutes;
+    const { today, last } = this.#dateRange();
+    const date = rwanda(booking.starts_at).date;
+    const free = date >= today && date <= last ? await this.#slotsOn(listing, date, { minutes, menu, settings }) : [];
+    const slot = free.find((s) => s.starts_at === new Date(booking.starts_at).toISOString());
+    if (!slot) throw ApiError.conflict('This time is no longer free for the whole job. Message the provider to agree on another time.', 'SLOT_TAKEN');
+    const team = this.#teamFor(listing, menu, settings);
+    const memberId = team.length ? slot.team_member_ids[0] || '' : '';
+    const member = team.find((t) => t.id === memberId) || null;
+    const endsAt = new Date(new Date(booking.starts_at).getTime() + minutes * 60000);
+    const item = {
+      ...(booking.items?.[0] || { name: booking.service?.name, pricing_model: 'QUOTATION', answers: [] }),
+      lines: [{ kind: 'quote', id: 'quote', name: 'Quotation', quantity: 1, unit_price_rwf: price, amount_rwf: price, minutes }],
+      subtotal_rwf: price,
+      duration_minutes: minutes,
+      price_status: 'quoted',
+    };
+    let held;
+    try {
+      held = await NeighbourBooking.findOneAndUpdate(
+        { _id: booking._id, status: 'quoted' },
+        {
+          $set: {
+            status: 'pending_payment',
+            slot_hold: true,
+            items: [item],
+            subtotal_rwf: price,
+            price_rwf: price,
+            price_status: 'quoted',
+            duration_minutes: minutes,
+            ends_at: endsAt,
+            block_end: new Date(endsAt.getTime() + (menu.buffer_minutes || 0) * 60000),
+            slot_member: memberId,
+            team_member: member ? { id: member.id, name: member.name } : { id: '', name: '' },
+            expires_at: new Date(Date.now() + P().payWithinMinutes * 60000),
+            payment_phone: phone,
+            'quote.accepted_at': now,
+          },
+          $push: { history: { status: 'pending_payment', at: now, by: 'customer', note: 'Quotation accepted' } },
+        },
+        { returnDocument: 'after' }
+      ).lean();
+    } catch (error) {
+      if (error?.code === 11000) throw ApiError.conflict('This time is no longer free for the whole job. Message the provider to agree on another time.', 'SLOT_TAKEN');
+      throw error;
+    }
+    if (!held) throw ApiError.conflict('This quotation was just updated. Refresh and try again.', 'INVALID_TRANSITION');
+    // Two different start times can still overlap for the same person: the earlier booking keeps it.
+    const overlapping = await NeighbourBooking.find({
+      _id: { $ne: held._id },
+      provider_identity_id: held.provider_identity_id,
+      slot_hold: true,
+      starts_at: { $lt: held.block_end },
+      $or: [{ block_end: { $gt: held.starts_at } }, { block_end: null, ends_at: { $gt: held.starts_at } }],
+    }).select('slot_member').lean();
+    if (overlapping.some((b) => NearbyServicesService.blocks(b, memberId))) {
+      await NeighbourBooking.updateOne({ _id: held._id }, { $set: { status: 'quoted', price_rwf: 0, price_status: 'quote', items: booking.items, duration_minutes: booking.duration_minutes, ends_at: booking.ends_at, block_end: booking.block_end }, $unset: { slot_hold: 1, 'quote.accepted_at': 1 } });
+      throw ApiError.conflict('This time is no longer free for the whole job. Message the provider to agree on another time.', 'SLOT_TAKEN');
+    }
+    let payment;
+    try {
+      payment = await this.pay(held, { phone });
+    } catch (error) {
+      // The booking stays, unpaid, until it expires: the customer can try again.
+      if (error?.code !== 'PAYMENT_PROVIDER_UNAVAILABLE') throw error;
+      payment = { payment_status: 'failed', error: error.message };
+    }
+    const fresh = await NeighbourBooking.findById(held._id).lean();
+    if (fresh.status === 'confirmed') {
+      const people = await this.#providers([fresh.provider_identity_id]);
+      notify(people.get(String(fresh.provider_identity_id)), { title: 'Quotation accepted', body: `${fresh.service.name} on ${this.#when(fresh)} is booked and paid (${price} RWF).`, link: bookingLink(fresh) });
+    }
+    return { booking: await this.#view(fresh, me._id), payment };
+  }
+
+  /* ---------------------------- price changes ---------------------------- */
+
+  /** The provider asks for a different total, with a reason. Nothing changes until the customer accepts. */
+  async proposeAdjustment(actor, id, body = {}) {
+    const me = await neighbourService.context(actor);
+    const booking = await this.#find(me, id, { as: 'provider' });
+    if (booking.status !== 'confirmed' || booking.payment_status !== 'paid' || booking.settled_at) {
+      throw ApiError.conflict('You can change the price of a paid booking until it is finished.', 'INVALID_TRANSITION');
+    }
+    const reason = clean(body.reason, 300);
+    if (!reason) throw ApiError.badRequest('Say why the price changes: the customer sees it.', { reason: 'required' });
+    const price = Number(body.price_rwf);
+    if (!Number.isInteger(price) || price < PRICE_MIN || price > PRICE_MAX) throw ApiError.badRequest(`Enter a price from ${PRICE_MIN} to ${PRICE_MAX} RWF.`, { price_rwf: `${PRICE_MIN}-${PRICE_MAX}` });
+    if (price === booking.price_rwf) throw ApiError.badRequest('That is the price already.', { price_rwf: 'a different price' });
+    if (pendingAdjustment(booking)) throw ApiError.conflict('A change of price is already waiting for the customer.', 'ADJUSTMENT_PENDING');
+    const now = new Date();
+    const adjustment = { id: crypto.randomBytes(6).toString('hex'), from_rwf: booking.price_rwf, to_rwf: price, reason, status: 'pending', created_at: now };
+    const updated = await NeighbourBooking.findOneAndUpdate(
+      { _id: booking._id, status: 'confirmed', settled_at: null, 'adjustments.status': { $nin: ['pending', 'awaiting_payment'] } },
+      { $push: { adjustments: adjustment, history: { status: 'confirmed', at: now, by: 'provider', note: `Price change asked: ${booking.price_rwf} → ${price} RWF` } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!updated) throw ApiError.conflict('A change of price is already waiting for the customer.', 'ADJUSTMENT_PENDING');
+    const people = await this.#providers([updated.provider_identity_id, updated.customer_identity_id]);
+    notify(people.get(String(updated.customer_identity_id)), {
+      title: 'The provider asks to change the price',
+      body: `${updated.reference}: ${booking.price_rwf} → ${price} RWF. ${reason}`,
+      link: bookingLink(updated),
+    });
+    return { booking: this.#serializeBooking(updated, me._id, people) };
+  }
+
+  /** The customer's answer to a price change: accept (pay more, or get the difference back) or keep the old price. */
+  async answerAdjustment(actor, id, adjustmentId, body = {}) {
+    const me = await neighbourService.context(actor);
+    const booking = await this.#find(me, id, { as: 'customer' });
+    const adjustment = (booking.adjustments || []).find((a) => a.id === str(adjustmentId));
+    if (!adjustment) throw ApiError.notFound('Price change not found.');
+    if (adjustment.status !== 'pending' || booking.status !== 'confirmed') throw ApiError.conflict('This price change is already answered.', 'INVALID_TRANSITION');
+    const decision = str(body.decision);
+    if (!['accept', 'decline'].includes(decision)) throw ApiError.badRequest('Accept or decline the new price.', { decision: 'accept or decline' });
+    const now = new Date();
+    const filter = { arrayFilters: [{ 'a.id': adjustment.id, 'a.status': 'pending' }], returnDocument: 'after' };
+    // Only while this change still waits (two answers at once: one wins).
+    const waiting = { adjustments: { $elemMatch: { id: adjustment.id, status: 'pending' } } };
+    const people = await this.#providers([booking.provider_identity_id, booking.customer_identity_id]);
+    const provider = people.get(String(booking.provider_identity_id));
+    if (decision === 'decline') {
+      const updated = await NeighbourBooking.findOneAndUpdate(
+        { _id: booking._id, status: 'confirmed', ...waiting },
+        { $set: { 'adjustments.$[a].status': 'declined', 'adjustments.$[a].answered_at': now }, $push: { history: { status: 'confirmed', at: now, by: 'customer', note: 'Price change declined' } } },
+        filter
+      ).lean();
+      if (!updated) throw ApiError.conflict('This price change is already answered.', 'INVALID_TRANSITION');
+      notify(provider, { title: 'Price change declined', body: `${booking.reference}: the customer keeps ${booking.price_rwf} RWF.`, link: bookingLink(booking) });
+      return { booking: this.#serializeBooking(updated, me._id, people) };
+    }
+    if (booking.price_rwf !== adjustment.from_rwf) throw ApiError.conflict('The price changed meanwhile. Refresh and try again.', 'INVALID_TRANSITION');
+    const diff = adjustment.to_rwf - adjustment.from_rwf;
+    const priceStatus = booking.price_status === 'estimated' ? 'confirmed' : booking.price_status;
+
+    if (diff < 0) {
+      const updated = await NeighbourBooking.findOneAndUpdate(
+        { _id: booking._id, status: 'confirmed', settled_at: null, price_rwf: adjustment.from_rwf, ...waiting },
+        {
+          $set: { 'adjustments.$[a].status': 'accepted', 'adjustments.$[a].answered_at': now, price_rwf: adjustment.to_rwf, subtotal_rwf: adjustment.to_rwf, price_status: priceStatus },
+          $push: { history: { status: 'confirmed', at: now, by: 'customer', note: `New price accepted: ${adjustment.to_rwf} RWF` } },
+        },
+        filter
+      ).lean();
+      if (!updated) throw ApiError.conflict('This booking was just updated. Refresh and try again.', 'INVALID_TRANSITION');
+      const refund = await this.#openRefund(updated, -diff, { by: 'customer', reason: 'Lower price agreed' });
+      notify(provider, { title: 'New price accepted', body: `${booking.reference}: ${adjustment.to_rwf} RWF.`, link: bookingLink(booking) });
+      return { booking: await this.#view(await NeighbourBooking.findById(booking._id).lean(), me._id), refund_rwf: refund };
+    }
+
+    // More to pay: the difference by mobile money (instant when payments are simulated).
+    const phone = normalizePhone(str(body.phone || booking.payment_phone));
+    if (!phone) throw ApiError.badRequest('Enter the mobile money number to pay with.', { phone: 'a Rwandan mobile number' });
+    if (!config.payments.simulated) {
+      const claimed = await NeighbourBooking.findOneAndUpdate(
+        { _id: booking._id, status: 'confirmed', ...waiting },
+        { $set: { 'adjustments.$[a].status': 'awaiting_payment' } },
+        filter
+      ).lean();
+      if (!claimed) throw ApiError.conflict('This booking was just updated. Refresh and try again.', 'INVALID_TRANSITION');
+      const pending = await Payment.create({
+        neighbour_booking_id: booking._id,
+        neighbour_adjustment_id: adjustment.id,
+        customer_id: booking.customer_id,
+        amount_rwf: diff,
+        method: 'mobile_money',
+        provider: 'paypack',
+        status: 'processing',
+        reference: payRef('PAYPACK'),
+      });
+      try {
+        const sent = await paypackService.cashin({ amountRwf: diff, phone });
+        await Payment.updateOne({ _id: pending._id }, { $set: { provider_reference: sent.reference } });
+      } catch {
+        await Payment.updateOne({ _id: pending._id }, { $set: { status: 'failed', failure_reason: 'The payment prompt could not be sent.' } });
+        await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { 'adjustments.$[a].status': 'pending' } }, { arrayFilters: [{ 'a.id': adjustment.id, 'a.status': 'awaiting_payment' }] });
+        throw new ApiError(502, 'PAYMENT_PROVIDER_UNAVAILABLE', "We couldn't reach mobile money just now. Please try again in a moment.");
+      }
+      return { booking: await this.#view(await NeighbourBooking.findById(booking._id).lean(), me._id), payment: { payment_status: 'pending' } };
+    }
+    const payment = await Payment.create({
+      neighbour_booking_id: booking._id,
+      neighbour_adjustment_id: adjustment.id,
+      customer_id: booking.customer_id,
+      amount_rwf: diff,
+      method: 'mobile_money',
+      provider: 'momo_mock',
+      status: 'successful',
+      paid_at: now,
+      reference: payRef('MOMO_MOCK'),
+    });
+    await this.#markAdjustmentPaid(booking._id, adjustment.id, payment);
+    return { booking: await this.#view(await NeighbourBooking.findById(booking._id).lean(), me._id), payment: { payment_status: 'paid' } };
+  }
+
+  /** The difference of an accepted price change is paid: the new total applies (or, if the booking ended meanwhile, it goes back). */
+  async #markAdjustmentPaid(bookingId, adjustmentId, payment) {
+    const booking = await NeighbourBooking.findById(bookingId).lean();
+    const adjustment = (booking?.adjustments || []).find((a) => a.id === adjustmentId);
+    if (!booking || !adjustment) return null;
+    const now = new Date();
+    const updated = await NeighbourBooking.findOneAndUpdate(
+      { _id: booking._id, status: 'confirmed', settled_at: null, adjustments: { $elemMatch: { id: adjustmentId, status: { $in: ['pending', 'awaiting_payment'] } } } },
+      {
+        $set: {
+          'adjustments.$[a].status': 'accepted',
+          'adjustments.$[a].answered_at': now,
+          price_rwf: adjustment.to_rwf,
+          subtotal_rwf: adjustment.to_rwf,
+          price_status: booking.price_status === 'estimated' ? 'confirmed' : booking.price_status,
+        },
+        $inc: { paid_rwf: payment.amount_rwf },
+        $push: { history: { status: 'confirmed', at: now, by: 'customer', note: `New price accepted and paid: ${adjustment.to_rwf} RWF` } },
+      },
+      { arrayFilters: [{ 'a.id': adjustmentId, 'a.status': { $in: ['pending', 'awaiting_payment'] } }], returnDocument: 'after' }
+    ).lean();
+    if (!updated) {
+      // The booking was cancelled or finished before the money arrived: it all goes back.
+      await NeighbourBooking.updateOne({ _id: booking._id }, { $inc: { paid_rwf: payment.amount_rwf } });
+      await this.#openRefund({ ...booking, paid_rwf: (booking.paid_rwf || 0) + payment.amount_rwf }, payment.amount_rwf, { by: 'system', reason: 'The booking had ended before the payment arrived.' });
+      return null;
+    }
+    await Transaction.create({
+      type: 'service_payment',
+      direction: 'credit',
+      status: 'held',
+      amount_rwf: payment.amount_rwf,
+      customer_id: updated.customer_id,
+      neighbour_booking_id: updated._id,
+      reference: payment.reference,
+      description: `Price change paid for service booking ${updated.reference}`,
+    });
+    const people = await this.#providers([updated.provider_identity_id]);
+    notify(people.get(String(updated.provider_identity_id)), { title: 'New price accepted', body: `${updated.reference}: ${adjustment.to_rwf} RWF, paid.`, link: bookingLink(updated) });
+    return updated;
   }
 
   /* -------------------------------- money -------------------------------- */
@@ -1148,6 +1553,17 @@ class NearbyServicesService {
       { returnDocument: 'after' }
     ).lean();
     if (!payment) return known;
+    if (payment.neighbour_adjustment_id) {
+      if (payment.status === 'successful') await this.#markAdjustmentPaid(payment.neighbour_booking_id, payment.neighbour_adjustment_id, payment);
+      else {
+        await NeighbourBooking.updateOne(
+          { _id: payment.neighbour_booking_id },
+          { $set: { 'adjustments.$[a].status': 'pending' } },
+          { arrayFilters: [{ 'a.id': payment.neighbour_adjustment_id, 'a.status': 'awaiting_payment' }] }
+        );
+      }
+      return payment;
+    }
     if (payment.status === 'successful') await this.#markPaid(payment.neighbour_booking_id, payment);
     else await NeighbourBooking.updateOne({ _id: payment.neighbour_booking_id, payment_status: 'pending' }, { $set: { payment_status: 'failed' } });
     return payment;
@@ -1175,24 +1591,25 @@ class NearbyServicesService {
   async #settleDone(booking) {
     const claimed = await this.#claim(booking._id);
     if (!claimed || claimed.payment_status !== 'paid') return;
-    const { earning, fee } = await this.#creditProvider(claimed, claimed.paid_rwf, `Booking ${claimed.reference}`);
+    const { earning, fee } = await this.#creditProvider(claimed, heldOf(claimed), `Booking ${claimed.reference}`);
     await NeighbourBooking.updateOne({ _id: claimed._id }, { $set: { provider_earning_rwf: earning, platform_fee_rwf: fee } });
   }
 
   async #settleWithFee(booking, feeRwf, { by, reason }) {
     const claimed = await this.#claim(booking._id);
     if (!claimed || claimed.payment_status !== 'paid') return { fee_rwf: 0, refund_rwf: 0 };
-    const fee = Math.min(feeRwf, claimed.paid_rwf);
+    const held = heldOf(claimed);
+    const fee = Math.min(feeRwf, held);
     const { earning, fee: platform } = await this.#creditProvider(claimed, fee, `${reason} (${claimed.reference})`);
     await NeighbourBooking.updateOne({ _id: claimed._id }, { $set: { fee_rwf: fee, provider_earning_rwf: earning, platform_fee_rwf: platform } });
-    const refund = await this.#openRefund(claimed, claimed.paid_rwf - fee, { by, reason });
+    const refund = await this.#openRefund(claimed, held - fee, { by, reason });
     return { fee_rwf: fee, refund_rwf: refund };
   }
 
   async #refundAll(booking, { by, reason }) {
     const claimed = await this.#claim(booking._id);
     if (!claimed || claimed.payment_status !== 'paid') return 0;
-    return this.#openRefund(claimed, claimed.paid_rwf, { by, reason });
+    return this.#openRefund(claimed, heldOf(claimed), { by, reason });
   }
 
   async #openRefund(booking, amount, { by = 'system', reason = '' } = {}) {
@@ -1211,7 +1628,8 @@ class NearbyServicesService {
   /** Called by refundService when an admin (or the payout service) has sent a service refund. */
   async onRefundSent(refund) {
     const booking = await NeighbourBooking.findById(refund.neighbour_booking_id).lean();
-    if (!booking) return;
+    // A refund of a lowered price leaves a live booking paid (it can still be finished).
+    if (!booking || !['cancelled', 'expired'].includes(booking.status)) return;
     const sent = await Refund.aggregate([{ $match: { neighbour_booking_id: booking._id, status: 'completed' } }, { $group: { _id: null, total: { $sum: '$amount_rwf' } } }]);
     const total = sent[0]?.total || 0;
     await NeighbourBooking.updateOne({ _id: booking._id }, { $set: { payment_status: total >= booking.paid_rwf ? 'refunded' : 'partly_refunded' } });
@@ -1339,7 +1757,7 @@ class NearbyServicesService {
   async adminBookings(query = {}) {
     const filter = {};
     if (query.status) {
-      if (!['pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'].includes(query.status)) throw ApiError.badRequest('Unknown status.', { status: 'unknown' });
+      if (!['quote_requested', 'quoted', 'pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'].includes(query.status)) throw ApiError.badRequest('Unknown status.', { status: 'unknown' });
       filter.status = query.status;
     }
     const q = clean(query.q, 40);

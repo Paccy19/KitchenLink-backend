@@ -60,9 +60,21 @@ Every model can also have add-ons, option groups (except `DURATION` uses its dur
 
 ## Quotations and price changes
 
-- A `QUOTATION` service is booked as a request: `status: quote_requested`, the customer's answers and a preferred time, no payment, no slot held yet.
-- The provider answers with `price_rwf`, `duration_minutes`, a message and a validity (`POST /neighbour/bookings/:id/quote`), or declines. The customer accepts (the time is checked and held, then payment as today) or declines.
-- After booking, a provider who needs to change the price (a `STARTING_FROM` job turned out bigger, a laundry load weighed more) proposes an adjustment with a reason. Nothing changes until the customer approves: more is paid with the same mobile money flow, less is refunded through `refundService`. Declined adjustments leave the booking as it was.
+**Quotations** (`test/api/serviceQuotes.test.js`):
+- `POST /neighbour/services/:id/quote-requests` `{ starts_at, selection: { answers }, note? }` asks a `QUOTATION` service for a price. The provider's required questions must be answered (400 otherwise) and `starts_at` must be one of the service's free times. The booking is `status: quote_requested`, `price_status: quote`, `price_rwf: 0`, `payment_status: unpaid`, with `quote.requested_at`. Nothing is paid and no time is held. Refused with `400` for a priced service or your own, `403 QUOTATIONS_CLOSED` while the platform switch is off, `409 TOO_MANY_QUOTES` past 5 open requests, `409 SLOT_TAKEN`. Booking a `QUOTATION` service directly answers `409 QUOTE_REQUIRED`.
+- `POST /neighbour/bookings/:id/quote` (the provider) `{ price_rwf, duration_minutes, message?, valid_days? }`: price 100–5,000,000, length 15–720 minutes in steps of 5, valid 1–14 days (3 by default). The booking becomes `quoted` with `quote.{ price_rwf, duration_minutes, message, valid_until, sent_at }`. It can be sent again while not accepted (a new price replaces the old).
+- `POST /neighbour/bookings/:id/accept-quote` (the customer) `{ phone }`: the time is checked for the quoted length (`409 SLOT_TAKEN` if it is no longer free), held, and paid as any booking (`pending_payment`, then `confirmed`). The item gets one `quote` line with the price; `price_status: quoted`. Past `valid_until`: `409 QUOTE_EXPIRED` and the booking becomes `expired`.
+- Either side cancels a request or a quotation with `POST /neighbour/bookings/:id/cancel` (no money moves). Requests and quotations end (`expired`) when not accepted in time, or when the time asked for has passed. They are listed under `when=upcoming`.
+- Booking flags: `can_quote` (provider), `can_accept_quote`, `can_cancel` (both).
+
+**Price changes after booking:**
+- `POST /neighbour/bookings/:id/adjustments` (the provider) `{ price_rwf, reason }` on a paid, confirmed booking not yet finished. One at a time (`409 ADJUSTMENT_PENDING`); the reason is required and the price must differ. Nothing changes until the customer answers, and the booking cannot be finished meanwhile (`complete` answers `409 ADJUSTMENT_PENDING`).
+- `POST /neighbour/bookings/:id/adjustments/:adjustmentId/answer` (the customer) `{ decision: accept | decline, phone? }`:
+  - accept a higher price: the difference is paid by mobile money (a `Payment` with `neighbour_adjustment_id`; with Paypack the change is `awaiting_payment` until the prompt is approved, settled by the same webhook / check); then `price_rwf` and `paid_rwf` rise;
+  - accept a lower price: `price_rwf` falls and the difference is refunded (`refunded_rwf`, a `Refund` through `refundService`); a sent refund leaves a live booking `paid`;
+  - decline: the booking stays as it was.
+- Money held for a booking is `paid_rwf − refunded_rwf`: completing pays the provider on that, and a cancellation refunds (or charges the late fee on) that.
+- Booking fields: `adjustments[]` `{ id, from_rwf, to_rwf, reason, status: pending | awaiting_payment | accepted | declined | closed }`, `pending_adjustment`, `can_adjust` (provider), `can_answer_adjustment` (customer). Cancelling closes a waiting change.
 
 ## Administration
 

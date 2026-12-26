@@ -111,5 +111,11 @@ router.post('/bookings/:id/pay', bookLimit, j((req) => nearby.payAgain(req.ident
 router.post('/bookings/:id/payment/check', j((req) => nearby.checkPayment(req.identityActor, req.params.id)));
 router.post('/bookings/:id/cancel', j((req) => nearby.cancel(req.identityActor, req.params.id, req.body || {})));
 router.post('/bookings/:id/complete', serviceLimit, j((req) => nearby.complete(req.identityActor, req.params.id, req.body || {})));
+// Quotations (QUOTATION services) and price changes after booking (NEARBY_SERVICES_MENU.md).
+router.post('/services/:id/quote-requests', bookLimit, j((req) => nearby.requestQuote(req.identityActor, req.params.id, req.body || {}), 201));
+router.post('/bookings/:id/quote', serviceLimit, j((req) => nearby.sendQuote(req.identityActor, req.params.id, req.body || {})));
+router.post('/bookings/:id/accept-quote', bookLimit, j((req) => nearby.acceptQuote(req.identityActor, req.params.id, req.body || {})));
+router.post('/bookings/:id/adjustments', serviceLimit, j((req) => nearby.proposeAdjustment(req.identityActor, req.params.id, req.body || {}), 201));
+router.post('/bookings/:id/adjustments/:adjustmentId/answer', bookLimit, j((req) => nearby.answerAdjustment(req.identityActor, req.params.id, req.params.adjustmentId, req.body || {})));
 
 module.exports = router;

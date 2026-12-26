@@ -12,6 +12,15 @@ const { ObjectId } = mongoose.Schema.Types;
  *   pending_payment → expired (not paid in time)
  *   confirmed → cancelled (by either side; refunds and fees by the rules)
  *
+ * A QUOTATION service starts as a request (nothing paid, no time held):
+ *   quote_requested → quoted (the provider's price, length and validity)
+ *   quoted → pending_payment (the customer accepts: the time is checked and held)
+ *   quote_requested | quoted → cancelled (either side) | expired (not answered
+ *   or accepted in time, or the time asked for has passed)
+ *
+ * After booking, a provider can ask for a different total (`adjustments`):
+ * nothing changes until the customer accepts; more is paid, less refunded.
+ *
  * `slot_hold` is true while the booking keeps its time (unique per provider,
  * team member and start time), so two people can never pay for the same slot.
  */
@@ -57,11 +66,18 @@ const neighbourBookingSchema = new mongoose.Schema(
     note: { type: String, trim: true, maxlength: 300, default: '' },
     status: {
       type: String,
-      enum: ['pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'],
+      enum: ['quote_requested', 'quoted', 'pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'],
       default: 'pending_payment',
       index: true,
     },
     slot_hold: { type: Boolean, default: undefined },
+    // A quotation: { requested_at, price_rwf, duration_minutes, message,
+    // valid_until, sent_at, accepted_at }.
+    quote: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // Price changes asked by the provider after booking: { id, from_rwf,
+    // to_rwf, reason, status: pending | awaiting_payment | accepted |
+    // declined | closed, created_at, answered_at }.
+    adjustments: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     expires_at: { type: Date, default: null },
     // The customer shows this to the provider when the job is done.
     confirmation_code: { type: String, required: true },

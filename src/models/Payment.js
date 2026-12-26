@@ -17,6 +17,8 @@ const paymentSchema = new mongoose.Schema(
     taxi_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiBooking', default: null, index: true },
     // MY NEIGHBOUR: a customer's payment for a nearby service booking.
     neighbour_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourBooking', index: { sparse: true } },
+    // Set when the payment is the difference of an accepted price change (NeighbourBooking.adjustments[].id).
+    neighbour_adjustment_id: { type: String },
     customer_id: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Customer',
