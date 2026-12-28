@@ -51,6 +51,17 @@ Every model can also have add-ons, option groups (except `DURATION` uses its dur
 
 `price_status` on a booking is `confirmed` for `FIXED`, `VARIANT`, `PER_UNIT`, `DURATION`, `PACKAGE`; `estimated` for `STARTING_FROM`; `quoted` after a quotation is accepted.
 
+## The provider's form (kept simple)
+
+Providers fill in only what most services need: the service's name, its **types** if it has them (each with its own time and price), **extras** if customers can add something, and without types one price and one time. The form sends the same configuration as before, so nothing changes in pricing or booking:
+- without types: `FIXED` with `price_rwf` and `duration_minutes`;
+- with types: `VARIANT` with `price_rwf: 0` and one required single choice; the service's `duration_minutes` is the shortest type's time and each option's `duration_minutes` is that type's time minus it, so the server (base + option minutes) gives every type exactly its own time;
+- extras: `add_ons` with a name and a price.
+
+The examples and names in the form come from the category: `form_words` on each category (`{ service_name, types, type_group, type_name, extra_name, description }`, e.g. car wash: "vehicle types", "e.g. Saloon car, SUV"), and `other_form_words` for a category of the provider's own (`defaultServiceCatalogue.FORM_WORDS`; a category an admin adds with one of its keys, such as `plumbing`, gets those words, any other the plain ones).
+
+A service priced another way (per unit, package, quotation, questions, a minimum charge, several choices) opens in the full editor, as before; "Price it another way" (under More details) opens it for any service, and "Use the simple form" goes back, keeping the price, the types (a length-priced service's lengths become types) and the extras.
+
 ## Booking
 
 - `POST /neighbour/services/:id/price` previews a selection: items, subtotal, duration, `price_status`, and what is missing. Clients call it on every change for the live total, so it has its own limit (120 a minute per person, `NEIGHBOUR_PRICE_LIMITED`), apart from searches (30 a minute).

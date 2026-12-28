@@ -125,6 +125,8 @@ class ServiceCatalogService {
       active: c.active !== false,
       pricing_models: c.pricing_models?.length ? c.pricing_models : MODELS,
       allow_custom: c.allow_custom !== false,
+      // The examples and names the provider's service form uses (defaultServiceCatalogue.FORM_WORDS).
+      form_words: defaults.formWordsFor(c.key),
       ...(count !== undefined ? { count } : {}),
     };
   }

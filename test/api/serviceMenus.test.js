@@ -265,3 +265,37 @@ test('super admins manage the catalogue and review services providers made thems
   assert.ok(!after.some((c) => c.key === 'tailoring'));
   assert.equal((await h.api('GET', '/neighbour/services?category=tailoring', { token: p.token })).status, 400);
 });
+
+test('the simple service form: each category\'s words, and types that each keep their own time and price', async () => {
+  const p = await h.createCustomer('Simple Form Provider');
+  const c = await h.createCustomer('Simple Form Customer');
+  const res = ok(await h.api('GET', '/neighbour/services/categories', { token: p.token }));
+  const wash = res.categories.find((x) => x.key === 'car_wash');
+  assert.equal(wash.form_words.types, 'vehicle types');
+  assert.equal(wash.form_words.type_name, 'e.g. Saloon car, SUV');
+  assert.equal(res.categories.find((x) => x.key === 'barbershop').form_words.service_name, 'e.g. Haircut');
+  assert.ok(res.categories.every((x) => ['service_name', 'types', 'type_group', 'type_name', 'extra_name', 'description'].every((k) => x.form_words[k])));
+  assert.equal(res.other_form_words.types, 'types', 'a category of the provider\'s own gets the plain words');
+
+  // What the form sends for types: 30 min / RWF 2,000 and 50 min / RWF 4,500 (shortest as the base, the rest added).
+  const created = ok(await h.api('POST', '/neighbour/services', {
+    token: p.token,
+    body: {
+      category: 'car_wash', name: 'Hand wash', location: PLACE, hours: ALL_WEEK, status: 'active',
+      duration_minutes: 30,
+      pricing: { model: 'VARIANT', price_rwf: 0 },
+      option_groups: [{ name: 'Vehicle type', kind: 'single', required: true, options: [{ name: 'Saloon car', price_rwf: 2000, duration_minutes: 0 }, { name: 'SUV', price_rwf: 4500, duration_minutes: 20 }] }],
+      add_ons: [{ name: 'Engine wash', price_rwf: 1500, duration_minutes: 0, max_quantity: 1 }],
+    },
+  }), 201).service;
+  assert.equal(created.price_label, 'From RWF 2,000');
+  const g = created.option_groups[0];
+  const suv = g.options.find((o) => o.name === 'SUV');
+  const priced = ok(await h.api('POST', `/neighbour/services/${created.id}/price`, { token: c.token, body: { selection: { options: { [g.id]: suv.id }, add_ons: [created.add_ons[0].id] } } }));
+  assert.equal(priced.total_rwf, 6000);
+  assert.equal(priced.duration_minutes, 50);
+
+  // Without types: one price and one time.
+  const plain = ok(await h.api('POST', '/neighbour/services', { token: p.token, body: { category: 'car_wash', name: 'Quick rinse', location: PLACE, hours: ALL_WEEK, status: 'active', duration_minutes: 20, pricing: { model: 'FIXED', price_rwf: 1500 }, option_groups: [], add_ons: [] } }), 201).service;
+  assert.equal(plain.price_label, 'RWF 1,500');
+});

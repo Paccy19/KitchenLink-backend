@@ -298,6 +298,8 @@ class NearbyServicesService {
         templates_count: templates.filter((t) => t.category_key === c.key).length,
       })),
       other_categories: custom.map((c) => ({ key: 'other', name: c.name, count: c.count })),
+      // The service form's words for a category of the provider's own ("Something else").
+      other_form_words: { ...DEFAULT_CATALOGUE.FORM_WORDS_DEFAULT },
       settings: { ...settings, currencies: publicCurrencies(shownCurrencies) },
       policy: this.policy(),
     };

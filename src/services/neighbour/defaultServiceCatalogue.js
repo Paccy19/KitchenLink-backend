@@ -229,4 +229,43 @@ const TEMPLATES = [
   },
 ];
 
-module.exports = { CATEGORIES, TEMPLATES };
+/**
+ * The words a provider's service form uses for each category: the examples in
+ * its fields and what its types are called. The form keeps four things: the
+ * service, its types (each with its own time and price), extras and, without
+ * types, one price and one time. Categories a super admin adds by one of
+ * these keys get the same words; any other gets FORM_WORDS_DEFAULT.
+ *   service_name: example service name
+ *   types:        what the types are called, plural ("vehicle types")
+ *   type_group:   the heading customers see over them ("Vehicle type")
+ *   type_name:    example types
+ *   extra_name:   example extras
+ *   description:  example description
+ */
+const FORM_WORDS_DEFAULT = {
+  service_name: 'e.g. Standard service',
+  types: 'types',
+  type_group: 'Type',
+  type_name: 'e.g. Small, Large',
+  extra_name: 'e.g. Something customers can add',
+  description: 'What customers get',
+};
+
+const FORM_WORDS = {
+  barbershop: { service_name: 'e.g. Haircut', types: 'styles', type_group: 'Style', type_name: 'e.g. Fade, Kids cut', extra_name: 'e.g. Beard trim, Hot towel', description: 'e.g. Clean cuts for all ages' },
+  beauty_salon: { service_name: 'e.g. Manicure', types: 'styles', type_group: 'Style', type_name: 'e.g. Classic, Gel', extra_name: 'e.g. Nail art', description: 'e.g. Neat nails that last' },
+  laundry: { service_name: 'e.g. Washing and ironing', types: 'clothes', type_group: 'Clothes', type_name: 'e.g. Shirt, Suit, Duvet', extra_name: 'e.g. Same-day service', description: 'e.g. Washed, ironed and folded' },
+  car_wash: { service_name: 'e.g. Full car wash', types: 'vehicle types', type_group: 'Vehicle type', type_name: 'e.g. Saloon car, SUV', extra_name: 'e.g. Engine wash, Waxing', description: 'e.g. Outside and inside, by hand' },
+  home_cleaning: { service_name: 'e.g. House cleaning', types: 'home sizes', type_group: 'Home size', type_name: 'e.g. Studio, 3-bedroom house', extra_name: 'e.g. Inside the fridge, Windows', description: 'e.g. Floors, kitchen and bathrooms' },
+  spa_massage: { service_name: 'e.g. Full body massage', types: 'massage types', type_group: 'Massage type', type_name: 'e.g. Swedish, Deep tissue', extra_name: 'e.g. Hot stones, Scented oil', description: 'e.g. Relaxing massage in a quiet room' },
+  tailoring: { service_name: 'e.g. Dress making', types: 'garments', type_group: 'Garment', type_name: 'e.g. Shirt, Dress, Suit', extra_name: 'e.g. Express finish, Lining', description: 'e.g. Made to your measurements' },
+  plumbing: { service_name: 'e.g. Fix a leak', types: 'jobs', type_group: 'Job', type_name: 'e.g. Tap, Toilet, Water tank', extra_name: 'e.g. New parts, Evening visit', description: 'e.g. Leaks, taps and pipes fixed' },
+  electrical: { service_name: 'e.g. Wiring repair', types: 'jobs', type_group: 'Job', type_name: 'e.g. Socket, Lights, Meter', extra_name: 'e.g. New switch, Evening visit', description: 'e.g. Safe repairs at home' },
+  photography: { service_name: 'e.g. Photo shoot', types: 'shoot types', type_group: 'Shoot type', type_name: 'e.g. Portrait, Wedding, Event', extra_name: 'e.g. Printed photos, Extra hour', description: 'e.g. Edited photos within a week' },
+  tutoring: { service_name: 'e.g. Maths lessons', types: 'levels', type_group: 'Level', type_name: 'e.g. Primary, Secondary', extra_name: 'e.g. Exam practice papers', description: 'e.g. One-to-one lessons at home' },
+  phone_repair: { service_name: 'e.g. Screen replacement', types: 'phone models', type_group: 'Phone model', type_name: 'e.g. Samsung A15, iPhone 12', extra_name: 'e.g. Screen protector', description: 'e.g. Repaired the same day' },
+};
+
+const formWordsFor = (key) => ({ ...FORM_WORDS_DEFAULT, ...(FORM_WORDS[key] || {}) });
+
+module.exports = { CATEGORIES, TEMPLATES, FORM_WORDS, FORM_WORDS_DEFAULT, formWordsFor };
