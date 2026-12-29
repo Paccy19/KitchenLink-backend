@@ -16,7 +16,9 @@ const defaults = require('./defaultServiceCatalogue');
 const KEY_RE = /^[a-z][a-z0-9_]{1,39}$/;
 const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value));
 const clean = (value, max) => str(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const SETTINGS_FIELDS = ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts'];
+const SETTINGS_FIELDS = ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts', 'car_rental', 'car_rental_review'];
+// Switches that start off (the rest start on).
+const OFF_BY_DEFAULT = new Set(['car_rental_review']);
 
 /** A template's configuration, validated like a provider's service. */
 function templateConfig(body, existing = null) {
@@ -79,7 +81,7 @@ class ServiceCatalogService {
   async settings() {
     const row = await ServiceCatalogSettings.findOne({ key: 'primary' }).lean();
     return {
-      ...Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, row ? row[f] !== false : true])),
+      ...Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, OFF_BY_DEFAULT.has(f) ? row?.[f] === true : row ? row[f] !== false : true])),
       currencies: (row?.currencies || []).map((c) => ({ code: c.code, rwf_per_unit: c.rwf_per_unit, active: c.active !== false, updated_at: c.updated_at || null })),
     };
   }

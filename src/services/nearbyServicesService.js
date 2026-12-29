@@ -14,6 +14,7 @@ const {
   Refund,
   Transaction,
   Withdrawal,
+  RentalVehicle,
 } = require('../models');
 const paypackService = require('./paypackService');
 const notificationService = require('./notificationService');
@@ -300,6 +301,8 @@ class NearbyServicesService {
       // The service form's words for a category of the provider's own ("Something else").
       other_form_words: { ...DEFAULT_CATALOGUE.FORM_WORDS_DEFAULT },
       settings: { ...settings, currencies: publicCurrencies(shownCurrencies) },
+      // Car rental is its own category (CAR_RENTAL.md): its tile shows while the switch is on.
+      car_rental: { enabled: settings.car_rental !== false, vehicles_count: settings.car_rental !== false ? await RentalVehicle.countDocuments({ published: true, deleted_at: null, 'review.status': 'active', status: { $ne: 'inactive' } }) : 0 },
       policy: this.policy(),
     };
   }
@@ -707,6 +710,11 @@ class NearbyServicesService {
       { status: 'pending_payment', expires_at: { $lt: now }, payment_status: { $ne: 'pending' } },
       { $set: { status: 'expired' }, $unset: { slot_hold: 1 }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'Not paid in time' } } }
     );
+    // A rental request the provider did not answer in time gives the car back.
+    await NeighbourBooking.updateMany(
+      { status: 'requested', expires_at: { $lt: now } },
+      { $set: { status: 'expired' }, $unset: { slot_hold: 1 }, $push: { history: { status: 'expired', at: now, by: 'system', note: 'The provider did not answer in time' } } }
+    );
     // Quotations hold nothing: they end when not accepted in time, or when the time asked for has passed.
     await NeighbourBooking.updateMany(
       { status: 'quoted', 'quote.valid_until': { $lt: now } },
@@ -723,6 +731,7 @@ class NearbyServicesService {
     const list = await NeighbourBooking.find({
       provider_identity_id: providerId,
       slot_hold: true,
+      kind: { $ne: 'rental' },
       starts_at: { $lt: to, $gt: new Date(from.getTime() - (MAX_BOOKING_MINUTES + 120) * 60000) },
     }).select('starts_at ends_at block_end slot_member').lean();
     return list.filter((b) => (b.block_end || b.ends_at) > from);
@@ -925,6 +934,7 @@ class NearbyServicesService {
     }));
     const pending = pendingAdjustment(booking);
     out.pending_adjustment = pending ? out.adjustments.find((a) => a.id === pending.id) : null;
+    if (booking.kind === 'rental') return this.#serializeRental(booking, out, { isCustomer, isProvider });
     const paidConfirmed = booking.status === 'confirmed' && booking.payment_status === 'paid';
     const open = ['pending_payment', 'confirmed', ...QUOTE_STATUSES].includes(booking.status);
     if (isCustomer) {
@@ -957,12 +967,98 @@ class NearbyServicesService {
     return out;
   }
 
+  /** A rental booking: the same fields, plus the rental's snapshot and what each side may do next. */
+  #serializeRental(booking, out, { isCustomer, isProvider }) {
+    const r = booking.rental || {};
+    out.kind = 'rental';
+    out.service.category_label = 'Car rental';
+    out.vehicle_id = booking.vehicle_id ? String(booking.vehicle_id) : null;
+    out.expires_at = ['requested', 'pending_payment'].includes(booking.status) ? booking.expires_at : null;
+    out.rental = {
+      vehicle: r.vehicle || null,
+      pickup_at: booking.starts_at,
+      return_at: booking.ends_at,
+      hours: r.hours || null,
+      days: r.days || null,
+      driver: r.driver || 'self',
+      handover: r.handover || 'pickup',
+      handover_address: r.handover_address || '',
+      insurance: r.insurance || null,
+      extras: r.extras || [],
+      lines: r.lines || [],
+      charges_rwf: r.charges_rwf || 0,
+      deposit_rwf: r.deposit_rwf || 0,
+      included_km: r.included_km ?? null,
+      extra_km_rwf: r.extra_km_rwf ?? null,
+      agreement: r.agreement || null,
+      driver_details: r.driver_details || null,
+      pickup: r.pickup || null,
+      return: r.return || null,
+      extra_charges: r.extra_charges || [],
+      extra_charges_rwf: r.extra_charges_rwf || 0,
+      charges_status: r.charges_status || null,
+      dispute: r.dispute || null,
+      deposit_refund_rwf: r.deposit_refund_rwf ?? null,
+    };
+    // The plate number is the customer's once the rental is confirmed.
+    if (isCustomer && !isProvider && ['requested', 'pending_payment'].includes(booking.status) && out.rental.vehicle) {
+      const { registration, ...vehicle } = out.rental.vehicle;
+      out.rental.vehicle = vehicle;
+    }
+    const open = ['requested', 'pending_payment', 'confirmed'].includes(booking.status);
+    out.can_complete = false;
+    if (isCustomer) {
+      out.confirmation_code = ['confirmed'].includes(booking.status) ? booking.confirmation_code : null;
+      out.can_pay = booking.status === 'pending_payment' && booking.payment_status !== 'pending' && booking.payment_status !== 'paid';
+      out.can_cancel = open;
+      out.cancellation_fee_rwf = this.cancellationFee(booking);
+      out.can_answer_charges = booking.status === 'returned' && r.charges_status === 'pending';
+    }
+    if (isProvider) {
+      out.provider_earning_rwf = booking.provider_earning_rwf || 0;
+      out.platform_fee_rwf = booking.platform_fee_rwf || 0;
+      out.can_cancel = out.can_cancel || open;
+      out.can_accept = booking.status === 'requested';
+      out.can_handover = booking.status === 'confirmed' && booking.payment_status === 'paid';
+      out.can_return = booking.status === 'active';
+      out.needs_code = !isCustomer;
+      out.handover_blocked = booking.status === 'confirmed' && booking.payment_status !== 'paid' ? 'The customer has not paid yet. Hand over the car once they have paid.' : null;
+    }
+    return out;
+  }
+
+  /**
+   * What the car rental service (carRentalService.js) reuses from bookings:
+   * one booking, payment, payout and refund system for services and rentals.
+   */
+  rentalKit() {
+    return {
+      find: (me, id, opts) => this.#find(me, id, opts),
+      view: (booking, meId) => this.#view(booking, meId),
+      people: (ids) => this.#providers(ids),
+      serialize: (booking, meId, people) => this.#serializeBooking(booking, meId, people),
+      expireStale: () => this.#expireStale(),
+      claim: (id) => this.#claim(id),
+      creditProvider: (booking, amount, what) => this.#creditProvider(booking, amount, what),
+      openRefund: (booking, amount, opts) => this.#openRefund(booking, amount, opts),
+      pay: (booking, body) => this.pay(booking, body),
+      policy: () => this.policy(),
+      reference,
+      bookingLink,
+      notify,
+      when: (booking) => this.#when(booking),
+      heldOf,
+    };
+  }
+
   /** What the customer would pay to cancel now (0 when free or not paid). */
   cancellationFee(booking, now = Date.now()) {
     if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') return 0;
     const minutesLeft = (new Date(booking.starts_at).getTime() - now) / 60000;
     if (minutesLeft >= P().freeCancelMinutes) return 0;
-    return Math.round((booking.price_rwf * P().lateCancelFeePercent) / 100);
+    // A rental's deposit always goes back: the fee is on the rental charges only.
+    const base = booking.kind === 'rental' ? booking.rental?.charges_rwf || 0 : booking.price_rwf;
+    return Math.round((base * P().lateCancelFeePercent) / 100);
   }
 
   async #view(booking, meId) {
@@ -1052,6 +1148,7 @@ class NearbyServicesService {
       _id: { $ne: booking._id },
       provider_identity_id: listing.provider_identity_id,
       slot_hold: true,
+      kind: { $ne: 'rental' },
       starts_at: { $lt: booking.block_end },
       $or: [{ block_end: { $gt: booking.starts_at } }, { block_end: null, ends_at: { $gt: booking.starts_at } }],
     }).select('slot_member created_at').lean();
@@ -1093,8 +1190,10 @@ class NearbyServicesService {
     const as = query.as === 'provider' ? 'provider' : 'customer';
     const filter = as === 'provider' ? { provider_identity_id: me._id, status: { $ne: 'expired' } } : { customer_identity_id: me._id };
     const when = query.when === 'past' ? 'past' : query.when === 'upcoming' ? 'upcoming' : '';
-    if (when === 'upcoming') filter.status = { $in: [...QUOTE_STATUSES, 'pending_payment', 'confirmed'] };
+    if (when === 'upcoming') filter.status = { $in: [...QUOTE_STATUSES, 'requested', 'pending_payment', 'confirmed', 'active', 'returned'] };
     if (when === 'past') filter.status = { $in: ['completed', 'cancelled', 'expired'] };
+    if (query.kind === 'rental') filter.kind = 'rental';
+    if (query.kind === 'service') filter.kind = { $ne: 'rental' };
     const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
     const [list, total] = await Promise.all([
       NeighbourBooking.find(filter).sort(when === 'upcoming' ? { starts_at: 1 } : { created_at: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
@@ -1139,7 +1238,7 @@ class NearbyServicesService {
     const me = await neighbourService.context(actor);
     const booking = await this.#find(me, id);
     const by = String(booking.provider_identity_id) === String(me._id) && String(booking.customer_identity_id) !== String(me._id) ? 'provider' : 'customer';
-    if (!['pending_payment', 'confirmed', ...QUOTE_STATUSES].includes(booking.status)) throw ApiError.conflict('This booking can no longer be cancelled.', 'INVALID_TRANSITION');
+    if (!['requested', 'pending_payment', 'confirmed', ...QUOTE_STATUSES].includes(booking.status)) throw ApiError.conflict('This booking can no longer be cancelled.', 'INVALID_TRANSITION');
     const reason = clean(body.reason, 300);
     const fee = by === 'customer' ? this.cancellationFee(booking) : 0;
     // A price change still waiting ends with the booking.
@@ -1164,7 +1263,9 @@ class NearbyServicesService {
     const other = people.get(String(by === 'provider' ? cancelled.customer_identity_id : cancelled.provider_identity_id));
     notify(other, {
       title: 'Booking cancelled',
-      body: QUOTE_STATUSES.includes(booking.status)
+      body: booking.status === 'requested'
+        ? `The rental request ${cancelled.reference} (${cancelled.service?.name}) was ${by === 'provider' ? 'declined by the owner' : 'withdrawn by the customer'}.`
+        : QUOTE_STATUSES.includes(booking.status)
         ? `The quotation ${cancelled.reference} (${cancelled.service?.name}) was ${by === 'provider' ? 'declined by the provider' : 'withdrawn by the customer'}.`
         : `${cancelled.reference} (${cancelled.service?.name}) on ${this.#when(cancelled)} was cancelled${by === 'provider' ? ' by the provider. Your money will be sent back.' : '.'}`,
       link: bookingLink(cancelled),
@@ -1177,6 +1278,7 @@ class NearbyServicesService {
     const me = await neighbourService.context(actor);
     const booking = await this.#find(me, id);
     const asCustomer = String(booking.customer_identity_id) === String(me._id);
+    if (booking.kind === 'rental') throw ApiError.conflict('A rental is finished by recording the car\'s return.', 'INVALID_TRANSITION');
     if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') throw ApiError.conflict('Only a paid, confirmed booking can be finished.', 'INVALID_TRANSITION');
     if (pendingAdjustment(booking)) throw ApiError.conflict('A change of price is waiting for the customer. Answer it before finishing the booking.', 'ADJUSTMENT_PENDING');
     if (!asCustomer) {
@@ -1399,6 +1501,7 @@ class NearbyServicesService {
   async proposeAdjustment(actor, id, body = {}) {
     const me = await neighbourService.context(actor);
     const booking = await this.#find(me, id, { as: 'provider' });
+    if (booking.kind === 'rental') throw ApiError.conflict('A rental\'s extra charges are added when the car comes back.', 'INVALID_TRANSITION');
     if (booking.status !== 'confirmed' || booking.payment_status !== 'paid' || booking.settled_at) {
       throw ApiError.conflict('You can change the price of a paid booking until it is finished.', 'INVALID_TRANSITION');
     }
@@ -1629,7 +1732,7 @@ class NearbyServicesService {
     if (confirmed) {
       booking = confirmed;
       const people = await this.#providers([booking.provider_identity_id, booking.customer_identity_id]);
-      notify(people.get(String(booking.customer_identity_id)), { title: 'Booking confirmed', body: `${booking.reference}: ${booking.service?.name} on ${this.#when(booking)}. Show your code ${booking.confirmation_code} when it is done.`, link: bookingLink(booking) });
+      notify(people.get(String(booking.customer_identity_id)), { title: 'Booking confirmed', body: `${booking.reference}: ${booking.service?.name} on ${this.#when(booking)}. ${booking.kind === 'rental' ? `Show your code ${booking.confirmation_code} when you collect the car.` : `Show your code ${booking.confirmation_code} when it is done.`}`, link: bookingLink(booking) });
       if (payment.provider === 'paypack') notify(people.get(String(booking.provider_identity_id)), { title: 'New booking', body: `${booking.service?.name} on ${this.#when(booking)} is booked and paid.`, link: bookingLink(booking) });
     } else if (['cancelled', 'expired'].includes(booking.status)) {
       // Paid after the booking had ended (a late approval): all of it goes back.
@@ -1855,9 +1958,12 @@ class NearbyServicesService {
   async adminBookings(query = {}) {
     const filter = {};
     if (query.status) {
-      if (!['quote_requested', 'quoted', 'pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'].includes(query.status)) throw ApiError.badRequest('Unknown status.', { status: 'unknown' });
+      if (!['quote_requested', 'quoted', 'requested', 'pending_payment', 'confirmed', 'active', 'returned', 'completed', 'cancelled', 'expired'].includes(query.status)) throw ApiError.badRequest('Unknown status.', { status: 'unknown' });
       filter.status = query.status;
     }
+    if (query.kind === 'rental') filter.kind = 'rental';
+    if (query.kind === 'service') filter.kind = { $ne: 'rental' };
+    if (query.disputed === 'true') filter['rental.charges_status'] = 'disputed';
     const q = clean(query.q, 40);
     if (q) filter.$or = [{ reference: new RegExp(escapeRegex(q), 'i') }, { 'service.name': new RegExp(escapeRegex(q), 'i') }];
     const page = Math.max(1, Number.parseInt(query.page, 10) || 1);

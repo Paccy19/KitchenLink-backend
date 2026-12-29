@@ -33,6 +33,9 @@ const neighbourProviderSchema = new mongoose.Schema(
         },
       ],
     },
+    // Car rental: the provider's rental agreement (terms and requirements),
+    // reviewed and accepted by each customer before booking.
+    rental: { type: mongoose.Schema.Types.Mixed, default: undefined },
   },
   { timestamps }
 );

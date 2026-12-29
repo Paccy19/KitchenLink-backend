@@ -385,6 +385,7 @@ const SPECS = [
   { table: 'neighbourlistings', collection: 'neighbourlistings', fields: { provider_identity_id: 'oid', doc: ['json', '$root'] } },
   { table: 'neighbourbookings', collection: 'neighbourbookings', fields: { customer_id: 'oid', doc: ['json', '$root'] } },
   { table: 'neighbourproviders', collection: 'neighbourproviders', fields: { identity_id: 'oid', doc: ['json', '$root'] } },
+  { table: 'rentalvehicles', collection: 'rentalvehicles', fields: { provider_identity_id: 'oid', doc: ['json', '$root'] } },
   { table: 'servicecategories', collection: 'servicecategories', fields: { key: 'text', doc: ['json', '$root'] } },
   { table: 'servicetemplates', collection: 'servicetemplates', fields: { key: 'text', doc: ['json', '$root'] } },
   { table: 'servicecatalogsettings', collection: 'servicecatalogsettings', fields: { doc: ['json', '$root'] } },

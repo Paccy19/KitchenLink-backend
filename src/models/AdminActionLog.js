@@ -43,6 +43,8 @@ const adminActionLogSchema = new mongoose.Schema(
         // Nearby services catalogue (categories, templates, switches) and custom services.
         'service_catalog',
         'neighbour_service',
+        'rental_vehicle',
+        'neighbour_booking',
         // Marketplace catalogue.
         'market_attribute',
         'category_request',

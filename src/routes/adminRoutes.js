@@ -395,6 +395,10 @@ router.get(
   router.put('/neighbour/service-settings', requireSuperAdmin, wrap(async (req, res) => res.json(await serviceCatalog.adminUpdateSettings(req.admin, req.body || {}, req))));
   router.get('/neighbour/custom-services', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await nearby.adminCustomServices(req.query))));
   router.post('/neighbour/custom-services/:id/review', requireSuperAdmin, wrap(async (req, res) => res.json(await nearby.adminReviewService(req.admin, req.params.id, req.body || {}, req))));
+  const rentals = require('../services/carRentalService');
+  router.get('/neighbour/rentals/vehicles', requirePermission('neighbour:read'), wrap(async (req, res) => res.json(await rentals.adminVehicles(req.query))));
+  router.post('/neighbour/rentals/vehicles/:id/review', requireSuperAdmin, wrap(async (req, res) => res.json(await rentals.adminReviewVehicle(req.admin, req.params.id, req.body || {}, req))));
+  router.post('/neighbour/rentals/bookings/:id/resolve', requirePermission('neighbour:write'), wrap(async (req, res) => res.json(await rentals.adminResolveCharges(req.admin, req.params.id, req.body || {}, req))));
   router.get('/neighbour/service-payouts', requirePermission('payouts:read'), wrap(async (req, res) => res.json(await nearby.adminPayouts(req.query))));
   router.post('/neighbour/service-payouts/:id/complete', requirePermission('payouts:write'), wrap(async (req, res) => {
     const result = await nearby.completePayout(req.params.id, req.body || {}, req.admin);

@@ -39,7 +39,7 @@ DROP TABLE IF EXISTS
   invoices, inventoryitems, stockmovements, suppliers, kitchenactivities,
   kitchenreports, staffnotifications, servicerequests, cashiersessions, expenses,
   taxidrivers, taxijourneys, taxibookings, taxiriderequests,
-  neighbourlistings, neighbourbookings, neighbourproviders,
+  neighbourlistings, neighbourbookings, neighbourproviders, rentalvehicles,
   servicecategories, servicetemplates, servicecatalogsettings,
   marketcategories, marketattributes, marketcategoryrequests,
   purchaseorders, kitchencustomers, feedbacks, reservations, promotions,
@@ -1137,6 +1137,14 @@ CREATE TABLE neighbourproviders (
   doc          JSONB       NOT NULL,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Car rental: a provider's vehicles (CAR_RENTAL.md); rentals are neighbourbookings of kind 'rental'.
+CREATE TABLE rentalvehicles (
+  _id                   CHAR(24) PRIMARY KEY,
+  provider_identity_id  CHAR(24)    NOT NULL,
+  doc                   JSONB       NOT NULL,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- Nearby service menus: the catalogue super admins own (categories, default service templates, switches).
 CREATE TABLE servicecategories (

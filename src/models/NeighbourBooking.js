@@ -23,10 +23,24 @@ const { ObjectId } = mongoose.Schema.Types;
  *
  * `slot_hold` is true while the booking keeps its time (unique per provider,
  * team member and start time), so two people can never pay for the same slot.
+ *
+ * CAR RENTAL (kind 'rental', CAR_RENTAL.md): the same booking, payment and
+ * payout, for a vehicle (`vehicle_id`; `slot_member` is 'vehicle:<id>'):
+ *   requested (the provider accepts or declines) → pending_payment → confirmed
+ *   → active (handover, with the customer's code) → returned (return recorded;
+ *   extra charges wait for the customer) → completed (rental charges to the
+ *   provider, the deposit back minus agreed charges) | cancelled | expired.
+ * `price_rwf` is what is paid: rental charges plus the refundable deposit
+ * (`rental.charges_rwf`, `rental.deposit_rwf`).
  */
 const neighbourBookingSchema = new mongoose.Schema(
   {
     reference: { type: String, required: true, unique: true },
+    kind: { type: String, enum: ['service', 'rental'], default: 'service' },
+    vehicle_id: { type: ObjectId, ref: 'RentalVehicle', default: null },
+    // A rental's snapshot and records (vehicle, period, options, price lines,
+    // agreement, handover and return).
+    rental: { type: mongoose.Schema.Types.Mixed, default: undefined },
     listing_id: { type: ObjectId, ref: 'NeighbourListing', required: true, index: true },
     provider_identity_id: { type: ObjectId, ref: 'AccountIdentity', required: true, index: true },
     customer_identity_id: { type: ObjectId, ref: 'AccountIdentity', required: true, index: true },
@@ -66,7 +80,7 @@ const neighbourBookingSchema = new mongoose.Schema(
     note: { type: String, trim: true, maxlength: 300, default: '' },
     status: {
       type: String,
-      enum: ['quote_requested', 'quoted', 'pending_payment', 'confirmed', 'completed', 'cancelled', 'expired'],
+      enum: ['quote_requested', 'quoted', 'requested', 'pending_payment', 'confirmed', 'active', 'returned', 'completed', 'cancelled', 'expired'],
       default: 'pending_payment',
       index: true,
     },
@@ -114,5 +128,6 @@ neighbourBookingSchema.index(
 );
 neighbourBookingSchema.index({ provider_identity_id: 1, slot_hold: 1, starts_at: 1 });
 neighbourBookingSchema.index({ customer_identity_id: 1, created_at: -1 });
+neighbourBookingSchema.index({ vehicle_id: 1, slot_hold: 1, starts_at: 1 });
 
 module.exports = mongoose.model('NeighbourBooking', neighbourBookingSchema);

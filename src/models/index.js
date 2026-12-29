@@ -92,6 +92,7 @@ const NeighbourPostComment = require('./NeighbourPostComment');
 const NeighbourListing = require('./NeighbourListing');
 const NeighbourBooking = require('./NeighbourBooking');
 const NeighbourProvider = require('./NeighbourProvider');
+const RentalVehicle = require('./RentalVehicle');
 const ServiceCategory = require('./ServiceCategory');
 const ServiceTemplate = require('./ServiceTemplate');
 const ServiceCatalogSettings = require('./ServiceCatalogSettings');
@@ -126,6 +127,7 @@ module.exports = {
   NeighbourListing,
   NeighbourBooking,
   NeighbourProvider,
+  RentalVehicle,
   ServiceCategory,
   ServiceTemplate,
   ServiceCatalogSettings,

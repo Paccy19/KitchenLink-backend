@@ -229,6 +229,8 @@ class CustomerErasureService {
       await require('../models').NeighbourPostComment.updateMany({ author_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), body: ERASED_TEXT } });
       // Their nearby services are taken down (bookings stay for the books).
       await require('../models').NeighbourListing.updateMany({ provider_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), status: 'removed', description: '', search: '' } });
+      // So are their rental vehicles (rentals stay for the books).
+      await require('../models').RentalVehicle.updateMany({ provider_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), published: false, description: '', search: '', registration: 'ERASED', images: [] } });
       await WorkspaceMembership.deleteMany({
         identity_id: identity._id,
         $or: [{ workspace_type: 'customer', workspace_id: id }, ...(host ? [{ workspace_type: 'host', workspace_id: host._id }] : [])],

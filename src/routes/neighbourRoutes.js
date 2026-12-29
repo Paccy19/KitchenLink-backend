@@ -5,6 +5,7 @@ const rateLimit = require('../middleware/rateLimit');
 const upload = require('../middleware/upload');
 const neighbourService = require('../services/neighbourService');
 const nearby = require('../services/nearbyServicesService');
+const rentals = require('../services/carRentalService');
 
 /**
  * My Neighbour: people-to-people messages. Any signed-in customer, kitchen or
@@ -117,6 +118,25 @@ router.post('/bookings/:id/pay', bookLimit, j((req) => nearby.payAgain(req.ident
 router.post('/bookings/:id/payment/check', j((req) => nearby.checkPayment(req.identityActor, req.params.id)));
 router.post('/bookings/:id/cancel', j((req) => nearby.cancel(req.identityActor, req.params.id, req.body || {})));
 router.post('/bookings/:id/complete', serviceLimit, j((req) => nearby.complete(req.identityActor, req.params.id, req.body || {})));
+// Car rental (CAR_RENTAL.md): vehicles, the owner's fleet and the rental steps; payment, cancel and the booking views are the bookings' own.
+router.get('/rentals/vehicles', searchLimit, j((req) => rentals.vehicles(req.identityActor, req.query)));
+router.get('/rentals/mine', j((req) => rentals.mine(req.identityActor)));
+router.put('/rentals/agreement', serviceLimit, j((req) => rentals.updateAgreement(req.identityActor, req.body || {})));
+router.post('/rentals/vehicles', serviceLimit, j((req) => rentals.create(req.identityActor, req.body || {}), 201));
+router.get('/rentals/vehicles/:id', j((req) => rentals.vehicle(req.identityActor, req.params.id)));
+router.put('/rentals/vehicles/:id', serviceLimit, j((req) => rentals.update(req.identityActor, req.params.id, req.body || {})));
+router.delete('/rentals/vehicles/:id', serviceLimit, j((req) => rentals.remove(req.identityActor, req.params.id)));
+router.post('/rentals/vehicles/:id/images', serviceLimit, ...upload.single('image'), j((req) => rentals.addImage(req.identityActor, req.params.id, req.body || {}, req.file), 201));
+router.delete('/rentals/vehicles/:id/images/:imageId', serviceLimit, j((req) => rentals.removeImage(req.identityActor, req.params.id, req.params.imageId)));
+router.post('/rentals/vehicles/:id/blocks', serviceLimit, j((req) => rentals.addBlock(req.identityActor, req.params.id, req.body || {}), 201));
+router.delete('/rentals/vehicles/:id/blocks/:blockId', serviceLimit, j((req) => rentals.removeBlock(req.identityActor, req.params.id, req.params.blockId)));
+router.post('/rentals/vehicles/:id/price', priceLimit, j((req) => rentals.price(req.identityActor, req.params.id, req.body || {})));
+router.post('/rentals/vehicles/:id/bookings', bookLimit, j((req) => rentals.book(req.identityActor, req.params.id, req.body || {}), 201));
+router.post('/rentals/bookings/:id/accept', serviceLimit, j((req) => rentals.accept(req.identityActor, req.params.id)));
+router.post('/rentals/bookings/:id/photos', serviceLimit, ...upload.single('image'), j((req) => rentals.addPhoto(req.identityActor, req.params.id, req.query, req.body || {}, req.file), 201));
+router.post('/rentals/bookings/:id/handover', serviceLimit, j((req) => rentals.handover(req.identityActor, req.params.id, req.body || {})));
+router.post('/rentals/bookings/:id/return', serviceLimit, j((req) => rentals.recordReturn(req.identityActor, req.params.id, req.body || {})));
+router.post('/rentals/bookings/:id/charges', bookLimit, j((req) => rentals.answerCharges(req.identityActor, req.params.id, req.body || {})));
 // Quotations (QUOTATION services) and price changes after booking (NEARBY_SERVICES_MENU.md).
 router.post('/services/:id/quote-requests', bookLimit, j((req) => nearby.requestQuote(req.identityActor, req.params.id, req.body || {}), 201));
 router.post('/bookings/:id/quote', serviceLimit, j((req) => nearby.sendQuote(req.identityActor, req.params.id, req.body || {})));

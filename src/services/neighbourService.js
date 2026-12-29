@@ -1447,7 +1447,14 @@ class NeighbourService {
     let messageId = null;
     let snapshot = null;
     let postId = null;
-    if (body.post_id) {
+    let vehicleId = null;
+    if (body.vehicle_id) {
+      parseObjectId(body.vehicle_id, 'vehicle_id');
+      const vehicle = await require('../models').RentalVehicle.findOne({ _id: body.vehicle_id, provider_identity_id: other._id, deleted_at: null }).lean();
+      if (!vehicle) throw ApiError.badRequest('Report one of their vehicles.', { vehicle_id: 'not their vehicle' });
+      vehicleId = vehicle._id;
+      snapshot = { kind: 'vehicle', body: `${vehicle.brand} ${vehicle.model} ${vehicle.year} (${vehicle.registration})`, attachment_name: vehicle.images?.[0]?.url || '', created_at: vehicle.created_at };
+    } else if (body.post_id) {
       parseObjectId(body.post_id, 'post_id');
       const post = await NeighbourPost.findOne({ _id: body.post_id, author_identity_id: other._id, deleted_at: null }).lean();
       if (!post) throw ApiError.badRequest('Report one of their posts.', { post_id: 'not their post' });
@@ -1471,6 +1478,7 @@ class NeighbourService {
       conversation_id: conversationId,
       message_id: messageId,
       post_id: postId,
+      vehicle_id: vehicleId,
       reason: body.reason,
       details,
       reporter_name: me.neighbour?.display_name || '',
