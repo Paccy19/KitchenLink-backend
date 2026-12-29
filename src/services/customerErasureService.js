@@ -225,6 +225,8 @@ class CustomerErasureService {
       }
       await NeighbourPost.updateMany({ author_identity_id: identity._id, media_url: { $type: 'string' } }, { $set: { media_url: null, media_kind: null, media_type: null } });
       await NeighbourPost.updateMany({ author_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), body: ERASED_TEXT, service: '', search: '' } });
+      // Their comments on posts go too.
+      await require('../models').NeighbourPostComment.updateMany({ author_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), body: ERASED_TEXT } });
       // Their nearby services are taken down (bookings stay for the books).
       await require('../models').NeighbourListing.updateMany({ provider_identity_id: identity._id, deleted_at: null }, { $set: { deleted_at: new Date(), status: 'removed', description: '', search: '' } });
       await WorkspaceMembership.deleteMany({

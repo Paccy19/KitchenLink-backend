@@ -22,6 +22,7 @@ const openLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 30, code: 'NEIGHBOU
 const sendLimit = rateLimit({ windowMs: 60 * 1000, max: 30, code: 'CHAT_RATE_LIMITED', message: 'You are sending messages too fast. Wait a moment and try again.', keyBy: byPerson });
 const groupLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, code: 'NEIGHBOUR_GROUP_LIMITED', message: 'Too many group changes. Try again later.', keyBy: byPerson });
 const postLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, code: 'NEIGHBOUR_POST_LIMITED', message: 'Too many posts. Try again later.', keyBy: byPerson });
+const commentLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 40, code: 'NEIGHBOUR_COMMENT_LIMITED', message: 'Too many comments. Try again later.', keyBy: byPerson });
 const serviceLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, code: 'NEIGHBOUR_SERVICE_LIMITED', message: 'Too many changes. Try again later.', keyBy: byPerson });
 // Price previews follow every change a customer makes to their choices (pure calculation): their own, wider limit.
 const priceLimit = rateLimit({ windowMs: 60 * 1000, max: 120, code: 'NEIGHBOUR_PRICE_LIMITED', message: 'Too many price checks. Wait a moment and try again.', keyBy: byPerson });
@@ -71,6 +72,10 @@ router.post(
   asyncHandler(async (req, res) => res.status(201).json(await neighbourService.createPost(req.identityActor, req.body || {}, req.file || null)))
 );
 router.delete('/posts/:id', asyncHandler(async (req, res) => res.json(await neighbourService.deletePost(req.identityActor, req.params.id))));
+// Comments: anyone comments; anyone replies to a comment (one level).
+router.get('/posts/:id/comments', asyncHandler(async (req, res) => res.json(await neighbourService.listComments(req.identityActor, req.params.id, req.query))));
+router.post('/posts/:id/comments', commentLimit, asyncHandler(async (req, res) => res.status(201).json(await neighbourService.addComment(req.identityActor, req.params.id, req.body || {}))));
+router.delete('/posts/:id/comments/:commentId', asyncHandler(async (req, res) => res.json(await neighbourService.deleteComment(req.identityActor, req.params.id, req.params.commentId))));
 router.get('/posts/:id/media', asyncHandler(async (req, res) => {
   const file = await neighbourService.postMedia(req.identityActor, req.params.id);
   res.setHeader('Content-Type', file.type);

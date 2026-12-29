@@ -15,6 +15,7 @@ const {
   Host,
   NeighbourBlock,
   NeighbourPost,
+  NeighbourPostComment,
   NeighbourReport,
   TaxiBooking,
   Vendor,
@@ -60,6 +61,9 @@ const GROUP_MAX_MEMBERS = 256;
 const GROUP_NOTIFY_MAX = 100;
 const POST_MAX_LENGTH = 1000;
 const POSTS_PER_HOUR = 10;
+const COMMENT_MAX_LENGTH = 500;
+const COMMENTS_PER_HOUR = 60;
+const REPLIES_SHOWN = 100;
 const CHAT_CATEGORIES = ['direct', 'group'];
 
 const str = (value) => (value == null ? '' : String(value));
@@ -1140,7 +1144,7 @@ class NeighbourService {
 
   /* --------------------------------- posts --------------------------------- */
 
-  #serializePost(post, meId, author) {
+  #serializePost(post, meId, author, commentCount = 0) {
     return {
       id: String(post._id),
       body: post.body,
@@ -1148,8 +1152,152 @@ class NeighbourService {
       media: post.media_url ? { kind: post.media_kind, type: post.media_type, size: post.media_size, url: postMediaPath(post._id) } : null,
       author: publicPerson(author),
       mine: String(post.author_identity_id) === String(meId),
+      comment_count: commentCount,
       created_at: post.created_at,
     };
+  }
+
+  /** People hidden from me: those I blocked and those who blocked me. */
+  async #hiddenPeople(meId) {
+    const blocks = await NeighbourBlock.find({ $or: [{ blocker_identity_id: meId }, { blocked_identity_id: meId }] }).lean();
+    return blocks.map((b) => (String(b.blocker_identity_id) === String(meId) ? b.blocked_identity_id : b.blocker_identity_id));
+  }
+
+  /** Active comments (replies included) per post id. */
+  async #commentCounts(postIds) {
+    if (!postIds.length) return new Map();
+    const rows = await NeighbourPostComment.aggregate([
+      { $match: { post_id: { $in: postIds }, deleted_at: null, status: 'active' } },
+      { $group: { _id: '$post_id', n: { $sum: 1 } } },
+    ]);
+    return new Map(rows.map((r) => [String(r._id), r.n]));
+  }
+
+  /** A post I can see (not deleted or removed, no block either way), or 404. */
+  async #visiblePost(me, postId) {
+    parseObjectId(postId, 'post_id');
+    const post = await NeighbourPost.findOne({ _id: postId, deleted_at: null, status: 'active' }).lean();
+    if (!post) throw ApiError.notFound('Post not found.', 'POST_NOT_FOUND');
+    const blocks = await blockState(me._id, post.author_identity_id);
+    if (blocks.blockedMe || blocks.blockedByMe) throw ApiError.notFound('Post not found.', 'POST_NOT_FOUND');
+    return post;
+  }
+
+  #serializeComment(comment, me, post, people) {
+    const mine = String(comment.author_identity_id) === String(me._id);
+    return {
+      id: String(comment._id),
+      parent_id: comment.parent_id ? String(comment.parent_id) : null,
+      body: comment.body,
+      author: publicPerson(people.get(String(comment.author_identity_id)) || null),
+      mine,
+      by_post_author: String(comment.author_identity_id) === String(post.author_identity_id),
+      can_delete: mine || String(post.author_identity_id) === String(me._id),
+      created_at: comment.created_at,
+    };
+  }
+
+  /**
+   * GET /neighbour/posts/:id/comments?page=: comments oldest first (20 a page),
+   * each with its replies, without people blocked either way.
+   */
+  async listComments(actor, postId, query = {}) {
+    const me = await this.context(actor);
+    const post = await this.#visiblePost(me, postId);
+    const page = Math.min(Math.max(Number.parseInt(query.page, 10) || 1, 1), 100);
+    const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 20, 1), 50);
+    const hidden = await this.#hiddenPeople(me._id);
+    const filter = { post_id: post._id, parent_id: null, deleted_at: null, status: 'active', ...(hidden.length ? { author_identity_id: { $nin: hidden } } : {}) };
+    const [top, total] = await Promise.all([
+      NeighbourPostComment.find(filter).sort({ created_at: 1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+      NeighbourPostComment.countDocuments(filter),
+    ]);
+    const replies = top.length
+      ? await NeighbourPostComment.find({ post_id: post._id, parent_id: { $in: top.map((c) => c._id) }, deleted_at: null, status: 'active', ...(hidden.length ? { author_identity_id: { $nin: hidden } } : {}) })
+        .sort({ created_at: 1, _id: 1 }).lean()
+      : [];
+    const people = new Map((await AccountIdentity.find({ _id: { $in: [...top, ...replies].map((c) => c.author_identity_id) } }).lean()).map((p) => [String(p._id), p]));
+    const byParent = new Map();
+    for (const reply of replies) {
+      const key = String(reply.parent_id);
+      if (!byParent.has(key)) byParent.set(key, []);
+      byParent.get(key).push(reply);
+    }
+    return {
+      comments: top.map((comment) => {
+        const own = byParent.get(String(comment._id)) || [];
+        return {
+          ...this.#serializeComment(comment, me, post, people),
+          reply_count: own.length,
+          replies: own.slice(-REPLIES_SHOWN).map((reply) => this.#serializeComment(reply, me, post, people)),
+        };
+      }),
+      comment_count: (await this.#commentCounts([post._id])).get(String(post._id)) || 0,
+      meta: { page, limit, total },
+    };
+  }
+
+  /**
+   * POST /neighbour/posts/:id/comments { body, parent_id? }: anyone who can see
+   * the post comments; `parent_id` replies to a comment (a reply to a reply
+   * joins the same thread). The post's author and the person answered hear of it.
+   */
+  async addComment(actor, postId, body = {}) {
+    const me = await this.context(actor);
+    if (me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > now()) {
+      throw ApiError.forbidden('You can\'t comment for now because of a report.', 'NEIGHBOUR_RESTRICTED');
+    }
+    const post = await this.#visiblePost(me, postId);
+    const text = cleanText(body.body).trim().replace(/\n{3,}/g, '\n\n');
+    if (!text) throw ApiError.badRequest('Write a comment first.', { body: 'required' });
+    if (text.length > COMMENT_MAX_LENGTH) throw ApiError.badRequest(`Comments can be at most ${COMMENT_MAX_LENGTH} characters.`, { body: `expected at most ${COMMENT_MAX_LENGTH} characters` });
+    let parent = null;
+    if (body.parent_id) {
+      parseObjectId(body.parent_id, 'parent_id');
+      parent = await NeighbourPostComment.findOne({ _id: body.parent_id, post_id: post._id, deleted_at: null, status: 'active' }).lean();
+      if (!parent) throw ApiError.notFound('This comment is no longer there.', 'COMMENT_NOT_FOUND');
+      const blocks = await blockState(me._id, parent.author_identity_id);
+      if (blocks.blockedMe || blocks.blockedByMe) throw ApiError.notFound('This comment is no longer there.', 'COMMENT_NOT_FOUND');
+      if (parent.parent_id) {
+        const top = await NeighbourPostComment.findOne({ _id: parent.parent_id, deleted_at: null, status: 'active' }).lean();
+        if (!top) throw ApiError.notFound('This comment is no longer there.', 'COMMENT_NOT_FOUND');
+        parent = { ...top, answered_identity_id: parent.author_identity_id };
+      }
+    }
+    const recent = await NeighbourPostComment.countDocuments({ author_identity_id: me._id, created_at: { $gt: new Date(Date.now() - 60 * 60 * 1000) } });
+    if (recent >= COMMENTS_PER_HOUR) throw ApiError.tooMany('You commented a lot this hour. Try again later.', 'NEIGHBOUR_COMMENT_LIMITED');
+    const comment = await NeighbourPostComment.create({ post_id: post._id, author_identity_id: me._id, parent_id: parent ? parent._id : null, body: text });
+
+    const name = me.neighbour?.display_name || 'Someone';
+    const link = `/neighbour?tab=posts&post=${post._id}`;
+    const data = { post_id: String(post._id), comment_id: String(comment._id) };
+    const told = new Set([String(me._id)]);
+    const answered = parent ? String(parent.answered_identity_id || parent.author_identity_id) : null;
+    if (answered && !told.has(answered)) {
+      told.add(answered);
+      const person = await AccountIdentity.findOne({ _id: answered, status: 'active' }).lean();
+      if (person) this.#notify(person, { title: `${name} replied to your comment`, body: text.slice(0, 120), link, data });
+    }
+    if (!told.has(String(post.author_identity_id))) {
+      const author = await AccountIdentity.findOne({ _id: post.author_identity_id, status: 'active' }).lean();
+      if (author) this.#notify(author, { title: parent ? `${name} replied on your post` : `${name} commented on your post`, body: text.slice(0, 120), link, data });
+    }
+    const people = new Map([[String(me._id), me]]);
+    return { comment: { ...this.#serializeComment(comment.toObject(), me, post, people), ...(parent ? {} : { reply_count: 0, replies: [] }) } };
+  }
+
+  /** DELETE /neighbour/posts/:id/comments/:commentId: the commenter or the post's author; replies go with a comment. */
+  async deleteComment(actor, postId, commentId) {
+    const me = await this.context(actor);
+    parseObjectId(postId, 'post_id');
+    parseObjectId(commentId, 'comment_id');
+    const post = await NeighbourPost.findOne({ _id: postId, deleted_at: null }).lean();
+    const comment = post ? await NeighbourPostComment.findOne({ _id: commentId, post_id: post._id, deleted_at: null }).lean() : null;
+    const allowed = comment && (String(comment.author_identity_id) === String(me._id) || String(post.author_identity_id) === String(me._id));
+    if (!allowed) throw ApiError.notFound('Comment not found.', 'COMMENT_NOT_FOUND');
+    const t = now();
+    await NeighbourPostComment.updateMany({ $or: [{ _id: comment._id }, { parent_id: comment._id }], deleted_at: null }, { $set: { deleted_at: t } });
+    return { deleted: true };
   }
 
   /** GET /neighbour/posts?q=&mine=1&page=: newest first, without blocked people. */
@@ -1172,8 +1320,9 @@ class NeighbourService {
       NeighbourPost.countDocuments(filter),
     ]);
     const authors = new Map((await AccountIdentity.find({ _id: { $in: rows.map((r) => r.author_identity_id) } }).lean()).map((p) => [String(p._id), p]));
+    const counts = await this.#commentCounts(rows.map((r) => r._id));
     return {
-      posts: rows.map((row) => this.#serializePost(row, me._id, authors.get(String(row.author_identity_id)) || null)),
+      posts: rows.map((row) => this.#serializePost(row, me._id, authors.get(String(row.author_identity_id)) || null, counts.get(String(row._id)) || 0)),
       meta: { page, limit, total },
     };
   }

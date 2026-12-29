@@ -215,6 +215,76 @@ test('posts: ask for a service with a photo or video, others see it and message 
   assert.ok(!mine.posts.some((p) => p.id === text.body.post.id));
 });
 
+test('post comments: anyone comments, anyone replies (one level), the poster replies as the author, and they can message each other', async () => {
+  const poster = await person('Comment Poster');
+  const fixer = await person('Comment Fixer');
+  const other = await person('Comment Other');
+  const blocked = await person('Comment Blocked');
+  const post = ok(await h.api('POST', '/neighbour/posts', { token: poster.token, body: { body: 'Who can fix a door lock in Kicukiro?' } }), 201).post;
+  assert.equal(post.comment_count, 0);
+  const url = `/neighbour/posts/${post.id}/comments`;
+
+  // Anyone comments; empty and too-long comments are refused.
+  assert.equal((await h.api('POST', url, { token: fixer.token, body: { body: '   ' } })).status, 400);
+  assert.equal((await h.api('POST', url, { token: fixer.token, body: { body: 'x'.repeat(501) } })).status, 400);
+  const first = ok(await h.api('POST', url, { token: fixer.token, body: { body: 'I can come tomorrow at 9' } }), 201).comment;
+  assert.equal(first.parent_id, null);
+  assert.equal(first.by_post_author, false);
+  const second = ok(await h.api('POST', url, { token: other.token, body: { body: 'Try Kicukiro market too' } }), 201).comment;
+
+  // The poster replies to a comment; anyone else can reply too; a reply to a reply joins the same thread.
+  const reply = ok(await h.api('POST', url, { token: poster.token, body: { body: 'Great, 9 works', parent_id: first.id } }), 201).comment;
+  assert.equal(reply.parent_id, first.id);
+  assert.equal(reply.by_post_author, true);
+  const deeper = ok(await h.api('POST', url, { token: fixer.token, body: { body: 'See you then', parent_id: reply.id } }), 201).comment;
+  assert.equal(deeper.parent_id, first.id);
+  assert.equal((await h.api('POST', url, { token: other.token, body: { body: 'hi', parent_id: '64b000000000000000000000' } })).status, 404);
+
+  // Everyone sees the thread; the count is on the post.
+  const seen = ok(await h.api('GET', url, { token: other.token }));
+  assert.equal(seen.comment_count, 4);
+  assert.deepEqual(seen.comments.map((c) => c.body), ['I can come tomorrow at 9', 'Try Kicukiro market too']);
+  assert.deepEqual(seen.comments[0].replies.map((r) => [r.body, r.by_post_author]), [['Great, 9 works', true], ['See you then', false]]);
+  assert.equal(seen.comments[0].author.handle, fixer.handle);
+  assert.equal(seen.comments[0].can_delete, false);
+  const feed = ok(await h.api('GET', '/neighbour/posts', { token: other.token }));
+  assert.equal(feed.posts.find((p) => p.id === post.id).comment_count, 4);
+
+  // The poster and the commenter hear of it.
+  const titles = async (who) => {
+    for (let i = 0; i < 40; i += 1) {
+      const rows = await models.Notification.find({ customer_id: who.customer.id }).lean();
+      if (rows.length) return rows.map((n) => n.title);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return [];
+  };
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok((await titles(poster)).includes('Comment Fixer commented on your post'), JSON.stringify(await titles(poster)));
+  assert.ok((await titles(fixer)).includes('Comment Poster replied to your comment'), JSON.stringify(await titles(fixer)));
+
+  // The poster messages a commenter directly (the existing chats).
+  const chat = ok(await h.api('POST', '/neighbour/conversations', { token: poster.token, body: { handle: fixer.handle } })).conversation;
+  ok(await h.api('POST', `/neighbour/conversations/${chat.id}/messages`, { token: poster.token, body: { body: 'My address is KK 15 Ave' } }), 201);
+
+  // Blocks hide comments either way and stop commenting on the blocker's post.
+  ok(await h.api('POST', '/neighbour/blocks', { token: poster.token, body: { handle: blocked.handle } }));
+  assert.equal((await h.api('POST', url, { token: blocked.token, body: { body: 'hello' } })).status, 404);
+  assert.equal((await h.api('GET', url, { token: blocked.token })).status, 404);
+
+  // Only the commenter or the poster deletes; a comment's replies go with it.
+  assert.equal((await h.api('DELETE', `${url}/${second.id}`, { token: fixer.token })).status, 404);
+  ok(await h.api('DELETE', `${url}/${second.id}`, { token: other.token }));
+  ok(await h.api('DELETE', `${url}/${first.id}`, { token: poster.token }));
+  const after = ok(await h.api('GET', url, { token: poster.token }));
+  assert.equal(after.comments.length, 0);
+  assert.equal(after.comment_count, 0);
+
+  // A deleted post has no comments to read.
+  ok(await h.api('DELETE', `/neighbour/posts/${post.id}`, { token: poster.token }));
+  assert.equal((await h.api('GET', url, { token: fixer.token })).status, 404);
+});
+
 test('short videos can be sent in chats and are served only to the chat\'s people', async () => {
   const a = await person('Video Sender');
   const b = await person('Video Getter');
