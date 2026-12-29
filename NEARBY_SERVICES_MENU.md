@@ -62,6 +62,8 @@ The examples and names in the form come from the category: `form_words` on each 
 
 A service priced another way (per unit, package, quotation, questions, a minimum charge, several choices) opens in the full editor, as before; "Price it another way" (under More details) opens it for any service, and "Use the simple form" goes back, keeping the price, the types (a length-priced service's lengths become types) and the extras.
 
+**Several from the list as one service.** "Add from the list" lets a provider tick several default services of one category (e.g. Basic wash, Premium wash, Interior cleaning). They become one service named after the category whose types are those services, each with the default's time and lowest price, and their extras merged by name (`POST /neighbour/services/from-template` with `template_ids`). The form opens filled in, so names, times and prices can be changed before it is saved. Ticking one adds that one service, as before.
+
 ## Booking
 
 - `POST /neighbour/services/:id/price` previews a selection: items, subtotal, duration, `price_status`, and what is missing. Clients call it on every change for the live total, so it has its own limit (120 a minute per person, `NEIGHBOUR_PRICE_LIMITED`), apart from searches (30 a minute).

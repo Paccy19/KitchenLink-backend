@@ -578,24 +578,16 @@ class NearbyServicesService {
     const me = await neighbourService.context(actor);
     const count = await NeighbourListing.countDocuments({ provider_identity_id: me._id, deleted_at: null });
     if (count >= LISTINGS_PER_PROVIDER) throw ApiError.conflict(`You can list up to ${LISTINGS_PER_PROVIDER} services.`, 'SERVICE_LIMIT');
-    const { template } = await catalogue.template(body.template_id);
     const ctx = await catalogueContext();
     const latest = await NeighbourListing.findOne({ provider_identity_id: me._id, deleted_at: null }).sort({ created_at: -1 }).lean();
+    const { template, copy: config } = Array.isArray(body.template_ids) ? await this.#combinedTemplates(body.template_ids) : await this.#oneTemplate(body.template_id);
     const copy = {
-      category: template.category_key,
-      name: template.name,
-      description: template.description || '',
-      duration_minutes: template.duration_minutes,
-      pricing: template.pricing,
-      option_groups: template.option_groups || [],
-      add_ons: template.add_ons || [],
-      quantities: template.quantities || [],
-      requirements: template.requirements || [],
+      ...config,
       location: latest?.location ? { label: latest.location.label, lat: latest.location.lat, lng: latest.location.lng } : undefined,
       hours: latest?.hours?.length ? latest.hours.map((h) => ({ day: h.day, open: h.open, close: h.close })) : undefined,
       status: 'draft',
     };
-    const overrides = Object.fromEntries(Object.entries(body).filter(([k]) => !['template_id', 'category', 'image_base64', 'image_url'].includes(k)));
+    const overrides = Object.fromEntries(Object.entries(body).filter(([k]) => !['template_id', 'template_ids', 'category', 'image_base64', 'image_url'].includes(k)));
     const fields = parseListing({ ...copy, ...overrides }, null, ctx);
     await this.#checkTeam(me, fields.team_member_ids);
     const image = await this.#image(body);
@@ -609,6 +601,62 @@ class NearbyServicesService {
       search: searchText(fields),
     });
     return { service: this.#serializeListing(listing.toObject(), me, me._id) };
+  }
+
+  async #oneTemplate(id) {
+    const { template } = await catalogue.template(id);
+    return {
+      template,
+      copy: {
+        category: template.category_key,
+        name: template.name,
+        description: template.description || '',
+        duration_minutes: template.duration_minutes,
+        pricing: template.pricing,
+        option_groups: template.option_groups || [],
+        add_ons: template.add_ons || [],
+        quantities: template.quantities || [],
+        requirements: template.requirements || [],
+      },
+    };
+  }
+
+  /**
+   * Several default services of one category as ONE service whose types are
+   * those services (the simple form's shape, NEARBY_SERVICES_MENU.md): each
+   * type takes the service's own time and lowest price, and their extras are
+   * merged by name. Named after the category; the provider changes anything.
+   */
+  async #combinedTemplates(rawIds) {
+    const ids = [...new Set(rawIds.map((x) => String(x)))];
+    if (ids.length < 2 || ids.length > 20) throw ApiError.badRequest('Choose 2 to 20 services from the list.', { template_ids: '2-20 ids' });
+    const found = [];
+    for (const id of ids) found.push(await catalogue.template(id));
+    const categoryKey = found[0].template.category_key;
+    if (found.some((f) => f.template.category_key !== categoryKey)) throw ApiError.badRequest('Choose services from one category.', { template_ids: 'one category' });
+    const types = found.map(({ template: t }) => ({ name: t.name, minutes: Math.min(480, Math.max(10, t.duration_minutes || 30)), price_rwf: fromPrice(t) }));
+    const base = Math.min(...types.map((t) => t.minutes));
+    const extras = new Map();
+    for (const { template: t } of found) {
+      for (const a of t.add_ons || []) {
+        const key = String(a.name || '').trim().toLowerCase();
+        if (key && !extras.has(key)) extras.set(key, { name: a.name, price_rwf: a.price_rwf, duration_minutes: a.duration_minutes || 0, max_quantity: a.max_quantity || 1 });
+      }
+    }
+    return {
+      template: found[0].template,
+      copy: {
+        category: categoryKey,
+        name: found[0].category.name,
+        description: '',
+        duration_minutes: base,
+        pricing: { model: 'VARIANT', price_rwf: 0 },
+        option_groups: [{ name: 'Service', kind: 'single', required: true, options: types.map((t) => ({ name: t.name, price_rwf: t.price_rwf, duration_minutes: t.minutes - base })) }],
+        add_ons: [...extras.values()].slice(0, 20),
+        quantities: [],
+        requirements: [],
+      },
+    };
   }
 
   async #ownListing(me, id) {

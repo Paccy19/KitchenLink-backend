@@ -299,3 +299,45 @@ test('the simple service form: each category\'s words, and types that each keep 
   const plain = ok(await h.api('POST', '/neighbour/services', { token: p.token, body: { category: 'car_wash', name: 'Quick rinse', location: PLACE, hours: ALL_WEEK, status: 'active', duration_minutes: 20, pricing: { model: 'FIXED', price_rwf: 1500 }, option_groups: [], add_ons: [] } }), 201).service;
   assert.equal(plain.price_label, 'RWF 1,500');
 });
+
+test('several services from the list become one service: each is a type with its own time and price', async () => {
+  const p = await h.createCustomer('Combo Provider');
+  const c = await h.createCustomer('Combo Customer');
+  const basic = await templateId(p.token, 'car_wash', 'Basic wash');
+  const premium = await templateId(p.token, 'car_wash', 'Premium wash');
+  const interior = await templateId(p.token, 'car_wash', 'Interior cleaning');
+  const haircut = await templateId(p.token, 'barbershop', 'Haircut');
+  const add = (body) => h.api('POST', '/neighbour/services/from-template', { token: p.token, body: { location: PLACE, hours: ALL_WEEK, ...body } });
+  assert.equal((await add({ template_ids: [basic.id] })).status, 400, 'two or more');
+  assert.equal((await add({ template_ids: [basic.id, haircut.id] })).status, 400, 'one category');
+
+  const made = ok(await add({ template_ids: [basic.id, premium.id, interior.id], status: 'active' }), 201).service;
+  assert.equal(made.name, 'Car Wash');
+  assert.equal(made.category, 'car_wash');
+  assert.equal(made.pricing.model, 'VARIANT');
+  const g = made.option_groups[0];
+  assert.equal(made.option_groups.length, 1);
+  assert.equal(g.required, true);
+  assert.deepEqual(g.options.map((o) => [o.name, o.price_rwf, made.duration_minutes + o.duration_minutes]), [
+    ['Basic wash', basic.from_price_rwf, basic.duration_minutes],
+    ['Premium wash', premium.from_price_rwf, premium.duration_minutes],
+    ['Interior cleaning', interior.from_price_rwf, interior.duration_minutes],
+  ]);
+  const extraNames = made.add_ons.map((a) => a.name.toLowerCase());
+  assert.equal(new Set(extraNames).size, extraNames.length, 'extras merged by name');
+  const premiumOption = g.options.find((o) => o.name === 'Premium wash');
+  const priced = ok(await h.api('POST', `/neighbour/services/${made.id}/price`, { token: c.token, body: { selection: { options: { [g.id]: premiumOption.id } } } }));
+  assert.equal(priced.total_rwf, premium.from_price_rwf);
+  assert.equal(priced.duration_minutes, premium.duration_minutes);
+
+  // What the provider changed in the form is what is saved.
+  const own = ok(await add({
+    template_ids: [basic.id, premium.id], name: 'Kimironko car wash', duration_minutes: 30,
+    pricing: { model: 'VARIANT', price_rwf: 0 },
+    option_groups: [{ name: 'Service', kind: 'single', required: true, options: [{ name: 'Basic wash', price_rwf: 2000, duration_minutes: 0 }, { name: 'Premium wash', price_rwf: 6000, duration_minutes: 30 }] }],
+    add_ons: [],
+  }), 201).service;
+  assert.equal(own.name, 'Kimironko car wash');
+  assert.equal(own.price_label, 'From RWF 2,000');
+  assert.equal(own.template_key, 'car_wash.basic');
+});
