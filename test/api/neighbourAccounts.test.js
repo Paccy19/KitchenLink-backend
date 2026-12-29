@@ -215,6 +215,31 @@ test('posts: ask for a service with a photo or video, others see it and message 
   assert.ok(!mine.posts.some((p) => p.id === text.body.post.id));
 });
 
+test('posts: the author edits the text and the service; "Edited" shows; nobody else can', async () => {
+  const author = await person('Edit Author');
+  const other = await person('Edit Other');
+  const post = ok(await h.api('POST', '/neighbour/posts', { token: author.token, body: { body: 'I need a plumber in Remera', service: 'Plumbing' } }), 201).post;
+  assert.equal(post.edited_at, null);
+  // Nobody else edits; bad text is refused; the same text changes nothing.
+  assert.equal((await h.api('PUT', `/neighbour/posts/${post.id}`, { token: other.token, body: { body: 'Hacked' } })).status, 404);
+  assert.equal((await h.api('PUT', `/neighbour/posts/${post.id}`, { token: author.token, body: { body: 'no' } })).status, 400);
+  assert.equal((await h.api('PUT', `/neighbour/posts/${post.id}`, { token: author.token, body: { service: 'x'.repeat(41) } })).status, 400);
+  assert.equal(ok(await h.api('PUT', `/neighbour/posts/${post.id}`, { token: author.token, body: { body: 'I need a plumber in Remera' } })).post.edited_at, null);
+  // The author changes the text and the service.
+  const edited = ok(await h.api('PUT', `/neighbour/posts/${post.id}`, { token: author.token, body: { body: 'I need an electrician in Kimironko', service: 'Electrician' } })).post;
+  assert.equal(edited.body, 'I need an electrician in Kimironko');
+  assert.equal(edited.service, 'Electrician');
+  assert.ok(edited.edited_at);
+  // Others see the new text; search finds it by the new words only.
+  const feed = ok(await h.api('GET', '/neighbour/posts?q=electrician', { token: other.token }));
+  assert.ok(feed.posts.some((p) => p.id === post.id && p.edited_at));
+  const old = ok(await h.api('GET', '/neighbour/posts?q=plumber', { token: other.token }));
+  assert.ok(!old.posts.some((p) => p.id === post.id));
+  // A deleted post can't be edited.
+  ok(await h.api('DELETE', `/neighbour/posts/${post.id}`, { token: author.token }));
+  assert.equal((await h.api('PUT', `/neighbour/posts/${post.id}`, { token: author.token, body: { body: 'Back again' } })).status, 404);
+});
+
 test('post comments: anyone comments, anyone replies (one level), the poster replies as the author, and they can message each other', async () => {
   const poster = await person('Comment Poster');
   const fixer = await person('Comment Fixer');

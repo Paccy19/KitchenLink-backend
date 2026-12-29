@@ -21,6 +21,8 @@ const neighbourPostSchema = new mongoose.Schema(
     media_kind: { type: String, enum: ['image', 'video', null], default: null },
     media_type: { type: String, default: null },
     media_size: { type: Number, default: null },
+    // Set when the author changes the text or the service ("Edited").
+    edited_at: { type: Date, default: null },
     status: { type: String, enum: ['active', 'removed'], default: 'active' },
     deleted_at: { type: Date, default: null },
   },

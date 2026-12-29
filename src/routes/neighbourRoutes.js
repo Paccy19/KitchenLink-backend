@@ -71,6 +71,7 @@ router.post(
   ...upload.postMedia.single('media'),
   asyncHandler(async (req, res) => res.status(201).json(await neighbourService.createPost(req.identityActor, req.body || {}, req.file || null)))
 );
+router.put('/posts/:id', postLimit, asyncHandler(async (req, res) => res.json(await neighbourService.updatePost(req.identityActor, req.params.id, req.body || {}))));
 router.delete('/posts/:id', asyncHandler(async (req, res) => res.json(await neighbourService.deletePost(req.identityActor, req.params.id))));
 // Comments: anyone comments; anyone replies to a comment (one level).
 router.get('/posts/:id/comments', asyncHandler(async (req, res) => res.json(await neighbourService.listComments(req.identityActor, req.params.id, req.query))));

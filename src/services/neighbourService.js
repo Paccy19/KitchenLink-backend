@@ -1153,6 +1153,7 @@ class NeighbourService {
       author: publicPerson(author),
       mine: String(post.author_identity_id) === String(meId),
       comment_count: commentCount,
+      edited_at: post.edited_at || null,
       created_at: post.created_at,
     };
   }
@@ -1348,6 +1349,32 @@ class NeighbourService {
       ...(file ? { media_url: privateRef(file.filename), media_kind: kindOfFile(file.mimetype), media_type: file.mimetype, media_size: file.size } : {}),
     });
     return { post: this.#serializePost(post.toObject(), me._id, me) };
+  }
+
+  /** PUT /neighbour/posts/:id { body?, service? }: the author changes the text or the service (the photo or video stays). */
+  async updatePost(actor, postId, body = {}) {
+    const me = await this.context(actor);
+    if (me.neighbour?.restricted_until && new Date(me.neighbour.restricted_until) > now()) {
+      throw ApiError.forbidden('You can\'t post for now because of a report.', 'NEIGHBOUR_RESTRICTED');
+    }
+    parseObjectId(postId, 'post_id');
+    const post = await NeighbourPost.findOne({ _id: postId, author_identity_id: me._id, deleted_at: null, status: 'active' }).lean();
+    if (!post) throw ApiError.notFound('Post not found.', 'POST_NOT_FOUND');
+    const text = body.body === undefined ? post.body : cleanText(body.body).trim().replace(/\n{3,}/g, '\n\n');
+    if (text.length < 3) throw ApiError.badRequest('Say what you need (at least 3 characters).', { body: 'expected at least 3 characters' });
+    if (text.length > POST_MAX_LENGTH) throw ApiError.badRequest(`Posts can be at most ${POST_MAX_LENGTH} characters.`, { body: `expected at most ${POST_MAX_LENGTH} characters` });
+    const service = body.service === undefined ? post.service || '' : cleanText(body.service).replace(/\s+/g, ' ').trim();
+    if (service.length > 40) throw ApiError.badRequest('The service can be at most 40 characters.', { service: 'expected at most 40 characters' });
+    const changed = text !== post.body || service !== (post.service || '');
+    const updated = changed
+      ? await NeighbourPost.findOneAndUpdate(
+        { _id: post._id },
+        { $set: { body: text, service, search: searchName(`${service} ${text}`), edited_at: now() } },
+        { returnDocument: 'after' }
+      ).lean()
+      : post;
+    const counts = await this.#commentCounts([post._id]);
+    return { post: this.#serializePost(updated, me._id, me, counts.get(String(post._id)) || 0) };
   }
 
   /** DELETE /neighbour/posts/:id: the author only. */
