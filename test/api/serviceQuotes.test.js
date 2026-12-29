@@ -165,6 +165,9 @@ test('a price change after booking: nothing changes until the customer approves;
   fails(await h.api('POST', `/neighbour/bookings/${up.id}/adjustments`, { token: p.token, body: { price_rwf: 16000, reason: 'Again' } }), 409, 'ADJUSTMENT_PENDING');
   // The job cannot be finished while the change waits.
   fails(await h.api('POST', `/neighbour/bookings/${up.id}/complete`, { token: c.token, body: {} }), 409, 'ADJUSTMENT_PENDING');
+  const forProvider = ok(await h.api('GET', `/neighbour/bookings/${up.id}`, { token: p.token })).booking;
+  assert.equal(forProvider.can_complete, false);
+  assert.match(forProvider.complete_blocked, /change of price is waiting/, 'the provider is told why the code box waits');
   const forCustomer = ok(await h.api('GET', `/neighbour/bookings/${up.id}`, { token: c.token })).booking;
   assert.equal(forCustomer.can_answer_adjustment, true);
   fails(await h.api('POST', `/neighbour/bookings/${up.id}/adjustments/${proposed.pending_adjustment.id}/answer`, { token: p.token, body: { decision: 'accept' } }), 404);

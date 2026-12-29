@@ -134,11 +134,14 @@ test('booking: pick a free slot, pay, confirmed; the slot is gone for everyone e
 
 test('the job is done with the customer\'s code: the provider is paid minus the platform fee, then withdraws', async () => {
   const { provider, customer, booking } = await paidBooking();
-  // Done only from 30 minutes before the start.
-  const early = await h.api('POST', `/neighbour/bookings/${booking.id}/complete`, { token: provider.token, body: { code: booking.confirmation_code } });
-  assert.equal(early.status, 409);
-  await models.NeighbourBooking.updateOne({ _id: booking.id }, { $set: { starts_at: new Date(Date.now() - 60000) } });
-  assert.equal((await h.api('POST', `/neighbour/bookings/${booking.id}/complete`, { token: provider.token, body: { code: '0000' } })).status, 400);
+  // The booking is tomorrow, but the job is done today: the customer's code is enough, whatever the time.
+  const asProvider = ok(await h.api('GET', `/neighbour/bookings/${booking.id}`, { token: provider.token })).booking;
+  assert.ok(new Date(asProvider.starts_at).getTime() > Date.now() + 3600000);
+  assert.equal(asProvider.can_complete, true);
+  assert.equal(asProvider.complete_blocked, null);
+  const wrong = await h.api('POST', `/neighbour/bookings/${booking.id}/complete`, { token: provider.token, body: { code: '0000' } });
+  assert.equal(wrong.status, 400);
+  assert.match(wrong.body.error.message, /code is not right/);
   const done = ok(await h.api('POST', `/neighbour/bookings/${booking.id}/complete`, { token: provider.token, body: { code: booking.confirmation_code } })).booking;
   assert.equal(done.status, 'completed');
   assert.equal(done.provider_earning_rwf, 2700);

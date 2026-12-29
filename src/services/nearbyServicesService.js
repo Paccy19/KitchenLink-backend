@@ -53,7 +53,6 @@ const DURATION_MIN = 10;
 const DURATION_MAX = 600;
 const LISTINGS_PER_PROVIDER = 30;
 const UNPAID_PER_CUSTOMER = 3;
-const COMPLETE_EARLY_MINUTES = 30;
 const SLOT_LEAD_MINUTES = 30;
 const QUOTES_OPEN_PER_CUSTOMER = 5;
 const QUOTE_VALID_DAYS = 3;
@@ -941,8 +940,16 @@ class NearbyServicesService {
       out.provider_earning_rwf = booking.provider_earning_rwf || 0;
       out.platform_fee_rwf = booking.platform_fee_rwf || 0;
       out.can_cancel = out.can_cancel || open;
-      out.can_complete = paidConfirmed && !pending
-        && Date.now() >= new Date(booking.starts_at).getTime() - COMPLETE_EARLY_MINUTES * 60000;
+      // The customer's code proves they are there: the provider may finish whenever the job is done, even before the booked time.
+      out.can_complete = paidConfirmed && !pending;
+      // Why the code can't be used yet (shown under the code box), or null.
+      out.complete_blocked = booking.status !== 'confirmed'
+        ? null
+        : booking.payment_status !== 'paid'
+          ? 'The customer has not paid yet. You can finish it once they have paid.'
+          : pending
+            ? 'A change of price is waiting for the customer. You can finish it once they answer.'
+            : null;
       out.needs_code = !isCustomer;
       out.can_quote = QUOTE_STATUSES.includes(booking.status);
       out.can_adjust = paidConfirmed && !booking.settled_at && !pending;
@@ -1173,9 +1180,6 @@ class NearbyServicesService {
     if (booking.status !== 'confirmed' || booking.payment_status !== 'paid') throw ApiError.conflict('Only a paid, confirmed booking can be finished.', 'INVALID_TRANSITION');
     if (pendingAdjustment(booking)) throw ApiError.conflict('A change of price is waiting for the customer. Answer it before finishing the booking.', 'ADJUSTMENT_PENDING');
     if (!asCustomer) {
-      if (Date.now() < new Date(booking.starts_at).getTime() - COMPLETE_EARLY_MINUTES * 60000) {
-        throw ApiError.conflict(`You can finish this booking from ${COMPLETE_EARLY_MINUTES} minutes before it starts.`, 'TOO_EARLY');
-      }
       if (str(body.code).trim() !== booking.confirmation_code) throw ApiError.badRequest('That code is not right. Ask the customer for the code in their booking.', { code: 'the customer\'s 4-digit code' });
     }
     const by = asCustomer ? 'customer' : 'provider';
