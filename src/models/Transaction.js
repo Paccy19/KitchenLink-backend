@@ -49,6 +49,8 @@ const TRANSACTION_TYPES = [
   'host_charge',
   'host_charge_return',
   'host_payout',
+  // HERO ADVERTS: a customer paid to show their advert; all of it is the platform's.
+  'advert_payment',
 ];
 
 const transactionSchema = new mongoose.Schema(
@@ -87,6 +89,7 @@ const transactionSchema = new mongoose.Schema(
     taxi_driver_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiDriver', default: null, index: true },
     neighbour_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourBooking', index: { sparse: true } },
     neighbour_provider_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourProvider', index: { sparse: true } },
+    hero_advert_id: { type: mongoose.Schema.Types.ObjectId, ref: 'HeroAdvert', index: { sparse: true } },
     reference: { type: String, default: '' },
     description: { type: String, default: '' },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },

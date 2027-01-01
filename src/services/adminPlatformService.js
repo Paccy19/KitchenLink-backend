@@ -18,6 +18,7 @@ const TRANSACTION_TYPES = [
   'withdrawal',
   'adjustment',
   'platform_withdrawal',
+  'advert_payment',
 ];
 
 class AdminPlatformService {

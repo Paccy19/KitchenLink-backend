@@ -90,6 +90,11 @@ const config = {
   approvals: {
     requiredByDefault: process.env.APPROVALS_REQUIRED === 'true',
   },
+  // Hero adverts customers pay for: the price of one week, and the most weeks at once.
+  heroAdverts: {
+    weekPriceRwf: numberFromEnv(process.env.HERO_ADVERT_WEEK_PRICE_RWF, 3000),
+    maxWeeks: numberFromEnv(process.env.HERO_ADVERT_MAX_WEEKS, 12),
+  },
   // TAXI (route-based ride sharing): limits and the route-matching thresholds.
   taxi: {
     seatsMax: numberFromEnv(process.env.TAXI_SEATS_MAX, 8),

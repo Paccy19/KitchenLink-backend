@@ -8,7 +8,7 @@ const paymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Order',
       required() {
-        return !this.table_session_id && !this.taxi_booking_id && !this.neighbour_booking_id;
+        return !this.table_session_id && !this.taxi_booking_id && !this.neighbour_booking_id && !this.hero_advert_id;
       },
       default: null,
       index: true,
@@ -17,6 +17,8 @@ const paymentSchema = new mongoose.Schema(
     taxi_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxiBooking', default: null, index: true },
     // MY NEIGHBOUR: a customer's payment for a nearby service booking.
     neighbour_booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'NeighbourBooking', index: { sparse: true } },
+    // A customer's payment for their hero advert (services/heroAdvertService.js).
+    hero_advert_id: { type: mongoose.Schema.Types.ObjectId, ref: 'HeroAdvert', index: { sparse: true } },
     // Set when the payment is the difference of an accepted price change (NeighbourBooking.adjustments[].id).
     neighbour_adjustment_id: { type: String },
     customer_id: {

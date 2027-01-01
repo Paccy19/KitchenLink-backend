@@ -95,3 +95,82 @@ test('bad input is refused with a plain message; other admins may not manage adv
   assert.equal((await h.api('POST', '/admin/hero-adverts', { token: plainToken, body: { service: 'food', title: 'Nope', image_url: PNG } })).status, 403);
   assert.equal((await h.api('GET', '/admin/hero-adverts')).status, 401);
 });
+
+test('anyone with an account asks to advertise; a super admin approves; paying 3,000 RWF a week starts it and the money is KitchenLink\'s', async () => {
+  const { token } = await h.createCustomer('Aline Advertiser');
+  const other = (await h.createCustomer('Someone Else')).token;
+
+  // The price comes with the hero and on its own.
+  assert.equal(ok(await h.api('GET', '/home/hero-adverts?service=marketplace')).advertise.price_per_week_rwf, 3000);
+  assert.equal(ok(await h.api('GET', '/hero-adverts/terms')).price_per_week_rwf, 3000);
+  assert.equal((await h.api('GET', '/hero-adverts/mine')).status, 401);
+
+  // Checked: a picture uploaded here (not a link to another site), 1 to 12 weeks.
+  const noPicture = await h.api('POST', '/hero-adverts', { token, body: { service: 'marketplace', title: 'Handmade baskets', image_url: 'https://example.com/x.png', weeks: 2 } });
+  assert.equal(noPicture.status, 400);
+  assert.equal((await h.api('POST', '/hero-adverts', { token, body: { service: 'marketplace', title: 'X', image_base64: PNG, weeks: 13 } })).status, 400);
+
+  const asked = ok(await h.api('POST', '/hero-adverts', { token, body: { service: 'marketplace', title: 'Handmade baskets', text: 'Woven in Huye.', image_base64: PNG, link: '/marketplace?q=basket', weeks: 2, price_rwf: 1 } }), 201).advert;
+  assert.equal(asked.status, 'pending_review');
+  assert.equal(asked.price_rwf, 6000, 'the server prices it: 2 weeks × 3,000');
+  assert.equal(asked.can_withdraw, true);
+  assert.equal(asked.can_pay, false);
+  // Not shown, and not payable, before approval.
+  assert.ok(!ok(await h.api('GET', '/home/hero-adverts?service=marketplace')).adverts.some((a) => a.id === asked.id));
+  assert.equal((await h.api('POST', `/hero-adverts/${asked.id}/pay`, { token, body: { phone: '0788123456' } })).status, 409);
+  // Someone else cannot touch it.
+  assert.equal((await h.api('POST', `/hero-adverts/${asked.id}/pay`, { token: other, body: { phone: '0788123456' } })).status, 404);
+
+  // Admins: only super admins review; the request shows with who sent it.
+  assert.equal((await h.api('POST', `/admin/hero-adverts/${asked.id}/approve`, { token: plainToken })).status, 403);
+  const list = ok(await h.api('GET', '/admin/hero-adverts?source=customer', { token: superToken }));
+  assert.equal(list.pending_requests, 1);
+  assert.equal(list.adverts[0].customer.name, 'Aline Advertiser');
+  // A customer's advert cannot be switched on by hand before it is paid.
+  assert.equal((await h.api('PATCH', `/admin/hero-adverts/${asked.id}`, { token: superToken, body: { is_active: true } })).status, 409);
+
+  // Rejecting needs a reason; the customer sees it.
+  const second = ok(await h.api('POST', '/hero-adverts', { token, body: { service: 'food', title: 'Cheap phones', image_base64: PNG, weeks: 1 } }), 201).advert;
+  assert.equal((await h.api('POST', `/admin/hero-adverts/${second.id}/reject`, { token: superToken, body: {} })).status, 400);
+  ok(await h.api('POST', `/admin/hero-adverts/${second.id}/reject`, { token: superToken, body: { reason: 'Phones belong in the Marketplace.' } }));
+
+  ok(await h.api('POST', `/admin/hero-adverts/${asked.id}/approve`, { token: superToken }));
+  let mine = ok(await h.api('GET', '/hero-adverts/mine', { token }));
+  const rejected = mine.adverts.find((a) => a.id === second.id);
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.reject_reason, 'Phones belong in the Marketplace.');
+  assert.equal(mine.adverts.find((a) => a.id === asked.id).can_pay, true);
+
+  // Paying (simulated mobile money in tests) starts it for 2 weeks.
+  const before = ok(await h.api('GET', '/admin/platform/wallet', { token: superToken })).account;
+  const paid = ok(await h.api('POST', `/hero-adverts/${asked.id}/pay`, { token, body: { phone: '0788123456' } }));
+  assert.equal(paid.payment_status, 'paid');
+  assert.equal(paid.advert.status, 'running');
+  const days = (new Date(paid.advert.ends_at) - new Date(paid.advert.starts_at)) / 86400000;
+  assert.equal(Math.round(days), 14);
+  assert.equal(paid.advert.can_withdraw, false);
+  assert.equal((await h.api('POST', `/hero-adverts/${asked.id}/pay`, { token, body: { phone: '0788123456' } })).status, 409, 'paid once');
+
+  // It takes its turn in the hero with the others.
+  const hero = ok(await h.api('GET', '/home/hero-adverts?service=marketplace'));
+  const shown = hero.adverts.find((a) => a.id === asked.id);
+  assert.equal(shown.title, 'Handmade baskets');
+  assert.equal(shown.link, '/marketplace?q=basket');
+  assert.equal(hero.interval_seconds, 5);
+
+  // The money is the owner's, and the books still balance.
+  const afterPay = ok(await h.api('GET', '/admin/platform/wallet', { token: superToken })).account;
+  assert.equal(afterPay.commission_balance_rwf - before.commission_balance_rwf, 6000);
+  assert.equal(afterPay.total_advert_payments_rwf - (before.total_advert_payments_rwf || 0), 6000);
+  assert.equal(afterPay.reconciliation.balanced, true);
+  assert.equal(afterPay.reconciliation.unreconciled_rwf, 0);
+  const entry = await models.Transaction.findOne({ type: 'advert_payment', hero_advert_id: asked.id }).lean();
+  assert.equal(entry.amount_rwf, 6000);
+
+  // A request not paid yet can be withdrawn; a paid one cannot.
+  const third = ok(await h.api('POST', '/hero-adverts', { token, body: { service: 'grocery', title: 'Honey', image_base64: PNG } }), 201).advert;
+  ok(await h.api('DELETE', `/hero-adverts/${third.id}`, { token }));
+  assert.equal((await h.api('DELETE', `/hero-adverts/${asked.id}`, { token })).status, 409);
+  mine = ok(await h.api('GET', '/hero-adverts/mine', { token }));
+  assert.ok(!mine.adverts.some((a) => a.id === third.id));
+});

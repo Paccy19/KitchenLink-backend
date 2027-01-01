@@ -457,6 +457,9 @@ router.get(
   router.post('/hero-adverts', requireSuperAdmin, upload.single('image'), logged('hero_advert.create', (req) => adverts.create(req.admin, req.body || {}, req.file), 201));
   router.patch('/hero-adverts/:id', requireSuperAdmin, upload.single('image'), logged('hero_advert.update', (req) => adverts.update(req.params.id, req.body || {}, req.file)));
   router.delete('/hero-adverts/:id', requireSuperAdmin, logged('hero_advert.delete', (req) => adverts.remove(req.params.id)));
+  // Adverts customers asked for: approve (they may pay) or reject with a reason.
+  router.post('/hero-adverts/:id/approve', requireSuperAdmin, logged('hero_advert.approve', (req) => adverts.approve(req.admin, req.params.id)));
+  router.post('/hero-adverts/:id/reject', requireSuperAdmin, logged('hero_advert.reject', (req) => adverts.reject(req.admin, req.params.id, req.body || {})));
 }
 
 /* ------------------------------ complaints ------------------------------- */

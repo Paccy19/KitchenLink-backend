@@ -81,13 +81,15 @@ class PlatformLedgerService {
     const taxi = await require('./taxi/taxiMoneyService').ledgerTerms();
     // MY NEIGHBOUR services: the same shape as TAXI (bookings held, provider balances owed).
     const svc = await require('./nearbyServicesService').ledgerTerms();
+    // HERO ADVERTS: paid adverts are the owner's money from the moment they are paid.
+    const adverts = await transactionRepository.sum({ type: 'advert_payment' });
 
-    const cash = collected + taxi.collected + svc.collected - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut - svc.paidOut - hostPaidOut;
+    const cash = collected + taxi.collected + svc.collected + adverts - refunded - vendorPaidOut - driverPaidOut - ownerPaidOut - taxi.paidOut - svc.paidOut - hostPaidOut;
     // HOSTS: taken from businesses' balances for their hosts and not yet paid out.
     const hostPayable = hostCharged - hostReturned - hostPaidOut;
     const vendorPayable = vendorBalances + vendorProcessing;
     const driverPayable = driverBalances + driverProcessing;
-    const ownerBalance = commission + adjustments + driverPenalties + taxi.fees + svc.fees - ownerPaidOut;
+    const ownerBalance = commission + adjustments + driverPenalties + taxi.fees + svc.fees + adverts - ownerPaidOut;
     const accountedFor = held + taxi.held + svc.held + vendorPayable + driverPayable + taxi.payable + svc.payable + ownerBalance + refundsOwed + hostPayable;
 
     return platformAccountRepository.saveSnapshot({
@@ -115,6 +117,7 @@ class PlatformLedgerService {
       total_taxi_fees_rwf: taxi.fees,
       total_taxi_payouts_rwf: taxi.paidOut,
       host_payable_rwf: hostPayable,
+      total_advert_payments_rwf: adverts,
       total_host_payouts_rwf: hostPaidOut,
       computed_at: new Date(),
     });

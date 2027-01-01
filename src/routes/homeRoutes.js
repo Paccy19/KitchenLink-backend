@@ -34,4 +34,18 @@ router.get('/search', siteSearchLimit, softCustomer, require('../utils/asyncHand
   res.json(await require('../services/siteSearchService').search({ q: req.query.q, service: req.query.service, coords, customer: req.customer || null }));
 }));
 
+// Adverts customers pay for (3,000 RWF a week by default): ask, a super admin approves, then pay.
+{
+  const adverts = require('../services/heroAdvertService');
+  const wrap = require('../utils/asyncHandler');
+  const upload = require('../middleware/upload');
+  const advertLimit = require('../middleware/rateLimit')({ windowMs: 60 * 1000, max: 20, code: 'ADVERT_RATE_LIMITED', message: 'Too many changes in a minute. Please wait a moment.' });
+  router.get('/hero-adverts/terms', wrap(async (req, res) => res.json(adverts.terms())));
+  router.get('/hero-adverts/mine', requireAuth, wrap(async (req, res) => res.json(await adverts.mine(req.customer))));
+  router.post('/hero-adverts', requireAuth, advertLimit, upload.single('image'), wrap(async (req, res) => res.status(201).json(await adverts.submit(req.customer, req.body || {}, req.file))));
+  router.delete('/hero-adverts/:id', requireAuth, advertLimit, wrap(async (req, res) => res.json(await adverts.withdraw(req.customer, req.params.id))));
+  router.post('/hero-adverts/:id/pay', requireAuth, advertLimit, wrap(async (req, res) => res.json(await adverts.pay(req.customer, req.params.id, req.body || {}))));
+  router.post('/hero-adverts/:id/payment/check', requireAuth, wrap(async (req, res) => res.json(await adverts.checkPayment(req.customer, req.params.id))));
+}
+
 module.exports = router;
