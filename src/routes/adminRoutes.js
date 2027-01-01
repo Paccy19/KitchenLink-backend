@@ -440,6 +440,25 @@ router.get(
   router.post('/marketplace/category-requests/:id/review', write, logged('category_request.review', 'category_request', (req) => catalog.reviewRequest(req.admin, req.params.id, req.body || {})));
 }
 
+/* ------------------------------ hero adverts ------------------------------ */
+// The pictures and descriptions turning in each service's hero (super admins).
+{
+  const adverts = require('../services/heroAdvertService');
+  const log = require('../services/adminActionLogService');
+  const upload = require('../middleware/upload');
+  const wrap = require('../utils/asyncHandler');
+  const logged = (action, fn, status = 200) => wrap(async (req, res) => {
+    const result = await fn(req);
+    const a = result.advert || {};
+    await log.record(req.admin, { action, target_type: 'hero_advert', target_id: a.id || req.params.id || '', target_label: String(a.title || '').slice(0, 80) }, req);
+    res.status(status).json(result);
+  });
+  router.get('/hero-adverts', requireSuperAdmin, wrap(async (req, res) => res.json(await adverts.adminList(req.query))));
+  router.post('/hero-adverts', requireSuperAdmin, upload.single('image'), logged('hero_advert.create', (req) => adverts.create(req.admin, req.body || {}, req.file), 201));
+  router.patch('/hero-adverts/:id', requireSuperAdmin, upload.single('image'), logged('hero_advert.update', (req) => adverts.update(req.params.id, req.body || {}, req.file)));
+  router.delete('/hero-adverts/:id', requireSuperAdmin, logged('hero_advert.delete', (req) => adverts.remove(req.params.id)));
+}
+
 /* ------------------------------ complaints ------------------------------- */
 router.get('/complaints', requirePermission('complaints:read'), adminComplaintController.list);
 router.get(

@@ -30,6 +30,7 @@ const ChatConversation = require('./ChatConversation');
 const ChatMessage = require('./ChatMessage');
 const BankSettings = require('./BankSettings');
 const ApprovalSettings = require('./ApprovalSettings');
+const HeroAdvert = require('./HeroAdvert');
 const DeliveryFeeSettings = require('./DeliveryFeeSettings');
 const DispatchSettings = require('./DispatchSettings');
 const OtpGuard = require('./OtpGuard');
@@ -182,6 +183,7 @@ module.exports = {
   ChatMessage,
   BankSettings,
   ApprovalSettings,
+  HeroAdvert,
   DeliveryFeeSettings,
   DispatchSettings,
   OtpGuard,

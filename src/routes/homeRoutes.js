@@ -4,6 +4,8 @@ const homeController = require('../controllers/homeController');
 const router = Router();
 
 router.get('/home/services', homeController.services);
+// The adverts in a service's hero (Food, Groceries, Taxi, Marketplace), or KitchenLink's default slides.
+router.get('/home/hero-adverts', require('../utils/asyncHandler')(async (req, res) => res.json(await require('../services/heroAdvertService').forService(req.query))));
 // Groceries: products of every grocery shop (search or category).
 router.get('/marketplace/categories', require('../utils/asyncHandler')(async (req, res) => res.json(await require('../services/marketCatalogService').publicTree())));
 router.get('/marketplace/categories/:id_or_slug', require('../utils/asyncHandler')(async (req, res) => res.json(await require('../services/marketCatalogService').publicCategory(req.params.id_or_slug))));

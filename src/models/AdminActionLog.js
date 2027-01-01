@@ -48,6 +48,8 @@ const adminActionLogSchema = new mongoose.Schema(
         // Marketplace catalogue.
         'market_attribute',
         'category_request',
+        // The adverts in each service's hero.
+        'hero_advert',
       ],
       default: 'system',
     },
