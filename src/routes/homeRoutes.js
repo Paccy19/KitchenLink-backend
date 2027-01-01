@@ -17,4 +17,19 @@ router.get('/home/vendors', homeController.allVendors);
 router.get('/home/dishes', homeController.dishes);
 router.get('/home/search', homeController.search);
 
+// The whole site's search (the header) or one service's (?service=food|grocery|marketplace|taxi|services).
+// A signed-in customer also finds Nearby services and rental cars; any other token just searches as a guest.
+const requireAuth = require('../middleware/requireAuth');
+const softCustomer = (req, res, next) => {
+  if (!req.headers.authorization) return next();
+  return requireAuth(req, res, () => next());
+};
+const siteSearchLimit = require('../middleware/rateLimit')({ windowMs: 60 * 1000, max: 60, code: 'SEARCH_RATE_LIMITED', message: 'Too many searches. Please wait a moment.' });
+router.get('/search', siteSearchLimit, softCustomer, require('../utils/asyncHandler')(async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  const coords = req.query.lat !== undefined && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  res.json(await require('../services/siteSearchService').search({ q: req.query.q, service: req.query.service, coords, customer: req.customer || null }));
+}));
+
 module.exports = router;
